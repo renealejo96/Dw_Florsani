@@ -24,13 +24,15 @@
     .card-tecnico {
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
-        page-break-before: always !important;
-        break-before: page !important;
+        page-break-inside: avoid !important;
         margin-bottom: 20px !important;
     }
-    .card-tecnico:first-of-type {
-        page-break-before: avoid !important;
-        break-before: avoid !important;
+    .page-break-bomba {
+        page-break-before: always !important;
+        break-before: page !important;
+    }
+    .border-bottom-bloque td {
+        border-bottom: 2.5px solid #000000 !important;
     }
     .card-header-print {
         background-color: #000000 !important;
@@ -213,7 +215,7 @@
 
   <!-- Sections Grouped by Bomba -->
   {% for b in calibracion_bombas %}
-  <div class="card card-tecnico border shadow-xs mb-4 bg-white" data-tratamiento="{{ b.apartado or b.tratamiento_key }}" data-camas="{{ b.camas_totales }}" data-litros="{{ b.litros_totales }}">
+  <div class="card card-tecnico {% if not loop.first %}page-break-bomba{% endif %} border shadow-xs mb-4 bg-white" data-tratamiento="{{ b.apartado or b.tratamiento_key }}" data-camas="{{ b.camas_totales }}" data-litros="{{ b.litros_totales }}">
     <!-- Encabezado de Alto Contraste Negro y Amarillo para cada Bomba -->
     <div class="card-header card-header-print bg-dark text-white py-2 px-3 d-flex justify-content-between align-items-center">
       <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -331,7 +333,7 @@
             {% set prods = it.productos if (it.productos and it.productos|length > 0) else [{'name': b.bomba, 'unit': 'L', 'dose': '-', 'dose_str': '-', 'dosis_total_bloque': '-'}] %}
             {% set num_prods = prods|length %}
             {% for p in prods %}
-            <tr>
+            <tr {% if loop.last %}class="border-bottom-bloque"{% endif %}>
               {% if loop.first %}
               <td rowspan="{{ num_prods }}" class="text-center font-monospace fw-bold small align-middle">
                 {{ it.dia_nombre or it.dia_aplicacion or b.dia_aplicacion or 'LUNES' }}

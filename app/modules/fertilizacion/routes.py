@@ -68,9 +68,18 @@ def index():
     modo_moshe_actual = 'INVIERNO' if tiene_invierno else 'VERANO'
 
     # Mesa de Calibración: Procesar grupos por Edad, por Técnico y por Bomba
-    calibracion_ordenada, calibracion_tecnicos, calibracion_bombas = procesar_calibracion_fertilizacion(drench_items)
+    calibracion_ordenada, calibracion_tecnicos, calibracion_bombas = procesar_calibracion_fertilizacion(drench_items, semana=semana_activa)
 
     aplicadores = UsuarioAplicador.query.filter_by(activo=True).order_by(UsuarioAplicador.nombre).all()
+
+    # Catálogo de químicos fertilizantes activos para selección interactiva en modales
+    from app.shared.models import Product
+    quimicos_disponibles = []
+    try:
+        prods_db = Product.query.filter_by(is_active=True).order_by(Product.commercial_name.asc()).all()
+        quimicos_disponibles = [p.commercial_name.strip() for p in prods_db if p.commercial_name]
+    except Exception:
+        pass
 
     # Catálogo de bloques con Zona y Técnico de Riego para auto-completado en modales
     from sqlalchemy import text
@@ -115,7 +124,8 @@ def index():
         aplicadores=aplicadores,
         modo_moshe_actual=modo_moshe_actual,
         catalogo_bloques_json=json.dumps(catalogo_bloques),
-        catalogo_bloques_list=catalogo_bloques_list
+        catalogo_bloques_list=catalogo_bloques_list,
+        quimicos_disponibles=quimicos_disponibles
     )
 
 
@@ -177,10 +187,11 @@ def checklist():
     )
 
 
-def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO'):
+def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO', semana=None):
     """
     Retorna el diccionario de reglas agronómicas:
     (edad, cultivo_norm, actividad_norm, apartado) -> list of (bomba, clasificacion)
+    Basado en las solicitudes operativas oficiales de scripts/trichos.py y scripts/solidos.py.
     """
     rules = {}
 
@@ -191,23 +202,32 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO'):
         if (bomba, clasificacion) not in rules[key]:
             rules[key].append((bomba, clasificacion))
 
+    # Determinar si la semana es par o impar para la rotación semanal de Solidago
+    sem_num = 48
+    if semana is not None:
+        s_clean = str(semana).replace('-', '').replace('_', '').strip()
+        if len(s_clean) >= 2 and s_clean[-2:].isdigit():
+            sem_num = int(s_clean[-2:])
+        elif s_clean.isdigit():
+            sem_num = int(s_clean)
+    es_par = (sem_num % 2 == 0)
+
+    # Bomba rotativa de Solidago (Edades 3, 5, 6, 7, 8):
+    # - Semanas pares (48, 50, 52): TRADECORP HIERRO, NITRATO DE CALCIO IMP (Drench Hierro)
+    # - Semanas impares (47, 49, 51): SULFATO MAGNESIO TECNICO F (Sólidos)
+    bomba_sol_rot = 'TRADECORP HIERRO, NITRATO DE CALCIO IMP' if es_par else 'SULFATO MAGNESIO TECNICO F'
+    clasif_sol_rot = 'DRENCH HIERRO' if es_par else 'SOLIDOS'
+
     # =========================================================================
-    # 1. TRICHOS, BIOLÓGICOS, ENRAIZANTES, DRENCH
+    # 1. TRICHOS, BIOLÓGICOS, ENRAIZANTES, DRENCH (scripts/trichos.py)
     # =========================================================================
     # EDAD 1:
-    # - Sulfato de calcio, sulfato de magnesio agricola y sulfato de potasio suelos solo a las podas de solidago de edad 1
     add_rule(1, 'SOLIDAGO', 'PODA', 'SULFATO DE CALCIO, SULFATO DE MAGNESIO AGRICOLA, SULFATO DE POTASIO SUELOS', 'SOLIDOS', 'TRICHOS')
-    
-    # - Turbo root humistar trichoeb glioceb a siembras y podas de semana 1 solo gypso (igual a sem 5)
     add_rule(1, 'GYPSOPHILA', 'SIEMBRA', 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
     add_rule(1, 'GYPSOPHILA', 'PODA', 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
-    
-    # - Turbo root a veronica, solidago e hypericum sem 1 siembras y podas
     for c in ['VERONICA', 'SOLIDAGO', 'HYPERICUM']:
         add_rule(1, c, 'SIEMBRA', 'TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
         add_rule(1, c, 'PODA', 'TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
-    
-    # - Solidago sem 1 siembras y podas raizal, ktionic y turbo root
     add_rule(1, 'SOLIDAGO', 'SIEMBRA', 'RAIZAL, K-TIONIC, TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
     add_rule(1, 'SOLIDAGO', 'PODA', 'RAIZAL, K-TIONIC, TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
 
@@ -222,36 +242,42 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO'):
     for act in ['SIEMBRA', 'PODA']:
         add_rule(3, 'GYPSOPHILA', act, 'NEMATEB FULMINANTE, PILATUS, TURBO ROOT, ARTHROEB', 'DRENCH', 'TRICHOS')
         add_rule(3, 'HYPERICUM', act, 'RAIZAL, TRICHOEB, K-TIONIC, GLIOCEB', 'TRICHOS', 'TRICHOS')
-        add_rule(3, 'SOLIDAGO', act, 'TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'DRENCH HIERRO', 'TRICHOS')
         add_rule(3, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
+        add_rule(3, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
+    # Regla específica: Veronica edad 3 SOLO SIEMBRA recibe SULFATO MAGNESIO TECNICO F
+    add_rule(3, 'VERONICA', 'SIEMBRA', 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
 
     # EDAD 4:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(4, 'HYPERICUM', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
         add_rule(4, 'GYPSOPHILA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
         add_rule(4, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(4, 'SOLIDAGO', act, 'TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(4, 'SOLIDAGO', act, 'TRADECORP', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(4, 'SOLIDAGO', act, 'TRICHOEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
 
     # EDAD 5:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(5, 'GYPSOPHILA', act, 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
         add_rule(5, 'VERONICA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
+        add_rule(5, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
         add_rule(5, 'HYPERICUM', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
-        add_rule(5, 'SOLIDAGO', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(5, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
     # EDAD 6:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(6, 'GYPSOPHILA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
-        add_rule(6, 'HYPERICUM', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
-        add_rule(6, 'VERONICA', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
-        add_rule(6, 'SOLIDAGO', act, 'SULFATO MAGNESIO TECNICO F', 'SOLIDOS', 'TRICHOS')
+        add_rule(6, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'BIOLOGICOS', 'TRICHOS')
+        add_rule(6, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'BIOLOGICOS', 'TRICHOS')
+        add_rule(6, 'SOLIDAGO', act, 'GLIOCEB, PILATUS', 'TRICHOS', 'TRICHOS')
+        add_rule(6, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
     # EDAD 7:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(7, 'GYPSOPHILA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
         add_rule(7, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
         add_rule(7, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(7, 'SOLIDAGO', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(7, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(7, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
     # EDAD 8:
     for act in ['SIEMBRA', 'PODA']:
@@ -259,14 +285,14 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO'):
         add_rule(8, 'GYPSOPHILA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
         add_rule(8, 'HYPERICUM', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
         add_rule(8, 'VERONICA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(8, 'SOLIDAGO', act, 'TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(8, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
     # EDAD 9:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(9, 'GYPSOPHILA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
         add_rule(9, 'HYPERICUM', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
         add_rule(9, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(9, 'SOLIDAGO', act, 'TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(9, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
 
     # EDAD 10:
     for act in ['SIEMBRA', 'PODA']:
@@ -274,14 +300,12 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO'):
         add_rule(10, 'GYPSOPHILA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
         add_rule(10, 'HYPERICUM', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
         add_rule(10, 'VERONICA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
-        add_rule(10, 'SOLIDAGO', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
 
     # EDAD 11:
     for act in ['SIEMBRA', 'PODA']:
         add_rule(11, 'GYPSOPHILA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
         add_rule(11, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
         add_rule(11, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(11, 'SOLIDAGO', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
 
     # EDAD 12:
     for act in ['SIEMBRA', 'PODA']:
@@ -404,7 +428,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
         print(f"[WARN] Error reconciliando censo antes de proyeccion fertilizacion: {e_cs}")
 
     target_year, target_week, semana_dest_clean = _parse_semana_destino(semana_destino)
-    rules = get_bomba_rules_fertilizacion(apartado=apartado, modo_moshe=modo_moshe)
+    rules = get_bomba_rules_fertilizacion(apartado=apartado, modo_moshe=modo_moshe, semana=semana_destino)
 
     # 1. Cargar catálogo de bloques para técnicos y zonas
     dim_map = {}
@@ -649,7 +673,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
     return len(created_items)
 
 
-def procesar_calibracion_fertilizacion(drench_items):
+def procesar_calibracion_fertilizacion(drench_items, semana=None):
     """
     Agrupa ítems de drench/trichos/sólidos por edad, por técnico y por bomba.
     Aplica la regla de negocio:
@@ -657,6 +681,17 @@ def procesar_calibracion_fertilizacion(drench_items):
     - Sólidos default: 30.0 L/cama (Sulfato de potasio, Moshe, Alcaplant)
     - Dosis requerida = round(dose * vol_cama * num_camas) a enteros.
     """
+    if semana is None and drench_items:
+        semana = drench_items[0].semana
+
+    sem_num = 48
+    if semana is not None:
+        s_clean = str(semana).replace('-', '').replace('_', '').strip()
+        if len(s_clean) >= 2 and s_clean[-2:].isdigit():
+            sem_num = int(s_clean[-2:])
+        elif s_clean.isdigit():
+            sem_num = int(s_clean)
+    es_par = (sem_num % 2 == 0)
     from app.shared.models import Product
     products = Product.query.filter_by(is_active=True).all()
     prod_map = {}
@@ -1245,6 +1280,22 @@ def procesar_calibracion_fertilizacion(drench_items):
             'es_presiembra': False,
             'es_programa_completo': True,
             'vol_default': 30.0
+        },
+        # Bomba rotativa semanal Solidago (Sem. Par vs Sem. Impar)
+        {
+            'b_key': ('TRADECORP HIERRO, NITRATO DE CALCIO IMP' if es_par else 'SULFATO MAGNESIO TECNICO F', 'TRICHOS'),
+            'bomba': 'TRADECORP HIERRO, NITRATO DE CALCIO IMP' if es_par else 'SULFATO MAGNESIO TECNICO F',
+            'edad': 3,
+            'cultivo': 'SOLIDAGO',
+            'variedades': {'SOLIDAGO'},
+            'descripcion': 'ROTACIÓN SEMANAL (PAR/IMPAR)',
+            'tratamiento_key': 'TRICHOS' if es_par else 'SOLIDOS',
+            'apartado': 'TRICHOS',
+            'es_solidos': not es_par,
+            'es_presiembra': False,
+            'es_programa_completo': True,
+            'es_rotativa': True,
+            'vol_default': 41.7 if es_par else 30.0
         }
     ]
 
@@ -1342,6 +1393,11 @@ def procesar_calibracion_fertilizacion(drench_items):
             b_grp['es_presiembra'] = True
         else:
             b_grp['litros_totales'] = round(b_grp['litros_totales'], 1)
+
+        b_bomba_u = (b_grp.get('bomba') or '').upper()
+        b_cult_u = (b_grp.get('cultivo') or '').upper()
+        es_rot = ('SOLIDAGO' in b_cult_u and any(k in b_bomba_u for k in ['TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'SULFATO MAGNESIO TECNICO F']))
+        b_grp['es_rotativa'] = es_rot or b_grp.get('es_rotativa', False)
 
         parts = [p.strip().upper() for p in b_grp['bomba'].split(',') if p.strip()]
         b_prods = []
@@ -2066,6 +2122,7 @@ def api_bomba_editar():
     nuevo_cultivo = str(data.get('nuevo_cultivo') or '').strip().upper()
     nuevo_dia = str(data.get('nuevo_dia') or '').strip().upper()
     nueva_edad_raw = str(data.get('nueva_edad') or '').strip()
+    nueva_actividad = str(data.get('actividad') or 'AMBAS').strip().upper()
 
     if not semana or not bomba_orig:
         return jsonify({"success": False, "message": "Semana y bomba original son requeridos."}), 400
@@ -2088,6 +2145,8 @@ def api_bomba_editar():
                 it.cultivo = nuevo_cultivo
             if nuevo_dia:
                 it.dia_aplicacion = nuevo_dia
+            if nueva_actividad in ['SIEMBRA', 'PODA']:
+                it.actividad = nueva_actividad
             if nueva_edad_int is not None:
                 it.edad = nueva_edad_int
                 it.segmento_edades = f"Semana {nueva_edad_int}"
@@ -2121,6 +2180,9 @@ def api_bomba_crear():
     cultivo = str(data.get('cultivo') or 'GYPSOPHILA').strip().upper()
     dia = str(data.get('dia') or 'LUNES').strip().upper()
     edad = int(data.get('edad') or 0)
+    actividad = str(data.get('actividad') or 'SIEMBRA').strip().upper()
+    if actividad not in ['SIEMBRA', 'PODA']:
+        actividad = 'SIEMBRA'
 
     if not semana or not bomba:
         return jsonify({"success": False, "message": "Semana y químicos/nombre de bomba son requeridos."}), 400
@@ -2144,7 +2206,7 @@ def api_bomba_crear():
             cultivo=cultivo,
             bomba=bomba,
             clasificacion=clasif,
-            actividad='SIEMBRA',
+            actividad=actividad,
             cama_inicial=1,
             cama_final=1,
             cantidad_camas=0,

@@ -2,6 +2,43 @@
 
 {% block title %}Programas Trichos y Sólidos (Mesa de Calibración & Planning) - Florsani ERP{% endblock %}
 
+{% block extra_css %}
+<style>
+.btn-editar-mesa {
+  font-size: 0.70rem;
+  height: 23px;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  transition: all 0.15s ease-in-out;
+}
+.btn-editar-mesa:hover {
+  background-color: #0f172a !important;
+  color: #facc15 !important;
+  border-color: #0f172a !important;
+}
+.btn-editar-mesa i {
+  color: #2563eb !important;
+  transition: color 0.15s ease-in-out;
+}
+.btn-editar-mesa:hover i {
+  color: #facc15 !important;
+}
+.btn-pill-edad.active {
+  background-color: #0f172a !important;
+  color: #facc15 !important;
+  border-color: #0f172a !important;
+  font-weight: bold !important;
+}
+.btn-pill-cultivo.active {
+  background-color: #047857 !important;
+  color: #ffffff !important;
+  border-color: #047857 !important;
+  font-weight: bold !important;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid px-3 px-md-4 py-3">
 
@@ -406,7 +443,7 @@
     <div class="row g-2.5 g-md-3 d-none" id="calibracion-cards-container">
       {% for b_grp in calibracion_bombas %}
       <div class="col-12 col-md-6 col-xl-4 card-bomba-wrapper" data-apartado="{{ b_grp.apartado or b_grp.tratamiento_key }}">
-        <div class="card h-100 border shadow-xs rounded-3 overflow-hidden bg-white {% if b_grp.estado_calibracion == 'ASIGNADO' %}border-success{% elif b_grp.estado_calibracion == 'EDITADO' %}border-warning{% endif %}">
+        <div class="card h-100 border shadow-xs rounded-3 overflow-hidden bg-white {% if b_grp.estado_calibracion == 'ASIGNADO' %}border-success{% elif b_grp.estado_calibracion == 'EDITADO' %}border-warning{% endif %}" style="{% if b_grp.es_rotativa %}border: 2px solid #6366f1 !important; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22) !important;{% endif %}">
           
           <!-- HEADER DE LA TARJETA -->
           <div class="card-header py-1.5 px-2.5 d-flex justify-content-between align-items-center border-bottom {% if b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning-subtle text-warning-emphasis{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger-subtle text-danger-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %}">
@@ -415,6 +452,11 @@
               <span class="badge {% if b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning text-dark{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger text-white{% else %}bg-success text-white{% endif %} font-monospace fw-bold shrink-0" style="font-size: 0.72rem;">
                 {% if b_grp.es_programa_completo %}SEMANAS {{ b_grp.edad }}{% else %}SEMANA {{ b_grp.edad }}{% endif %}
               </span>
+              {% if b_grp.es_rotativa %}
+              <span class="badge font-monospace fw-bold shrink-0 text-white" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); font-size: 0.68rem;" title="Esta bomba rota semanalmente: Semanas Pares (Tradecorp Fe + Nitrato Ca) y Semanas Impares (Sulfato Mg Técnico)">
+                <i class="fa-solid fa-arrows-rotate me-0.5 fa-spin-pulse"></i>ROTACIÓN (PAR/IMPAR)
+              </span>
+              {% endif %}
               <!-- Badge Estado Calibración / Asignación -->
               <span class="badge card-status-badge font-monospace fw-bold text-truncate {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-light text-muted border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.68rem; max-width: 140px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN TOCAR{% endif %}">
                 {% if b_grp.estado_calibracion == 'ASIGNADO' %}
@@ -430,8 +472,8 @@
             <!-- Botón Editar reducido en la esquina superior derecha (solo ADMIN) -->
             <div>
               {% if session.get('role') == 'ADMIN' or (current_user and current_user.role == 'ADMIN') %}
-              <button type="button" class="btn btn-xs btn-outline-dark bg-white py-0 px-1.5 rounded shadow-2xs d-flex align-items-center gap-1 border" style="font-size: 0.68rem; height: 22px;" onclick="abrirModalEditarBomba({{ loop.index0 }})" title="Editar bomba, edad y cultivos">
-                <i class="fa-solid fa-pen-to-square text-primary" style="font-size: 0.68rem;"></i>
+              <button type="button" class="btn btn-xs btn-editar-mesa py-0 px-2 rounded shadow-2xs d-flex align-items-center gap-1" onclick="abrirModalEditarBomba({{ loop.index0 }})" title="Editar químicos, edad, actividad y cultivos">
+                <i class="fa-solid fa-pen-to-square"></i>
                 <span class="fw-semibold">Editar</span>
               </button>
               {% endif %}
@@ -441,6 +483,12 @@
           <!-- CUERPO DE LA TARJETA -->
           <div class="card-body p-2.5 d-flex flex-column justify-content-between">
             <div>
+              {% if b_grp.es_rotativa %}
+              <div class="p-1 px-2 rounded mb-1.5 font-monospace text-dark d-flex align-items-center gap-1.5" style="background: rgba(99, 102, 241, 0.10); border: 1px dashed #6366f1; font-size: 0.68rem;">
+                <i class="fa-solid fa-arrows-rotate text-primary"></i>
+                <span><strong>Bomba Rotativa Semanal:</strong> Alterna Par (Tradecorp Fe + Nitrato Ca) / Impar (Sulfato Mg Técnico)</span>
+              </div>
+              {% endif %}
               <!-- 1. Clasificación / Tipo (Enraizantes, Drench Hierro, etc.) & Cultivo & Litraje -->
               <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap mb-1">
                 <div class="d-flex align-items-center gap-1 flex-wrap min-w-0">
@@ -698,11 +746,12 @@
 <!-- MODAL: EDITAR CONFIGURACIÓN DE BOMBA (EXCLUSIVO ADMINISTRADOR)     -->
 <!-- ================================================================== -->
 <div class="modal fade" id="modalEditarBombaAdmin" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content bento-card border-0 shadow">
-      <div class="modal-header bg-dark text-white border-bottom py-2.5 px-3">
-        <h6 class="modal-title fw-bold mb-0">
-          <i class="fa-solid fa-pen-to-square text-warning me-2"></i>Editar Configuración de Mesa de Calibración
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content bento-card border-0 shadow-lg">
+      <div class="modal-header border-bottom py-2.5 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-bottom: 2px solid #facc15 !important;">
+        <h6 class="modal-title fw-bold mb-0 text-white d-flex align-items-center gap-2" style="color: #ffffff !important;">
+          <i class="fa-solid fa-pen-to-square text-warning fs-5"></i>
+          <span style="color: #ffffff !important;">Editar Configuración de Mesa de Calibración</span>
         </h6>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
@@ -710,41 +759,134 @@
         <div class="modal-body p-3">
           <input type="hidden" id="modal-edit-bomba-orig">
           <input type="hidden" id="modal-edit-edad-orig">
-          <div class="mb-2">
-            <label class="form-label small fw-bold text-dark mb-0">Nombre de la Bomba / Productos Químicos:</label>
-            <input type="text" id="modal-edit-bomba-name" class="form-control form-control-sm font-monospace fw-bold text-primary" required placeholder="ej: RAIZAL, K-TIONIC, TURBO ROOT">
-            <small class="text-muted" style="font-size: 0.68rem;">Separe con comas los químicos de la mezcla (ej: solo <code>RAIZAL</code>, o <code>PILATUS, RAIZAL</code>).</small>
-          </div>
-          <div class="row g-2 mb-2">
-            <div class="col-7">
-              <label class="form-label small fw-bold text-dark mb-0">Cultivos Aplicables:</label>
-              <input type="text" id="modal-edit-bomba-cultivo" class="form-control form-control-sm fw-bold" placeholder="ej: VERONICA, SOLIDAGO, GYPSOPHILA">
-              <small class="text-muted" style="font-size: 0.68rem;">Modifique los cultivos que reciben esta bomba.</small>
+
+          <!-- 1. PRODUCTOS QUÍMICOS (INTERACTIVO CON CHIPS Y DROPDOWN) -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-bold text-dark mb-0">
+                <i class="fa-solid fa-flask-vial text-primary me-1"></i>Productos Químicos de la Bomba (Receta):
+              </label>
+              <span class="small text-muted" style="font-size: 0.68rem;">Haga clic en la <i class="fa-solid fa-xmark text-danger"></i> para remover insumos</span>
             </div>
-            <div class="col-5">
-              <label class="form-label small fw-bold text-dark mb-0">Edad / Rango Semanas:</label>
-              <input type="text" id="modal-edit-bomba-edad" class="form-control form-control-sm font-monospace text-center fw-bold" placeholder="ej: 2-4 o 8, 10 o 3" required>
-              <small class="text-muted" style="font-size: 0.65rem;">Rango ej: <code>2-4</code> o comas <code>8, 10</code></small>
+            
+            <!-- Contenedor interactivo de chips de productos -->
+            <div id="modal-chips-productos" class="d-flex flex-wrap align-items-center gap-1.5 p-2 bg-light border rounded mb-2" style="min-height: 42px;">
+              <!-- Se renderizan chips aquí dinámicamente -->
+            </div>
+
+            <div class="input-group input-group-sm mb-1">
+              <span class="input-group-text bg-white text-muted"><i class="fa-solid fa-plus text-success"></i></span>
+              <select id="modal-select-quimico" class="form-select form-select-sm font-monospace fw-bold" onchange="seleccionarQuimicoDropdown(this.value)">
+                <option value="">-- Seleccionar producto del catálogo para agregar a la bomba --</option>
+                {% if quimicos_disponibles %}
+                  {% for q in quimicos_disponibles %}
+                    <option value="{{ q }}">{{ q }}</option>
+                  {% endfor %}
+                {% endif %}
+              </select>
+              <button type="button" class="btn btn-outline-secondary" onclick="toggleInputQuimicoManual()" title="Escribir producto personalizado si no está en la lista">
+                <i class="fa-solid fa-keyboard me-1"></i>Personalizado
+              </button>
+            </div>
+            <div id="modal-container-quimico-manual" class="input-group input-group-sm mb-1 d-none">
+              <input type="text" id="modal-input-quimico-manual" class="form-control form-control-sm font-monospace" placeholder="Nombre de químico nuevo (ej: SULFATO DE POTASIO)">
+              <button type="button" class="btn btn-primary" onclick="agregarQuimicoManual()">
+                <i class="fa-solid fa-plus me-1"></i>Añadir a la Bomba
+              </button>
+            </div>
+            <input type="hidden" id="modal-edit-bomba-name" required>
+          </div>
+
+          <!-- 2. EDADES / RANGO DE SEMANAS (INTERACTIVO CON PILLS Y CHIPS) -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-bold text-dark mb-0">
+                <i class="fa-solid fa-calendar-days text-success me-1"></i>Edades de Aplicación (Semanas):
+              </label>
+              <span class="small text-muted" style="font-size: 0.68rem;">Haga clic en las semanas para activar / desactivar</span>
+            </div>
+
+            <!-- Chips de edades seleccionadas -->
+            <div id="modal-chips-edades" class="d-flex flex-wrap align-items-center gap-1.5 p-2 bg-light border rounded mb-2" style="min-height: 38px;">
+              <!-- Se renderizan chips de edades aquí -->
+            </div>
+
+            <!-- Botones pills de edad rápida (0 a 14) -->
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-2 bg-light p-1.5 rounded border">
+              <span class="small text-muted fw-bold me-1" style="font-size: 0.68rem;">Semanas rápidas:</span>
+              {% for ed_btn in range(0, 15) %}
+                <button type="button" class="btn btn-xs btn-outline-secondary btn-pill-edad py-0 px-2 font-monospace" style="font-size: 0.70rem; height: 23px;" id="pill-edad-{{ ed_btn }}" onclick="togglePillEdad({{ ed_btn }})">
+                  {{ ed_btn }}
+                </button>
+              {% endfor %}
+            </div>
+
+            <!-- Selector de rango rápido -->
+            <div class="input-group input-group-sm">
+              <span class="input-group-text small font-monospace text-muted" style="font-size: 0.70rem;">Rango / Comas:</span>
+              <input type="text" id="modal-input-rango-edades" class="form-control form-control-sm font-monospace text-center fw-bold text-primary" placeholder="ej: 2-4 o 8, 10 o 3">
+              <button type="button" class="btn btn-outline-primary" onclick="aplicarRangoEdadesInput()">
+                <i class="fa-solid fa-check me-1"></i>Aplicar Rango
+              </button>
+            </div>
+            <input type="hidden" id="modal-edit-bomba-edad" required>
+          </div>
+
+          <!-- 3. ACTIVIDAD / LABOR (SIEMBRA VS PODA) Y DÍA -->
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-bold text-dark mb-0">
+                <i class="fa-solid fa-arrows-split-up-and-left text-warning me-1"></i>Actividad / Labor (Siembra vs Poda):
+              </label>
+              <select id="modal-edit-bomba-actividad" class="form-select form-select-sm fw-bold">
+                <option value="AMBAS" selected>AMBAS (Siembra y Poda)</option>
+                <option value="SIEMBRA">SOLO SIEMBRA (ej: Sulfato Mg edad 3 Verónica)</option>
+                <option value="PODA">SOLO PODA</option>
+              </select>
+              <small class="text-muted" style="font-size: 0.66rem;">Permite restringir la bomba solo a siembras o solo a podas.</small>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-bold text-dark mb-0">
+                <i class="fa-solid fa-calendar-day text-primary me-1"></i>Día de Aplicación Programado:
+              </label>
+              <select id="modal-edit-bomba-dia" class="form-select form-select-sm fw-bold font-monospace">
+                <option value="LUNES">LUNES</option>
+                <option value="MARTES">MARTES</option>
+                <option value="MIERCOLES">MIÉRCOLES</option>
+                <option value="JUEVES">JUEVES</option>
+                <option value="VIERNES">VIERNES</option>
+                <option value="SABADO">SÁBADO</option>
+                <option value="DOMINGO">DOMINGO</option>
+              </select>
             </div>
           </div>
+
+          <!-- 4. CULTIVOS APLICABLES -->
           <div class="mb-2">
-            <label class="form-label small fw-bold text-dark mb-0">Día de Aplicación:</label>
-            <select id="modal-edit-bomba-dia" class="form-select form-select-sm fw-bold font-monospace">
-              <option value="LUNES">LUNES</option>
-              <option value="MARTES">MARTES</option>
-              <option value="MIERCOLES">MIÉRCOLES</option>
-              <option value="JUEVES">JUEVES</option>
-              <option value="VIERNES">VIERNES</option>
-              <option value="SABADO">SÁBADO</option>
-              <option value="DOMINGO">DOMINGO</option>
-            </select>
+            <label class="form-label small fw-bold text-dark mb-1">
+              <i class="fa-solid fa-seedling text-success me-1"></i>Cultivos Aplicables:
+            </label>
+            <div class="d-flex flex-wrap gap-1 mb-1.5">
+              {% for cult in ['GYPSOPHILA', 'HYPERICUM', 'VERONICA', 'SOLIDAGO', 'LIMONIUM'] %}
+              <button type="button" class="btn btn-xs btn-outline-secondary btn-pill-cultivo py-0.5 px-2" style="font-size: 0.72rem; height: 24px;" id="pill-cultivo-{{ cult }}" onclick="togglePillCultivo('{{ cult }}')">
+                <i class="fa-solid fa-leaf me-1 text-success"></i>{{ cult }}
+              </button>
+              {% endfor %}
+            </div>
+            <input type="text" id="modal-edit-bomba-cultivo" class="form-control form-control-sm fw-bold" placeholder="ej: VERONICA, SOLIDAGO, GYPSOPHILA">
+            <small class="text-muted" style="font-size: 0.66rem;">Cultivos que recibirán esta aplicación en campo.</small>
           </div>
         </div>
-        <div class="modal-footer border-top p-2">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-sm btn-warning fw-bold text-dark shadow-xs">
-            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Cambios
-          </button>
+        <div class="modal-footer border-top p-2 d-flex justify-content-between align-items-center">
+          <span class="small text-muted font-monospace" style="font-size: 0.68rem;">
+            <i class="fa-solid fa-shield-halved text-secondary me-1"></i>Cambios aplicados de forma segura a la base de datos
+          </span>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-warning fw-bold text-dark shadow-xs px-3">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Cambios
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -757,9 +899,10 @@
 <div class="modal fade" id="modalCrearNuevaMesaBomba" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content bento-card border-0 shadow">
-      <div class="modal-header bg-dark text-white border-bottom py-2.5 px-3">
-        <h6 class="modal-title fw-bold mb-0">
-          <i class="fa-solid fa-plus-circle text-warning me-2"></i>Nueva Mesa de Calibración / Bomba
+      <div class="modal-header border-bottom py-2.5 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-bottom: 2px solid #facc15 !important;">
+        <h6 class="modal-title fw-bold mb-0 text-white d-flex align-items-center gap-2" style="color: #ffffff !important;">
+          <i class="fa-solid fa-plus-circle text-warning fs-5"></i>
+          <span style="color: #ffffff !important;">Nueva Mesa de Calibración / Bomba</span>
         </h6>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
@@ -789,13 +932,28 @@
               <input type="number" id="modal-create-edad" class="form-control form-control-sm font-monospace text-center fw-bold" value="1" min="0" max="25" required>
             </div>
           </div>
-          <div class="mb-2">
-            <label class="form-label small fw-bold text-dark mb-0">Día de Aplicación Programado:</label>
-            <select id="modal-create-dia" class="form-select form-select-sm fw-bold font-monospace">
-              <option value="LUNES" selected>LUNES</option>
-              <option value="MARTES">MARTES</option>
-              <option value="MIERCOLES">MIÉRCOLES</option>
-              <option value="JUEVES">JUEVES</option>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-bold text-dark mb-0">Actividad / Labor:</label>
+              <select id="modal-create-actividad" class="form-select form-select-sm fw-bold">
+                <option value="AMBAS" selected>AMBAS (Siembra y Poda)</option>
+                <option value="SIEMBRA">SOLO SIEMBRA</option>
+                <option value="PODA">SOLO PODA</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-bold text-dark mb-0">Día de Aplicación Programado:</label>
+              <select id="modal-create-dia" class="form-select form-select-sm fw-bold font-monospace">
+                <option value="LUNES" selected>LUNES</option>
+                <option value="MARTES">MARTES</option>
+                <option value="MIERCOLES">MIÉRCOLES</option>
+                <option value="JUEVES">JUEVES</option>
+                <option value="VIERNES">VIERNES</option>
+                <option value="SABADO">SÁBADO</option>
+                <option value="DOMINGO">DOMINGO</option>
+              </select>
+            </div>
+          </div>
               <option value="VIERNES">VIERNES</option>
               <option value="SABADO">SÁBADO</option>
               <option value="DOMINGO">DOMINGO</option>
@@ -1622,8 +1780,195 @@ async function guardarMesaCalibracion(estado = 'ASIGNADO') {
 }
 
 // ==============================================================
-// EDICIÓN Y CREACIÓN DE BOMBAS (EXCLUSIVO ADMINISTRADOR)
+// EDICIÓN Y CREACIÓN DE BOMBAS INTERACTIVA (EXCLUSIVO ADMIN)
 // ==============================================================
+let editModalState = {
+  productos: [],
+  edades: new Set(),
+  cultivos: new Set()
+};
+
+function renderChipsProductos() {
+  const container = document.getElementById('modal-chips-productos');
+  const hiddenInput = document.getElementById('modal-edit-bomba-name');
+  if (!container || !hiddenInput) return;
+
+  if (editModalState.productos.length === 0) {
+    container.innerHTML = '<span class="text-muted small fst-italic py-1" style="font-size: 0.72rem;">Sin productos seleccionados. Elija del catálogo desplegable abajo.</span>';
+    hiddenInput.value = '';
+    return;
+  }
+
+  container.innerHTML = editModalState.productos.map((p, idx) => `
+    <span class="badge bg-primary text-white p-1.5 px-2 rounded-2 d-inline-flex align-items-center gap-1.5 font-monospace shadow-2xs" style="font-size: 0.72rem;">
+      <i class="fa-solid fa-atom text-warning" style="font-size: 0.65rem;"></i>
+      <span>${escapeHtml(p)}</span>
+      <button type="button" class="btn-close btn-close-white p-0 ms-1" style="font-size: 0.52rem; width: 8px; height: 8px;" onclick="removerChipProducto(${idx})" title="Remover insumo"></button>
+    </span>
+  `).join('');
+
+  hiddenInput.value = editModalState.productos.join(', ');
+}
+
+function seleccionarQuimicoDropdown(val) {
+  if (!val) return;
+  const pTrim = val.trim().toUpperCase();
+  if (pTrim && !editModalState.productos.includes(pTrim)) {
+    editModalState.productos.push(pTrim);
+    renderChipsProductos();
+  }
+  const sel = document.getElementById('modal-select-quimico');
+  if (sel) sel.value = '';
+}
+
+function removerChipProducto(idx) {
+  editModalState.productos.splice(idx, 1);
+  renderChipsProductos();
+}
+
+function toggleInputQuimicoManual() {
+  const c = document.getElementById('modal-container-quimico-manual');
+  if (c) {
+    c.classList.toggle('d-none');
+    const inp = document.getElementById('modal-input-quimico-manual');
+    if (!c.classList.contains('d-none') && inp) inp.focus();
+  }
+}
+
+function agregarQuimicoManual() {
+  const inp = document.getElementById('modal-input-quimico-manual');
+  if (!inp) return;
+  const raw = inp.value.trim().toUpperCase();
+  if (raw) {
+    const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+    parts.forEach(p => {
+      if (!editModalState.productos.includes(p)) {
+        editModalState.productos.push(p);
+      }
+    });
+    renderChipsProductos();
+    inp.value = '';
+    toggleInputQuimicoManual();
+  }
+}
+
+function renderChipsEdades() {
+  const container = document.getElementById('modal-chips-edades');
+  const hiddenInput = document.getElementById('modal-edit-bomba-edad');
+  const rangeInput = document.getElementById('modal-input-rango-edades');
+  if (!container || !hiddenInput) return;
+
+  const arr = Array.from(editModalState.edades).sort((a, b) => a - b);
+  
+  // Actualizar estado visual de los pills rápidos 0..14
+  for (let i = 0; i <= 14; i++) {
+    const btn = document.getElementById('pill-edad-' + i);
+    if (btn) {
+      if (editModalState.edades.has(i)) {
+        btn.className = 'btn btn-xs btn-dark active btn-pill-edad py-0 px-2 font-monospace fw-bold';
+      } else {
+        btn.className = 'btn btn-xs btn-outline-secondary btn-pill-edad py-0 px-2 font-monospace';
+      }
+    }
+  }
+
+  if (arr.length === 0) {
+    container.innerHTML = '<span class="text-muted small fst-italic py-1" style="font-size: 0.72rem;">Sin edades seleccionadas. Haga clic en los botones rápidos.</span>';
+    hiddenInput.value = '1';
+    if (rangeInput) rangeInput.value = '';
+    return;
+  }
+
+  container.innerHTML = arr.map(ed => `
+    <span class="badge bg-dark text-warning p-1.5 px-2 rounded-2 d-inline-flex align-items-center gap-1 font-monospace shadow-2xs" style="font-size: 0.72rem;">
+      <i class="fa-solid fa-clock-rotate-left" style="font-size: 0.65rem;"></i>
+      <span>Sem ${ed}</span>
+      <button type="button" class="btn-close btn-close-white p-0 ms-1" style="font-size: 0.52rem; width: 8px; height: 8px;" onclick="togglePillEdad(${ed})" title="Remover edad"></button>
+    </span>
+  `).join('');
+
+  let strEd = '';
+  if (arr.length > 1) {
+    const isConsecutive = arr.every((v, i, a) => i === 0 || v === a[i - 1] + 1);
+    if (isConsecutive) {
+      strEd = `${arr[0]}-${arr[arr.length - 1]}`;
+    } else {
+      strEd = arr.join(', ');
+    }
+  } else {
+    strEd = arr[0].toString();
+  }
+  hiddenInput.value = strEd;
+  if (rangeInput) rangeInput.value = strEd;
+}
+
+function togglePillEdad(edad) {
+  const edInt = parseInt(edad);
+  if (editModalState.edades.has(edInt)) {
+    editModalState.edades.delete(edInt);
+  } else {
+    editModalState.edades.add(edInt);
+  }
+  renderChipsEdades();
+}
+
+function aplicarRangoEdadesInput() {
+  const inp = document.getElementById('modal-input-rango-edades');
+  if (!inp) return;
+  const raw = inp.value.trim();
+  if (!raw) return;
+
+  const newSet = new Set();
+  const tokens = raw.split(',').map(s => s.trim()).filter(Boolean);
+  tokens.forEach(tok => {
+    if (tok.includes('-')) {
+      const parts = tok.split('-').map(s => parseInt(s.trim()));
+      if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+        for (let j = Math.min(parts[0], parts[1]); j <= Math.max(parts[0], parts[1]); j++) {
+          newSet.add(j);
+        }
+      }
+    } else {
+      const single = parseInt(tok);
+      if (!isNaN(single)) newSet.add(single);
+    }
+  });
+
+  if (newSet.size > 0) {
+    editModalState.edades = newSet;
+    renderChipsEdades();
+  }
+}
+
+function renderPillsCultivos() {
+  const inputCultivo = document.getElementById('modal-edit-bomba-cultivo');
+  if (!inputCultivo) return;
+
+  const cultList = ['GYPSOPHILA', 'HYPERICUM', 'VERONICA', 'SOLIDAGO', 'LIMONIUM'];
+  cultList.forEach(c => {
+    const btn = document.getElementById('pill-cultivo-' + c);
+    if (btn) {
+      if (editModalState.cultivos.has(c)) {
+        btn.className = 'btn btn-xs btn-success text-white active btn-pill-cultivo py-0.5 px-2 fw-bold';
+      } else {
+        btn.className = 'btn btn-xs btn-outline-secondary btn-pill-cultivo py-0.5 px-2';
+      }
+    }
+  });
+
+  inputCultivo.value = Array.from(editModalState.cultivos).join(', ');
+}
+
+function togglePillCultivo(cultivo) {
+  const cNorm = cultivo.trim().toUpperCase();
+  if (editModalState.cultivos.has(cNorm)) {
+    editModalState.cultivos.delete(cNorm);
+  } else {
+    editModalState.cultivos.add(cNorm);
+  }
+  renderPillsCultivos();
+}
+
 function abrirModalEditarBomba(idx) {
   const dataScript = document.getElementById('ferti-data-bomba-' + idx);
   if (!dataScript) return;
@@ -1631,13 +1976,59 @@ function abrirModalEditarBomba(idx) {
     const bGrp = JSON.parse(dataScript.textContent);
     document.getElementById('modal-edit-bomba-orig').value = bGrp.bomba;
     document.getElementById('modal-edit-edad-orig').value = (bGrp.edad !== undefined ? bGrp.edad : (bGrp.edad_sort || 0));
-    document.getElementById('modal-edit-bomba-name').value = bGrp.bomba;
-    document.getElementById('modal-edit-bomba-cultivo').value = bGrp.cultivo || '';
-    
-    // Cargar rango de edad o edad única
-    const edadVal = bGrp.edad !== undefined ? bGrp.edad : (bGrp.edad_sort !== undefined ? bGrp.edad_sort : 1);
-    document.getElementById('modal-edit-bomba-edad').value = edadVal;
-    
+
+    // Inicializar productos interactivos
+    const rawProds = (bGrp.bomba || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+    editModalState.productos = rawProds;
+    renderChipsProductos();
+
+    // Inicializar edades interactivas
+    editModalState.edades = new Set();
+    if (bGrp.edades && Array.isArray(bGrp.edades) && bGrp.edades.length > 0) {
+      bGrp.edades.forEach(ed => editModalState.edades.add(parseInt(ed)));
+    } else if (bGrp.edad !== undefined) {
+      const edStr = String(bGrp.edad).trim();
+      if (edStr.includes('-')) {
+        const parts = edStr.split('-').map(s => parseInt(s.trim()));
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          for (let j = Math.min(parts[0], parts[1]); j <= Math.max(parts[0], parts[1]); j++) editModalState.edades.add(j);
+        }
+      } else {
+        edStr.split(',').forEach(s => {
+          const n = parseInt(s.trim());
+          if (!isNaN(n)) editModalState.edades.add(n);
+        });
+      }
+    }
+    if (editModalState.edades.size === 0 && bGrp.edad_sort !== undefined) {
+      editModalState.edades.add(parseInt(bGrp.edad_sort));
+    }
+    renderChipsEdades();
+
+    // Inicializar cultivos interactivos
+    editModalState.cultivos = new Set();
+    const cultStr = (bGrp.cultivo || '').toUpperCase();
+    ['GYPSOPHILA', 'HYPERICUM', 'VERONICA', 'SOLIDAGO', 'LIMONIUM'].forEach(c => {
+      if (cultStr.includes(c)) editModalState.cultivos.add(c);
+    });
+    if (editModalState.cultivos.size === 0 && bGrp.variedades) {
+      (Array.isArray(bGrp.variedades) ? bGrp.variedades : []).forEach(v => editModalState.cultivos.add(v.toUpperCase()));
+    }
+    renderPillsCultivos();
+
+    // Actividad / Labor (Siembra vs Poda)
+    const selAct = document.getElementById('modal-edit-bomba-actividad');
+    if (selAct) {
+      const items = bGrp.items || [];
+      const acts = new Set(items.map(it => (it.actividad || '').toUpperCase()).filter(Boolean));
+      if (acts.size === 1) {
+        selAct.value = Array.from(acts)[0];
+      } else {
+        selAct.value = 'AMBAS';
+      }
+    }
+
+    // Día de aplicación
     const selDia = document.getElementById('modal-edit-bomba-dia');
     if (selDia) selDia.value = (bGrp.dia_aplicacion || (bGrp.dias && bGrp.dias[0]) || 'LUNES').toUpperCase();
 
@@ -1655,9 +2046,10 @@ async function ejecutarGuardarEdicionBomba() {
   const nuevoCultivo = document.getElementById('modal-edit-bomba-cultivo').value.trim();
   const nuevaEdadStr = document.getElementById('modal-edit-bomba-edad').value.trim();
   const nuevoDia = document.getElementById('modal-edit-bomba-dia').value;
+  const nuevaActividad = document.getElementById('modal-edit-bomba-actividad')?.value || 'AMBAS';
 
   if (!nuevaBomba) {
-    alert("El nombre de químicos de la bomba no puede estar vacío.");
+    alert("Por favor agregue al menos un químico a la bomba.");
     return;
   }
 
@@ -1672,7 +2064,8 @@ async function ejecutarGuardarEdicionBomba() {
         nueva_bomba: nuevaBomba,
         nuevo_cultivo: nuevoCultivo,
         nueva_edad: nuevaEdadStr,
-        nuevo_dia: nuevoDia
+        nuevo_dia: nuevoDia,
+        actividad: nuevaActividad
       })
     });
     const data = await res.json();
@@ -1698,6 +2091,7 @@ async function ejecutarCrearNuevaMesa() {
   const cultivo = document.getElementById('modal-create-cultivo').value.trim();
   const edad = parseInt(document.getElementById('modal-create-edad').value || 1);
   const dia = document.getElementById('modal-create-dia').value;
+  const actividad = document.getElementById('modal-create-actividad')?.value || 'AMBAS';
 
   if (!bomba) {
     alert("Por favor ingrese los químicos que componen la bomba.");
@@ -1714,7 +2108,8 @@ async function ejecutarCrearNuevaMesa() {
         bomba: bomba,
         cultivo: cultivo,
         edad: edad,
-        dia: dia
+        dia: dia,
+        actividad: actividad
       })
     });
     const data = await res.json();
