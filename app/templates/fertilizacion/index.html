@@ -458,13 +458,13 @@
               </span>
               {% endif %}
               <!-- Badge Estado Calibración / Asignación -->
-              <span class="badge card-status-badge font-monospace fw-bold text-truncate {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-light text-muted border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.68rem; max-width: 140px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN TOCAR{% endif %}">
+              <span class="badge card-status-badge font-monospace fw-bold text-truncate {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-light text-muted border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.68rem; max-width: 175px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN ASIGNAR{% endif %}">
                 {% if b_grp.estado_calibracion == 'ASIGNADO' %}
-                  <i class="fa-solid fa-circle-check me-0.5"></i>{{ b_grp.dia_aplicacion }}
+                  <i class="fa-solid fa-circle-check me-0.5"></i>ASIGNADO: {{ b_grp.dia_aplicacion }}
                 {% elif b_grp.estado_calibracion == 'EDITADO' %}
                   <i class="fa-solid fa-pen-to-square me-0.5"></i>CALIBRADO
                 {% else %}
-                  <i class="fa-regular fa-clock me-0.5"></i>SIN TOCAR
+                  <i class="fa-regular fa-clock me-0.5"></i>SIN ASIGNAR
                 {% endif %}
               </span>
             </div>
@@ -519,21 +519,29 @@
 
               <!-- 3. Contenedor de Métricas: Día Asignado, Bloques y Camas -->
               <div class="p-2 rounded bg-light border mb-2 font-monospace">
-                <!-- Fila 3a: Día Asignado y Botón de confirmación -->
-                <div class="d-flex justify-content-between align-items-center mb-1.5">
+                <!-- Fila 3a: Día Asignado y Botón de confirmación / asignación -->
+                <div class="d-flex justify-content-between align-items-center mb-1.5 flex-wrap gap-1">
                   <span class="text-muted fw-bold" style="font-size: 0.68rem;">
                     <i class="fa-solid fa-calendar-day text-primary me-1"></i>DÍA APLICACIÓN:
                   </span>
                   <div class="d-flex align-items-center gap-1">
-                    <select class="form-select form-select-sm py-0 px-1 fw-bold font-monospace border-primary-subtle" id="select-dia-{{ loop.index0 }}" style="width: auto; font-size: 0.72rem; height: 24px;" onchange="asignarDiaBomba('{{ b_grp.bomba|escape }}', '{{ b_grp.apartado or b_grp.tratamiento_key }}', {{ b_grp.edad_sort }}, this.value, {{ loop.index0 }})">
+                    <select class="form-select form-select-sm py-0 px-1 fw-bold font-monospace border-primary-subtle" id="select-dia-{{ loop.index0 }}" style="width: auto; font-size: 0.72rem; height: 24px;" onchange="cambiarDiaBombaSelect({{ loop.index0 }})">
                       {% for d in ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO'] %}
                       {% set is_selected = (b_grp.dia_aplicacion and b_grp.dia_aplicacion|upper == d) or (not b_grp.dia_aplicacion and ((b_grp.apartado == 'ALCAPLANT' and d == 'JUEVES') or (b_grp.apartado == 'MOSHE' and d == 'MARTES') or (b_grp.apartado not in ['ALCAPLANT', 'MOSHE'] and d == 'LUNES'))) %}
                       <option value="{{ d }}" {% if is_selected %}selected{% endif %}>{{ d }}</option>
                       {% endfor %}
                     </select>
-                    <button type="button" class="btn btn-sm btn-outline-success py-0 px-1.5 fw-bold" style="height: 24px; font-size: 0.70rem;" onclick="confirmarBombaCard('{{ b_grp.bomba|escape }}', '{{ b_grp.apartado or b_grp.tratamiento_key }}', {{ b_grp.edad_sort }}, {{ loop.index0 }})" title="Confirmar día para esta mesa">
-                      <i class="fa-solid fa-check"></i>
+                    {% if b_grp.estado_calibracion == 'ASIGNADO' %}
+                    <button type="button" class="btn btn-sm btn-success py-0 px-2 fw-bold text-nowrap d-flex align-items-center gap-1 shadow-2xs" id="btn-confirmar-dia-{{ loop.index0 }}" onclick="confirmarBombaCard({{ loop.index0 }})" title="Día confirmado y guardado. Clic para reasignar si cambia el selector." style="height: 24px; font-size: 0.70rem;">
+                      <i class="fa-solid fa-circle-check"></i>
+                      <span>Asignado {{ b_grp.dia_aplicacion }}</span>
                     </button>
+                    {% else %}
+                    <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fw-bold text-nowrap d-flex align-items-center gap-1 shadow-2xs" id="btn-confirmar-dia-{{ loop.index0 }}" onclick="confirmarBombaCard({{ loop.index0 }})" title="Confirmar y asignar día a esta mesa" style="height: 24px; font-size: 0.70rem;">
+                      <i class="fa-solid fa-check"></i>
+                      <span>Confirmar Día</span>
+                    </button>
+                    {% endif %}
                   </div>
                 </div>
 
@@ -2124,7 +2132,31 @@ async function ejecutarCrearNuevaMesa() {
   }
 }
 
-async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx) {
+function cambiarDiaBombaSelect(cardIdx) {
+  confirmarBombaCard(cardIdx);
+}
+
+function confirmarBombaCard(cardIdx) {
+  const dataScript = document.getElementById('ferti-data-bomba-' + cardIdx);
+  let bGrp = null;
+  if (dataScript) {
+    try {
+      bGrp = JSON.parse(dataScript.textContent);
+    } catch(e) {
+      console.error("Error parseando ferti-data-bomba:", e);
+    }
+  }
+  const sel = document.getElementById('select-dia-' + cardIdx);
+  const dia = sel ? sel.value : (bGrp ? bGrp.dia_aplicacion : 'LUNES');
+  const bomba = bGrp ? bGrp.bomba : '';
+  const apartado = bGrp ? (bGrp.apartado || bGrp.tratamiento_key) : '';
+  const edad = bGrp ? bGrp.edad_sort : null;
+  const itemIds = bGrp && bGrp.items ? bGrp.items.map(it => it.id).filter(Boolean) : [];
+
+  asignarDiaBomba(bomba, apartado, edad, dia, cardIdx, itemIds);
+}
+
+async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx, itemIds = []) {
   try {
     const res = await fetch("{{ url_for('fertilizacion.api_calibracion_asignar_dia') }}", {
       method: "POST",
@@ -2134,17 +2166,27 @@ async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx) {
         bomba: bomba,
         apartado: apartado,
         edad: edad,
-        dia: dia
+        dia: dia,
+        item_ids: itemIds
       })
     });
     const data = await res.json();
     if (data.success) {
       console.log("✅ Día asignado correctamente:", dia);
       if (cardIdx !== undefined && cardIdx !== null) {
+        // 1. Actualizar Badge superior en el Header de la tarjeta
         const badge = document.getElementById('status-badge-bomba-' + cardIdx);
         if (badge) {
           badge.className = 'badge card-status-badge font-monospace fw-bold bg-success text-white';
-          badge.innerHTML = `<i class="fa-solid fa-circle-check me-1"></i>ASIGNADO: ${escapeHtml(dia)}`;
+          badge.innerHTML = `<i class="fa-solid fa-circle-check me-0.5"></i>ASIGNADO: ${escapeHtml(dia)}`;
+          badge.title = `ASIGNADO: ${dia}`;
+        }
+        // 2. Actualizar Botón de confirmación en la fila del día
+        const btnDia = document.getElementById('btn-confirmar-dia-' + cardIdx);
+        if (btnDia) {
+          btnDia.className = 'btn btn-sm btn-success py-0 px-2 fw-bold text-nowrap d-flex align-items-center gap-1 shadow-2xs';
+          btnDia.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Asignado ${escapeHtml(dia)}</span>`;
+          btnDia.title = 'Día confirmado y guardado. Clic para reasignar si cambia el selector.';
         }
         const wrapper = badge ? badge.closest('.card') : null;
         if (wrapper) {
@@ -2158,12 +2200,6 @@ async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx) {
   } catch (err) {
     alert("Error de conexión al asignar día: " + err);
   }
-}
-
-function confirmarBombaCard(bomba, apartado, edad, cardIdx) {
-  const sel = document.getElementById('select-dia-' + cardIdx);
-  const dia = sel ? sel.value : 'LUNES';
-  asignarDiaBomba(bomba, apartado, edad, dia, cardIdx);
 }
 
 function actualizarSeleccionBombas() {
@@ -2197,7 +2233,7 @@ function toggleSelectAllCards(checkState) {
 
 async function asignarMasivoEdadMayor1() {
   const dia = document.getElementById('select-dia-masivo-defecto')?.value || 'LUNES';
-  if (!confirm(`¿Confirmar y asignar día ${dia} a TODAS las mesas automáticas de edad ≥ 2 (y nutrición completa)? Esta acción habilitará inmediatamente el módulo de estadísticas y programa de impresión.`)) {
+  if (!confirm(`¿Confirmar y asignar día a TODAS las mesas automáticas de edad ≥ 2 (Moshe los martes, Alcaplant los jueves y demás mesas el ${dia})? Esta acción habilitará inmediatamente el módulo de estadísticas y programa de impresión.`)) {
     return;
   }
   try {
@@ -2230,7 +2266,21 @@ async function asignarSeleccionadas() {
   }
   const dia = document.getElementById('select-dia-seleccionadas')?.value || 'LUNES';
   const bombasPayload = [];
+  const allItemIds = [];
+
   cbs.forEach(cb => {
+    const idx = cb.dataset.idx;
+    if (idx !== undefined) {
+      const dataScript = document.getElementById('ferti-data-bomba-' + idx);
+      if (dataScript) {
+        try {
+          const bData = JSON.parse(dataScript.textContent);
+          if (bData.items) {
+            bData.items.forEach(it => { if (it.id) allItemIds.push(it.id); });
+          }
+        } catch(e) {}
+      }
+    }
     bombasPayload.push({
       bomba: cb.dataset.bomba,
       apartado: cb.dataset.apartado,
@@ -2246,7 +2296,8 @@ async function asignarSeleccionadas() {
         semana: "{{ semana_activa }}",
         modo: "seleccionadas",
         dia: dia,
-        bombas: bombasPayload
+        bombas: bombasPayload,
+        item_ids: allItemIds
       })
     });
     const data = await res.json();

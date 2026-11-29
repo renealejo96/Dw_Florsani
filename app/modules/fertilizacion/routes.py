@@ -1899,8 +1899,10 @@ def api_calibracion_asignar_dia():
         if bomba:
             b_clean = str(bomba).strip()
             q = q.filter(DrenchItem.bomba.ilike(f"%{b_clean}%"))
-        if edad is not None and str(edad).isdigit():
-            q = q.filter(DrenchItem.edad == int(edad))
+        # Si el apartado no es programa completo multiedad (como Moshe o Alcaplant), filtrar por edad
+        if apartado not in ['MOSHE', 'ALCAPLANT']:
+            if edad is not None and str(edad).isdigit():
+                q = q.filter(DrenchItem.edad == int(edad))
         if apartado and apartado != 'TODOS':
             clasif_map = {
                 'MOSHE': ['MOSHE', 'MOSHE-AD'],
@@ -1936,6 +1938,7 @@ def api_calibracion_asignar_masivo():
     modo = str(data.get('modo') or 'edad_mayor_1').strip()
     dia = str(data.get('dia') or 'LUNES').strip().upper()
     bombas_list = data.get('bombas', [])
+    item_ids_list = data.get('item_ids', [])
 
     if not semana:
         return jsonify({"success": False, "message": "Semana requerida"}), 400
@@ -1951,39 +1954,70 @@ def api_calibracion_asignar_masivo():
 
     if modo == 'edad_mayor_1':
         # Mesas automáticas confiables de edad >= 2 (y programas completos de nutrición como Moshe y Alcaplant)
-        q = base_q.filter(
-            db.or_(
-                DrenchItem.edad >= 2,
-                DrenchItem.clasificacion.in_(['MOSHE', 'MOSHE-AD', 'ALCAPLANT'])
-            )
+        # Respetar días reglamentarios agronómicos:
+        # - Alcaplant -> JUEVES
+        # - Moshe -> MARTES
+        # - Demás mesas automáticas (Trichos, Enraizantes, Drench edad >= 2) -> día seleccionado (por defecto LUNES)
+        up_alca = base_q.filter(DrenchItem.clasificacion == 'ALCAPLANT').update({
+            DrenchItem.dia_aplicacion: 'JUEVES',
+            DrenchItem.estado_calibracion: 'ASIGNADO'
+        }, synchronize_session=False)
+
+        up_moshe = base_q.filter(DrenchItem.clasificacion.in_(['MOSHE', 'MOSHE-AD'])).update({
+            DrenchItem.dia_aplicacion: 'MARTES',
+            DrenchItem.estado_calibracion: 'ASIGNADO'
+        }, synchronize_session=False)
+
+        q_resto = base_q.filter(
+            DrenchItem.edad >= 2,
+            ~DrenchItem.clasificacion.in_(['MOSHE', 'MOSHE-AD', 'ALCAPLANT'])
         )
+        up_resto = q_resto.update({
+            DrenchItem.dia_aplicacion: dia,
+            DrenchItem.estado_calibracion: 'ASIGNADO'
+        }, synchronize_session=False)
+        db.session.commit()
+        updated = (up_alca or 0) + (up_moshe or 0) + (up_resto or 0)
+
+        return jsonify({
+            "success": True,
+            "message": f"Se confirmaron y asignaron {updated} registros automáticos: Alcaplant en JUEVES, Moshe en MARTES, y Trichos/Drench (edad ≥ 2) en {dia}.",
+            "dia": dia,
+            "updated": updated
+        })
     elif modo == 'todas':
         q = base_q
-    elif modo == 'seleccionadas' and bombas_list:
-        filters = []
-        for b in bombas_list:
-            conds = []
-            b_name = b.get('bomba')
-            b_edad = b.get('edad')
-            b_apar = b.get('apartado')
-            if b_name:
-                conds.append(DrenchItem.bomba.ilike(f"%{str(b_name).strip()}%"))
-            if b_edad is not None and str(b_edad).isdigit():
-                conds.append(DrenchItem.edad == int(b_edad))
-            if b_apar and b_apar in ['MOSHE', 'ALCAPLANT', 'PRESIEMBRAS', 'TRICHOS']:
-                clasif_map = {
-                    'MOSHE': ['MOSHE', 'MOSHE-AD'],
-                    'ALCAPLANT': ['ALCAPLANT'],
-                    'PRESIEMBRAS': ['PRESIEMBRA'],
-                    'TRICHOS': ['TRICHOS', 'BIOLOGICOS', 'ENRAIZANTE', 'DRENCH', 'DRENCH HIERRO', 'SOLIDOS']
-                }
-                conds.append(DrenchItem.clasificacion.in_(clasif_map[b_apar]))
-            if conds:
-                filters.append(db.and_(*conds))
-        if filters:
-            q = base_q.filter(db.or_(*filters))
+    elif modo == 'seleccionadas':
+        if item_ids_list and isinstance(item_ids_list, list):
+            q = base_q.filter(DrenchItem.id.in_([int(i) for i in item_ids_list if str(i).isdigit()]))
+        elif bombas_list:
+            filters = []
+            for b in bombas_list:
+                conds = []
+                b_name = b.get('bomba')
+                b_edad = b.get('edad')
+                b_apar = b.get('apartado')
+                if b_name:
+                    conds.append(DrenchItem.bomba.ilike(f"%{str(b_name).strip()}%"))
+                if b_apar not in ['MOSHE', 'ALCAPLANT']:
+                    if b_edad is not None and str(b_edad).isdigit():
+                        conds.append(DrenchItem.edad == int(b_edad))
+                if b_apar and b_apar in ['MOSHE', 'ALCAPLANT', 'PRESIEMBRAS', 'TRICHOS']:
+                    clasif_map = {
+                        'MOSHE': ['MOSHE', 'MOSHE-AD'],
+                        'ALCAPLANT': ['ALCAPLANT'],
+                        'PRESIEMBRAS': ['PRESIEMBRA'],
+                        'TRICHOS': ['TRICHOS', 'BIOLOGICOS', 'ENRAIZANTE', 'DRENCH', 'DRENCH HIERRO', 'SOLIDOS']
+                    }
+                    conds.append(DrenchItem.clasificacion.in_(clasif_map[b_apar]))
+                if conds:
+                    filters.append(db.and_(*conds))
+            if filters:
+                q = base_q.filter(db.or_(*filters))
+            else:
+                return jsonify({"success": False, "message": "No se encontraron filtros válidos en las mesas seleccionadas"}), 400
         else:
-            return jsonify({"success": False, "message": "No se encontraron filtros válidos en las mesas seleccionadas"}), 400
+            return jsonify({"success": False, "message": "No se recibieron mesas para asignar"}), 400
     else:
         return jsonify({"success": False, "message": f"Modo '{modo}' no reconocido o lista vacía"}), 400
 
