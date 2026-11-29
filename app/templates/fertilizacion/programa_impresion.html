@@ -10,28 +10,25 @@
 }
 @media print {
     /* Hide non-printable elements */
-    .no-print, header, nav, footer, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
+    .no-print, header, nav, footer, aside, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
         display: none !important;
     }
-    
-    /* Crucial: Break flex layout in ancestors so Chromium print engine can paginate cleanly */
-    html, body {
+
+    body {
         background-color: #ffffff !important;
-        font-size: 0.67rem !important;
+        font-size: 0.65rem !important;
         color: #000000 !important;
-        height: auto !important;
-        min-height: 0 !important;
-        overflow: visible !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
-    #wrapper, .d-flex {
+
+    #wrapper {
         display: block !important;
         min-height: auto !important;
         height: auto !important;
         width: 100% !important;
     }
+
     #page-content-wrapper {
         display: block !important;
         width: 100% !important;
@@ -39,17 +36,20 @@
         padding: 0 !important;
         min-height: auto !important;
         height: auto !important;
-        overflow: visible !important;
     }
-    .container-fluid {
+
+    main, .container-fluid {
         width: 100% !important;
         max-width: 100% !important;
         padding: 0 !important;
         margin: 0 !important;
+        display: block !important;
     }
+
     .table-responsive {
         overflow: visible !important;
         display: block !important;
+        width: 100% !important;
     }
 
     /* Compact document header for page 1 so first bomba fits immediately beneath */
@@ -57,8 +57,7 @@
         margin-bottom: 6px !important;
         padding: 4px 8px !important;
         border: 1.5px solid #000000 !important;
-        page-break-after: avoid !important;
-        break-after: avoid !important;
+        box-shadow: none !important;
     }
     .header-documento-print h4 {
         font-size: 0.85rem !important;
@@ -74,19 +73,16 @@
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
         page-break-inside: auto !important;
-        break-inside: auto !important;
         margin-bottom: 12px !important;
     }
     /* Subsequent bombas start on a clean fresh page */
     .page-break-bomba {
         page-break-before: always !important;
-        break-before: page !important;
     }
 
     /* Prevent awkward row slicing */
     tr {
         page-break-inside: avoid !important;
-        break-inside: avoid !important;
     }
     thead {
         display: table-header-group !important;
@@ -98,30 +94,31 @@
     .card-header-print {
         background-color: #000000 !important;
         color: #ffffff !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
         border-bottom: 2px solid #facc15 !important;
     }
     .badge-bomba-yellow {
         background-color: #facc15 !important;
         color: #000000 !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
         font-weight: 800 !important;
     }
     .table-print {
-        font-size: 0.66rem !important;
-        border: 1px solid #334155 !important;
+        font-size: 0.64rem !important;
+        border: 1px solid #000000 !important;
+        width: 100% !important;
+        border-collapse: collapse !important;
     }
     .table-print th, .table-print td {
-        padding: 2px 4px !important;
+        padding: 2px 3px !important;
         border: 1px solid #94a3b8 !important;
     }
     .signature-box {
         display: block !important;
-        margin-top: 10px !important;
+        margin-top: 8px !important;
         page-break-inside: avoid !important;
-        break-inside: avoid !important;
     }
 }
 .badge-bomba-yellow {
@@ -386,7 +383,7 @@
               <th style="width: 85px;" class="text-end fw-bold text-dark">DOSIS TOTAL</th>
               <th style="width: 65px;" class="text-end text-primary fw-bold">LITROS</th>
               <th style="width: 65px;" class="text-end">LITROS CAMA</th>
-              <th style="width: 65px;" class="text-end">ÁREA</th>
+              <th style="width: 95px;" class="text-center">ÁREA / TIPO</th>
               <th style="width: 120px;">TÉCNICO / CUARTO BOMBEO</th>
             </tr>
           </thead>
@@ -437,8 +434,10 @@
               <td rowspan="{{ num_prods }}" class="text-end font-monospace text-muted small align-middle">
                 {{ it.litros_cama_display }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-end font-monospace small align-middle">
-                {{ "%.4f"|format(it.area_ha) }} ha
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
+                <span class="badge bg-light text-dark border fw-bold text-uppercase" style="font-size: 0.65rem;">
+                  {{ it.clasificacion or b.tratamiento_key or b.apartado }}
+                </span>
               </td>
               <td rowspan="{{ num_prods }}" class="small fw-semibold text-secondary font-monospace align-middle">
                 {{ it.tecnico }}
@@ -455,7 +454,7 @@
               <td colspan="3" class="text-muted small">Insumos: {{ b.bomba }}</td>
               <td class="text-end text-primary fs-7">{% if b.vol_default == 0 or b.es_presiembra %}N/A{% else %}{{ b.litros_totales|round(1) }} L{% endif %}</td>
               <td class="text-end text-muted">{% if b.vol_default == 0 or b.es_presiembra %}N/A{% else %}{{ b.vol_default }} L{% endif %}</td>
-              <td class="text-end font-monospace">{{ "%.4f"|format(b.camas_totales * 0.0068) }} ha</td>
+              <td class="text-center font-monospace small fw-bold">{{ b.tratamiento_key or b.apartado }}</td>
               <td class="small text-secondary">{{ b.tecnicos|join(', ') }}</td>
             </tr>
           </tbody>
