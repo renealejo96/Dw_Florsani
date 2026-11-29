@@ -415,9 +415,37 @@
                             {% endif %}
                         </div>
 
+                        <!-- Estado y Acción Didáctica Estadística / Bodega (Idéntico a Fumigación) -->
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top">
+                            <div>
+                                <span class="small fw-bold text-muted me-1">Estado:</span>
+                                <span class="badge {% if prog.status == 'EJECUTADA' %}bg-primary{% else %}bg-success{% endif %} text-white font-monospace">
+                                    {% if prog.status == 'EJECUTADA' %}
+                                        <i class="fa-solid fa-spray-can me-1"></i> EJECUTADA (Estadística)
+                                    {% else %}
+                                        <i class="fa-solid fa-circle-check me-1"></i> APROBADA (Agrónomo)
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div>
+                                {% if prog.status == 'EJECUTADA' %}
+                                    <span class="badge bg-success-subtle text-success border border-success fw-bold py-1 px-2" style="font-size: 0.72rem;">
+                                        <i class="fa-solid fa-flag-checkered me-1"></i> Ejecutado en Campo
+                                    </span>
+                                    <button type="button" class="btn btn-link text-muted p-0 small ms-1" style="font-size: 0.68rem;" onclick="cambiarEstadoFerti('{{ rotation.week }}', '{{ prog.apartado }}', 'ASIGNADO');" title="Deshacer a Aprobada">
+                                        (Deshacer)
+                                    </button>
+                                {% else %}
+                                    <button type="button" class="btn btn-primary btn-sm fw-bold shadow-xs py-1 px-2 text-nowrap" onclick="cambiarEstadoFerti('{{ rotation.week }}', '{{ prog.apartado }}', 'EJECUTADA');" title="Estadística confirma que la fertilización de {{ prog.nombre }} ya fue aplicada en campo">
+                                        <i class="fa-solid fa-spray-can me-1"></i> Marcar como EJECUTADA (Estadística)
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+
                         <!-- Botón único hacia el menú de impresión con filtro de este módulo -->
                         <div class="d-flex flex-wrap gap-2 mt-2">
-                            <a href="{{ url_for('fertilizacion.programa_impresion', semana=rotation.week, apartado=prog.apartado) }}" onclick="executePrintFertilizacion({{ rotation.id }});" target="_blank" class="btn btn-primary btn-sm fw-bold w-100 shadow-xs py-2">
+                            <a href="{{ url_for('fertilizacion.programa_impresion', semana=rotation.week, apartado=prog.apartado) }}" onclick="executePrintFertilizacion({{ rotation.id }});" target="_blank" class="btn btn-dark btn-sm fw-bold w-100 shadow-xs py-2">
                                 <i class="fa-solid fa-print me-1 text-warning"></i> Ver e Imprimir Programa (Vertical)
                             </a>
                         </div>
@@ -1687,6 +1715,33 @@ function togglePesadoProducto(rotationId, productCode, isChecked) {
     .catch(err => {
         console.error('Error toggling pesado:', err);
         alert('Error de conexión al guardar el pesaje en bodega.');
+    });
+}
+// Cambiar estado oficial de fertilización (Estadística / Bodega)
+function cambiarEstadoFerti(semana, apartado, nuevoEstado) {
+    fetch("/fertilizacion/api/cambiar-estado", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        body: JSON.stringify({
+            semana: semana,
+            apartado: apartado,
+            status: nuevoEstado
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.message || "Error al actualizar estado del programa");
+        }
+    })
+    .catch(err => {
+        console.error("Error cambiando estado:", err);
+        alert("Error de conexión al servidor");
     });
 }
 </script>

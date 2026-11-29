@@ -653,13 +653,31 @@ h1, h2, h3, h4, h5, h6, .fw-heading {
     #sidebar-wrapper, .navbar, .btn, .no-print, .alert {
         display: none !important;
     }
-    html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
+    html, body {
         background-color: #ffffff !important;
         background: #ffffff !important;
         color: #000000 !important;
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+    #wrapper, #page-content-wrapper, main, .container-fluid {
+        display: block !important;
+        flex: none !important;
+        float: none !important;
+        position: static !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
     }
 }
 

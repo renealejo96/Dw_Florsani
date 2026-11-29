@@ -31,6 +31,39 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
     background: #ffffff !important;
 }
 
+/* ==============================================================================
+   ENCAJONADO DE BLOQUES (Idéntico al módulo de Fumigación)
+   Perímetro grueso negro (3.5px) para distinguir nítidamente cada bloque de campo
+   ============================================================================== */
+tbody.block-group-bloque {
+    border-top: 3.5px solid #000000 !important;
+    border-bottom: 3.5px solid #000000 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+}
+tbody.block-group-bloque tr.block-row-first td {
+    border-top: 3.5px solid #000000 !important;
+}
+tbody.block-group-bloque tr.block-row-last td {
+    border-bottom: 3.5px solid #000000 !important;
+}
+tbody.block-group-bloque tr td:first-child,
+tbody.block-group-bloque tr td.cell-bloque-main {
+    border-left: 3.5px solid #000000 !important;
+}
+tbody.block-group-bloque tr td:last-child,
+tbody.block-group-bloque tr td.cell-bloque-end {
+    border-right: 3.5px solid #000000 !important;
+}
+.cell-bloque-badge {
+    border-left: 2px solid #000000 !important;
+    border-right: 2px solid #000000 !important;
+    font-weight: 800 !important;
+    font-size: 0.78rem !important;
+}
+
 @page {
     size: landscape;
     margin: 5mm 5mm 5mm 5mm;
@@ -41,13 +74,45 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
     *, *::before, *::after {
         box-shadow: none !important;
         text-shadow: none !important;
+        -webkit-box-shadow: none !important;
     }
 
-    html, body, #wrapper, #page-content-wrapper, main, .container-fluid, .card, .card-body, table, thead, tbody, tr, th, td {
+    html, body {
         background-color: #ffffff !important;
         background: #ffffff !important;
         color: #000000 !important;
         font-size: 0.65rem !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Blindaje para Guardar como PDF: Deshacer flex/hidden para que el motor Skia de Chrome pagine y no salga en blanco */
+    #wrapper, #page-content-wrapper, main, .container-fluid {
+        display: block !important;
+        flex: none !important;
+        float: none !important;
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+    }
+
+    .table-responsive {
+        display: block !important;
+        overflow: visible !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
     }
 
     /* Force all gray fills and light utilities to pure white in print */
@@ -61,33 +126,17 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         display: none !important;
     }
 
-    #wrapper, #page-content-wrapper, main, .container-fluid {
-        display: block !important;
-        min-height: auto !important;
-        height: auto !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background-color: #ffffff !important;
-        background: #ffffff !important;
-    }
-
-    .table-responsive {
-        overflow: visible !important;
-        display: block !important;
-        width: 100% !important;
-        background-color: #ffffff !important;
-        background: #ffffff !important;
-    }
-
     /* Compact document header for page 1 */
     .header-documento-print {
+        display: block !important;
         margin-bottom: 6px !important;
         padding: 4px 8px !important;
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
+        page-break-after: auto !important;
+        break-after: auto !important;
     }
     .header-documento-print h4 {
         font-size: 0.85rem !important;
@@ -103,29 +152,39 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
 
     /* Bomba card printing rules */
     .card-tecnico {
+        display: block !important;
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
-        page-break-inside: auto !important;
         margin-bottom: 12px !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
+        overflow: visible !important;
+        page-break-inside: auto !important;
+        break-inside: auto !important;
     }
+
+    .card-body {
+        display: block !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        background-color: #ffffff !important;
+    }
+
     /* Subsequent bombas start on a clean fresh page */
     .page-break-bomba {
         page-break-before: always !important;
+        break-before: page !important;
     }
 
     /* Prevent awkward row slicing */
     tr {
         page-break-inside: avoid !important;
+        break-inside: avoid !important;
     }
     thead {
         display: table-header-group !important;
     }
 
-    .border-bottom-bloque td {
-        border-bottom: 2px solid #000000 !important;
-    }
     .card-header-print {
         background-color: #0f172a !important;
         background: #0f172a !important;
@@ -142,6 +201,7 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         print-color-adjust: exact !important;
         font-weight: 800 !important;
     }
+
     /* Tablas en blanco puro impecable con bordes oscuros nítidos para PDF */
     .table-print {
         font-size: 0.64rem !important;
@@ -150,6 +210,7 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         border-collapse: collapse !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
+        table-layout: auto !important;
     }
     .table-print th {
         background-color: #ffffff !important;
@@ -168,10 +229,35 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         background: #ffffff !important;
         color: #000000 !important;
     }
-    .table-print tr.table-light td, .table-print tr.bg-white td {
+
+    /* Encajonado de Bloques - Borde Grueso idéntico a Fumigación */
+    tbody.block-group-bloque {
+        border-top: 3.5px solid #000000 !important;
+        border-bottom: 3.5px solid #000000 !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    tbody.block-group-bloque tr.block-row-first td {
+        border-top: 3.5px solid #000000 !important;
+    }
+    tbody.block-group-bloque tr.block-row-last td {
+        border-bottom: 3.5px solid #000000 !important;
+    }
+    tbody.block-group-bloque tr td:first-child,
+    tbody.block-group-bloque tr td.cell-bloque-main {
+        border-left: 3.5px solid #000000 !important;
+    }
+    tbody.block-group-bloque tr td:last-child,
+    tbody.block-group-bloque tr td.cell-bloque-end {
+        border-right: 3.5px solid #000000 !important;
+    }
+
+    .table-print tr.subtotal-row td, tbody.subtotal-tbody td {
         background-color: #ffffff !important;
         background: #ffffff !important;
-        border-top: 2px solid #000000 !important;
+        border-top: 2.5px solid #000000 !important;
         font-weight: bold !important;
     }
 
@@ -188,6 +274,7 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         display: block !important;
         margin-top: 8px !important;
         page-break-inside: avoid !important;
+        break-inside: avoid !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
     }
@@ -231,6 +318,33 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
+        <!-- Flujo Didáctico de Estado Oficial & Botón Estadística (Idéntico a Fumigación) -->
+        <div class="d-flex align-items-center gap-1.5 p-1 bg-white border rounded shadow-xs">
+          <span class="small fw-bold text-muted me-1">Estado:</span>
+          <span class="badge {% if estado_general == 'EJECUTADA' %}bg-primary{% else %}bg-success{% endif %} text-white font-monospace py-1.5 px-2" id="badge-estado-programa">
+            {% if estado_general == 'EJECUTADA' %}
+              <i class="fa-solid fa-spray-can me-1"></i> EJECUTADA (Estadística)
+            {% else %}
+              <i class="fa-solid fa-circle-check me-1"></i> APROBADA (Agrónomo)
+            {% endif %}
+          </span>
+
+          <i class="fa-solid fa-arrow-right text-muted mx-1"></i>
+
+          {% if estado_general == 'EJECUTADA' %}
+            <span class="badge bg-success-subtle text-success border border-success fw-bold py-1 px-2" style="font-size: 0.75rem;">
+              <i class="fa-solid fa-flag-checkered me-1"></i> Ejecutado en Campo
+            </span>
+            <button type="button" class="btn btn-link text-muted p-0 small ms-1" style="font-size: 0.70rem;" onclick="cambiarEstadoPrograma('ASIGNADO');" title="Deshacer a Aprobada">
+              (Deshacer a Aprobada)
+            </button>
+          {% else %}
+            <button type="button" class="btn btn-primary btn-sm fw-bold shadow-xs py-1 px-2.5 text-nowrap" onclick="cambiarEstadoPrograma('EJECUTADA');" title="Estadística confirma que la labor de fertilización fue ejecutada en campo">
+              <i class="fa-solid fa-spray-can me-1"></i> Marcar como EJECUTADA (Estadística)
+            </button>
+          {% endif %}
+        </div>
+
         <!-- Filtrar por Módulo, Día y Técnico -->
         <form method="GET" action="{{ url_for('fertilizacion.programa_impresion') }}" class="d-flex align-items-center gap-2 flex-wrap">
           <input type="hidden" name="semana" value="{{ semana }}">
@@ -336,7 +450,9 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
         <div class="col-3">
           <div class="p-1 bg-white rounded border border-dark-subtle resumen-box">
             <span class="text-muted d-block" style="font-size: 0.68rem;">ESTADO OFICIAL</span>
-            <strong class="text-dark">AUTORIZADO AGRO</strong>
+            <strong class="{% if estado_general == 'EJECUTADA' %}text-primary{% else %}text-dark{% endif %}" id="summary-estado-oficial">
+              {% if estado_general == 'EJECUTADA' %}EJECUTADA (ESTADÍSTICA){% else %}AUTORIZADO AGRO{% endif %}
+            </strong>
           </div>
         </div>
       </div>
@@ -458,14 +574,15 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
               <th style="width: 120px;">TÉCNICO / CUARTO BOMBEO</th>
             </tr>
           </thead>
-          <tbody>
-            {% for it in (b.bloque_items if b.bloque_items is defined else b['items']) %}
-            {% set prods = it.productos if (it.productos and it.productos|length > 0) else [{'name': b.bomba, 'unit': 'L', 'dose': '-', 'dose_str': '-', 'dosis_total_bloque': '-'}] %}
-            {% set num_prods = prods|length %}
+          <!-- 2.1 Bloques Encajonados con Borde Grueso (Idéntico al Módulo de Fumigación) -->
+          {% for it in (b.bloque_items if b.bloque_items is defined else b['items']) %}
+          {% set prods = it.productos if (it.productos and it.productos|length > 0) else [{'name': b.bomba, 'unit': 'L', 'dose': '-', 'dose_str': '-', 'dosis_total_bloque': '-'}] %}
+          {% set num_prods = prods|length %}
+          <tbody class="block-group-bloque">
             {% for p in prods %}
-            <tr {% if loop.last %}class="border-bottom-bloque"{% endif %}>
+            <tr class="{% if loop.first %}block-row-first{% endif %} {% if loop.last %}block-row-last{% endif %}">
               {% if loop.first %}
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace fw-bold small align-middle">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace fw-bold small align-middle cell-bloque-main">
                 {{ it.dia_nombre or it.dia_aplicacion or b.dia_aplicacion or 'LUNES' }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
@@ -474,7 +591,7 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 <span class="badge bg-white text-dark border border-secondary">{{ it.zona or 'GENERAL' }}</span>
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace fs-7 bg-white align-middle">
+              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace align-middle cell-bloque-badge">
                 {{ it.bloque }}
               </td>
               <td rowspan="{{ num_prods }}" class="fw-semibold text-dark small align-middle">
@@ -510,15 +627,18 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
                   {{ it.clasificacion or b.tratamiento_key or b.apartado }}
                 </span>
               </td>
-              <td rowspan="{{ num_prods }}" class="small fw-semibold text-secondary font-monospace align-middle">
+              <td rowspan="{{ num_prods }}" class="small fw-semibold text-secondary font-monospace align-middle cell-bloque-end">
                 {{ it.tecnico }}
               </td>
               {% endif %}
             </tr>
             {% endfor %}
-            {% endfor %}
-            <!-- Subtotal Row -->
-            <tr class="bg-white fw-bold font-monospace border-top border-2 border-dark">
+          </tbody>
+          {% endfor %}
+
+          <!-- Subtotal General de la Bomba -->
+          <tbody class="subtotal-tbody">
+            <tr class="bg-white fw-bold font-monospace border-top border-3 border-dark">
               <td colspan="6" class="text-end text-uppercase">Subtotal {{ b.bomba }}:</td>
               <td class="text-end text-success fs-7">{{ b.camas_totales }}</td>
               <td></td>
@@ -562,6 +682,34 @@ html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
 </div>
 
 <script>
+function cambiarEstadoPrograma(nuevoEstado) {
+  const semana = "{{ semana }}";
+  const apartado = "{{ filtro_apartado or 'TODOS' }}";
+  const dia = "{{ filtro_dia or 'TODOS' }}";
+
+  fetch("{{ url_for('fertilizacion.api_cambiar_estado') }}", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      semana: semana,
+      status: nuevoEstado,
+      apartado: apartado,
+      dia: dia
+    })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      window.location.reload();
+    } else {
+      alert(data.message || "Error al actualizar estado");
+    }
+  })
+  .catch(err => {
+    alert("Error de conexión con el servidor");
+  });
+}
+
 function filtrarTratamiento(btn, cat) {
   // Reset active classes on slicer buttons
   document.querySelectorAll('.btn-slicer').forEach(b => {

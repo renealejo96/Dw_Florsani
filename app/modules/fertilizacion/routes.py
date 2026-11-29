@@ -1583,10 +1583,13 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
         p = programas[apar_key]
         # REGLA ESTRICTA: Un programa oficial SOLO pasa a Estadística si ha sido guardado / asignado por Agronomía
         has_assigned_bombas = any(
-            b.get('estado_calibracion') in ('ASIGNADO', 'EDITADO') for b in p['bombas_list']
+            b.get('estado_calibracion') in ('ASIGNADO', 'EDITADO', 'EJECUTADA') for b in p['bombas_list']
         )
         if not has_assigned_bombas or p['camas_totales'] <= 0:
             continue
+
+        all_ejecutadas = bool(p['bombas_list'] and all(b.get('estado_calibracion') == 'EJECUTADA' for b in p['bombas_list']))
+        p_status = 'EJECUTADA' if all_ejecutadas else 'APROBADA'
 
         dias_list = sorted(list(p['dias_set']))
         dia_display = ', '.join(dias_list) if dias_list else 'LUNES'
@@ -1607,6 +1610,7 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
             'apartado': p['apartado'],
             'icono': p['icono'],
             'color': p['color'],
+            'status': p_status,
             'vol_cama': p['vol_cama'],
             'volumen_litros': round(p['volumen_litros'], 1),
             'camas_totales': p['camas_totales'],
@@ -1644,13 +1648,8 @@ def programa_impresion():
     drench_items = obtener_items_drench(semana=semana)
     calibracion_ordenada, calibracion_tecnicos, calibracion_bombas = procesar_calibracion_fertilizacion(drench_items)
 
-    # Bombas asignadas o editadas disponibles para impresión
-    bombas_con_camas = [b for b in calibracion_bombas if b.get('camas_totales', 0) > 0]
-    asignadas_exclusivas = [
-        b for b in bombas_con_camas 
-        if b.get('estado_calibracion') in ('ASIGNADO', 'EDITADO', 'BORRADOR')
-    ]
-    calibracion_bombas_asignadas = asignadas_exclusivas if asignadas_exclusivas else bombas_con_camas
+    # Todas las bombas con camas calculadas para la semana están disponibles para impresión
+    calibracion_bombas_asignadas = [b for b in calibracion_bombas if b.get('camas_totales', 0) > 0]
 
     # Catálogos dinámicos basados en lo que está disponible
     apartados_disponibles = sorted(list(set(b.get('apartado') for b in calibracion_bombas_asignadas if b.get('apartado'))))
@@ -1786,6 +1785,11 @@ def programa_impresion():
     # Identificar categorías de tratamientos presentes
     cats_presentes = list(dict.fromkeys([b.get('tratamiento_key', 'TRICHOS') for b in calibracion_bombas]))
 
+    # Determinar si el programa actual está EJECUTADO por Estadística
+    estados_bombas = [b.get('estado_calibracion') for b in calibracion_bombas if b.get('estado_calibracion')]
+    es_ejecutado = bool(estados_bombas and all(est == 'EJECUTADA' for est in estados_bombas))
+    estado_general = 'EJECUTADA' if es_ejecutado else 'APROBADA'
+
     return render_template(
         'fertilizacion/programa_impresion.html',
         semana=semana,
@@ -1801,10 +1805,74 @@ def programa_impresion():
         calibracion_ordenada=calibracion_ordenada,
         calibracion_bombas=calibracion_bombas,
         categorias_tratamientos=cats_presentes,
+        estado_general=estado_general,
         total_camas=total_camas,
         total_litros=total_litros,
         hoy=datetime.now().strftime("%d/%m/%Y %H:%M")
     )
+
+
+@fertilizacion_bp.route('/api/cambiar-estado', methods=['POST'])
+@login_required
+@permission_required('fertilizacion', 'salidas_imprimir', 'bodega')
+def api_cambiar_estado():
+    """
+    Permite a Estadística (o Agronomía/Bodega) marcar un programa o toda la semana de fertilización
+    como EJECUTADA (o revertir a APROBADA/ASIGNADO), exactamente igual al flujo de Fumigación.
+    """
+    data = request.get_json() or {}
+    semana = str(data.get('semana') or '').strip()
+    nuevo_estado = str(data.get('status') or 'EJECUTADA').strip().upper()
+    apartado = str(data.get('apartado') or 'ALL').strip().upper()
+    dia = str(data.get('dia') or 'ALL').strip().upper()
+
+    if not semana:
+        return jsonify({"success": False, "message": "Semana requerida"}), 400
+
+    w_clean = semana.replace('-', '').replace('20', '', 1) if semana.startswith('20') else semana
+    q = DrenchItem.query.filter(
+        db.or_(
+            DrenchItem.semana == semana,
+            DrenchItem.semana == w_clean,
+            DrenchItem.semana == f"20{w_clean}" if len(w_clean) == 4 else False
+        )
+    )
+
+    if apartado and apartado not in ('ALL', 'TODOS'):
+        clasif_map = {
+            'MOSHE': ['MOSHE', 'MOSHE-AD'],
+            'ALCAPLANT': ['ALCAPLANT'],
+            'PRESIEMBRAS': ['PRESIEMBRA', 'PRESIEMBRAS'],
+            'SOLIDOS': ['SOLIDOS', 'SÓLIDOS'],
+            'TRICHOS': ['TRICHOS', 'BIOLOGICOS', 'ENRAIZANTE', 'DRENCH', 'DRENCH HIERRO']
+        }
+        if apartado in clasif_map:
+            q = q.filter(DrenchItem.clasificacion.in_(clasif_map[apartado]))
+        else:
+            q = q.filter(DrenchItem.clasificacion == apartado)
+
+    if dia and dia not in ('ALL', 'TODOS'):
+        q = q.filter(DrenchItem.dia_aplicacion == dia)
+
+    is_ejecutada = (nuevo_estado == 'EJECUTADA')
+    target_est = 'EJECUTADA' if is_ejecutada else 'ASIGNADO'
+    update_dict = {
+        DrenchItem.estado_calibracion: target_est,
+        DrenchItem.completado: is_ejecutada
+    }
+    if is_ejecutada:
+        update_dict[DrenchItem.fecha_completado] = datetime.now()
+        update_dict[DrenchItem.aplicador] = getattr(current_user, 'full_name', 'Estadística')
+
+    updated = q.update(update_dict, synchronize_session=False)
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "message": f"Programa marcado como {target_est} ({updated} registros actualizados).",
+        "status": target_est,
+        "updated": updated
+    })
 
 
 # ==============================================================================
