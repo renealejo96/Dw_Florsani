@@ -446,37 +446,42 @@
         <div class="card h-100 border shadow-xs rounded-3 overflow-hidden bg-white {% if b_grp.estado_calibracion == 'ASIGNADO' %}border-success{% elif b_grp.estado_calibracion == 'EDITADO' %}border-warning{% endif %}" style="{% if b_grp.es_rotativa %}border: 2px solid #6366f1 !important; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22) !important;{% endif %}">
           
           <!-- HEADER DE LA TARJETA -->
-          <div class="card-header py-1.5 px-2.5 d-flex justify-content-between align-items-center border-bottom {% if b_grp.es_rotativa %}text-indigo-emphasis{% elif b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning-subtle text-warning-emphasis{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger-subtle text-danger-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %}" style="{% if b_grp.es_rotativa %}background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%) !important; border-bottom: 1.5px solid #6366f1 !important;{% endif %}">
-            <div class="d-flex align-items-center gap-1.5 flex-nowrap min-w-0">
-              <input type="checkbox" class="form-check-input cb-select-bomba m-0 shrink-0" style="cursor: pointer;" data-bomba="{{ b_grp.bomba|escape }}" data-apartado="{{ b_grp.apartado or b_grp.tratamiento_key }}" data-edad="{{ b_grp.edad_sort }}" data-idx="{{ loop.index0 }}" onchange="actualizarSeleccionBombas()" title="Seleccionar mesa para asignación">
-              <span class="badge {% if b_grp.es_rotativa %}text-white{% elif b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning text-dark{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger text-white{% else %}bg-success text-white{% endif %} font-monospace fw-bold shrink-0" style="{% if b_grp.es_rotativa %}background: #4f46e5 !important;{% endif %} font-size: 0.72rem;">
-                {% if b_grp.es_programa_completo %}SEMANAS {{ b_grp.edad }}{% else %}SEMANA {{ b_grp.edad }}{% endif %}
-              </span>
-              {% if b_grp.es_rotativa %}
-              <span class="badge font-monospace fw-bold shrink-0 text-white" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); font-size: 0.68rem;" title="Esta bomba rota semanalmente: Semanas Pares (Tradecorp Fe + Nitrato Ca) y Semanas Impares (Sulfato Mg Técnico)">
-                <i class="fa-solid fa-arrows-rotate me-0.5 fa-spin-pulse"></i>ROTACIÓN (PAR/IMPAR)
-              </span>
-              {% endif %}
-              <!-- Badge Estado Calibración / Asignación -->
-              <span class="badge card-status-badge font-monospace fw-bold text-truncate {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-light text-muted border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.68rem; max-width: 175px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN ASIGNAR{% endif %}">
-                {% if b_grp.estado_calibracion == 'ASIGNADO' %}
-                  <i class="fa-solid fa-circle-check me-0.5"></i>ASIGNADO: {{ b_grp.dia_aplicacion }}
-                {% elif b_grp.estado_calibracion == 'EDITADO' %}
-                  <i class="fa-solid fa-pen-to-square me-0.5"></i>CALIBRADO
-                {% else %}
-                  <i class="fa-regular fa-clock me-0.5"></i>SIN ASIGNAR
-                {% endif %}
-              </span>
-            </div>
+          <div class="card-header py-1.5 px-2.5 border-bottom {% if b_grp.es_rotativa %}text-indigo-emphasis{% elif b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning-subtle text-warning-emphasis{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger-subtle text-danger-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %}" style="{% if b_grp.es_rotativa %}background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%) !important; border-bottom: 1.5px solid #6366f1 !important;{% endif %}">
+            <div class="d-flex justify-content-between align-items-center gap-1.5 flex-wrap">
+              <!-- Lado Izquierdo: Checkbox (con separación clara) + Badge de Edad + Badge Rotativa -->
+              <div class="d-flex align-items-center gap-2 min-w-0 flex-nowrap">
+                <input type="checkbox" class="form-check-input cb-select-bomba m-0 flex-shrink-0" style="width: 16px; height: 16px; cursor: pointer;" data-bomba="{{ b_grp.bomba|escape }}" data-apartado="{{ b_grp.apartado or b_grp.tratamiento_key }}" data-edad="{{ b_grp.edad_sort }}" data-idx="{{ loop.index0 }}" onchange="actualizarSeleccionBombas()" title="Seleccionar mesa para asignación">
+                
+                <span class="badge {% if b_grp.es_rotativa %}text-white{% elif b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning text-dark{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger text-white{% else %}bg-success text-white{% endif %} font-monospace fw-bold shrink-0 text-nowrap shadow-2xs" style="{% if b_grp.es_rotativa %}background: #4f46e5 !important;{% endif %} font-size: 0.70rem; padding: 3px 7px;">
+                  {% if b_grp.es_programa_completo %}SEMANAS {{ b_grp.edad }}{% else %}SEMANA {{ b_grp.edad }}{% endif %}
+                </span>
 
-            <!-- Botón Editar reducido en la esquina superior derecha (solo ADMIN) -->
-            <div>
-              {% if session.get('role') == 'ADMIN' or (current_user and current_user.role == 'ADMIN') %}
-              <button type="button" class="btn btn-xs btn-editar-mesa py-0 px-2 rounded shadow-2xs d-flex align-items-center gap-1" onclick="abrirModalEditarBomba({{ loop.index0 }})" title="Editar químicos, edad, actividad y cultivos">
-                <i class="fa-solid fa-pen-to-square"></i>
-                <span class="fw-semibold">Editar</span>
-              </button>
-              {% endif %}
+                {% if b_grp.es_rotativa %}
+                <span class="badge font-monospace fw-bold text-white shrink-0 shadow-2xs text-nowrap" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); font-size: 0.65rem; padding: 2.5px 6px;" title="Esta bomba rota semanalmente: Semanas Pares (Tradecorp Fe + Nitrato Ca) y Semanas Impares (Sulfato Mg Técnico)">
+                  <i class="fa-solid fa-arrows-rotate me-0.5 fa-spin-pulse"></i>ROTATIVA
+                </span>
+                {% endif %}
+              </div>
+
+              <!-- Lado Derecho: Badge Estado Asignación + Botón Editar -->
+              <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-auto">
+                <span class="badge card-status-badge font-monospace fw-bold text-nowrap {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white shadow-2xs{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-secondary-subtle text-secondary border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.67rem; padding: 3px 6px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN ASIGNAR{% endif %}">
+                  {% if b_grp.estado_calibracion == 'ASIGNADO' %}
+                    <i class="fa-solid fa-circle-check me-0.5"></i>{{ b_grp.dia_aplicacion }}
+                  {% elif b_grp.estado_calibracion == 'EDITADO' %}
+                    <i class="fa-solid fa-pen-to-square me-0.5"></i>CALIBRADO
+                  {% else %}
+                    <i class="fa-regular fa-clock me-0.5"></i>SIN ASIGNAR
+                  {% endif %}
+                </span>
+
+                {% if session.get('role') == 'ADMIN' or (current_user and current_user.role == 'ADMIN') %}
+                <button type="button" class="btn btn-xs btn-editar-mesa py-0.5 px-2 rounded shadow-2xs d-flex align-items-center gap-1 flex-shrink-0" onclick="abrirModalEditarBomba({{ loop.index0 }})" title="Editar químicos, edad, actividad y cultivos">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                  <span class="fw-semibold">Editar</span>
+                </button>
+                {% endif %}
+              </div>
             </div>
           </div>
 
@@ -2178,7 +2183,7 @@ async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx, itemIds = []
         const badge = document.getElementById('status-badge-bomba-' + cardIdx);
         if (badge) {
           badge.className = 'badge card-status-badge font-monospace fw-bold bg-success text-white';
-          badge.innerHTML = `<i class="fa-solid fa-circle-check me-0.5"></i>ASIGNADO: ${escapeHtml(dia)}`;
+          badge.innerHTML = `<i class="fa-solid fa-circle-check me-0.5"></i>${escapeHtml(dia)}`;
           badge.title = `ASIGNADO: ${dia}`;
         }
         // 2. Actualizar Botón de confirmación en la fila del día
