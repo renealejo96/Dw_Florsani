@@ -10,6 +10,7 @@
     border-collapse: collapse !important;
     width: 100% !important;
     font-size: 0.65rem !important;
+    border: 1px solid #000000 !important;
 }
 .table-print th {
     background-color: #f8fafc !important;
@@ -26,57 +27,16 @@
 }
 
 /* ==============================================================================
-   ENCAJONADO COMPLETO DEL BLOQUE (Borde exterior perimetral grueso de 3.5px)
-   Idéntico al módulo de Fumigación: caja negra perimetral para cada bloque
+   SEPARACIÓN HORIZONTAL DE BLOQUES (Estilo Fumigación)
+   Solo bordes gruesos horizontales para separar cada bloque de campo
+   Sin bordes gruesos verticales (todas las columnas llevan bordes normales)
    ============================================================================== */
-.block-row-first > td {
+.border-top-bloque td {
     border-top: 3.5px solid #000000 !important;
 }
-.cell-bloque-span {
-    border-bottom: 3.5px solid #000000 !important;
+.border-bottom-bloque td {
+    border-bottom: 2px solid #64748b !important;
 }
-.block-row-last > td {
-    border-bottom: 3.5px solid #000000 !important;
-}
-.cell-bloque-outer-left {
-    border-left: 3.5px solid #000000 !important;
-    border-bottom: 3.5px solid #000000 !important;
-}
-.cell-bloque-outer-right {
-    border-right: 3.5px solid #000000 !important;
-    border-bottom: 3.5px solid #000000 !important;
-}
-.cell-bloque-badge {
-    border-left: 2px solid #000000 !important;
-    border-right: 2px solid #000000 !important;
-    font-weight: 800 !important;
-    font-size: 0.78rem !important;
-}
-
-/* ==============================================================================
-   DELIMITACIÓN VERTICAL CONTINUA DE PRODUCTOS QUÍMICOS
-   (La línea vertical encierra todos los químicos desde el primero hasta el último
-    cerrando de forma ininterrumpida con el box del bloque)
-   ============================================================================== */
-.cell-quimico-start {
-    border-left: 2.5px solid #000000 !important;
-    border-right: 1px solid #cbd5e1 !important;
-}
-.cell-quimico-mid {
-    border-left: 1px solid #cbd5e1 !important;
-    border-right: 1px solid #cbd5e1 !important;
-}
-.cell-quimico-end {
-    border-left: 1px solid #cbd5e1 !important;
-    border-right: 2.5px solid #000000 !important;
-}
-.cell-quimico-head-start {
-    border-left: 2.5px solid #000000 !important;
-}
-.cell-quimico-head-end {
-    border-right: 2.5px solid #000000 !important;
-}
-
 .row-subtotal-bomba td {
     border-top: 3px solid #000000 !important;
     border-bottom: 2px solid #000000 !important;
@@ -103,27 +63,40 @@
 
 @page {
     size: landscape;
-    margin: 4mm 4mm 4mm 4mm;
+    margin: 5mm 5mm 5mm 5mm;
 }
 
 @media print {
-    *, *::before, *::after {
-        box-shadow: none !important;
-        text-shadow: none !important;
-        -webkit-box-shadow: none !important;
+    /* Hide non-printable elements */
+    .no-print, header, nav, footer, aside, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
+        display: none !important;
     }
 
     body {
         background-color: #ffffff !important;
         background: #ffffff !important;
-        color: #000000 !important;
         font-size: 0.65rem !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    #wrapper {
+        display: block !important;
+        min-height: auto !important;
+        height: auto !important;
+        width: 100% !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 
     #page-content-wrapper {
+        display: block !important;
         width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
+        min-height: auto !important;
+        height: auto !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
     }
@@ -133,6 +106,9 @@
         max-width: 100% !important;
         padding: 0 !important;
         margin: 0 !important;
+        display: block !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 
     .table-responsive {
@@ -140,6 +116,7 @@
         display: block !important;
         width: 100% !important;
         background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 
     .bg-light, .table-light, .bg-light-subtle, .resumen-box {
@@ -147,12 +124,8 @@
         background: #ffffff !important;
     }
 
-    .no-print, header, nav, footer, aside, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
-        display: none !important;
-    }
-
+    /* Compact document header for page 1 so first bomba fits immediately beneath */
     .header-documento-print {
-        display: block !important;
         margin-bottom: 6px !important;
         padding: 4px 8px !important;
         border: 1.5px solid #000000 !important;
@@ -172,44 +145,34 @@
         background: #ffffff !important;
     }
 
-    .card {
-        border: none !important;
-        box-shadow: none !important;
-        background-color: #ffffff !important;
-        background: #ffffff !important;
-    }
-
+    /* Bomba card printing rules */
     .card-tecnico {
-        display: block !important;
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
+        page-break-inside: auto !important;
         margin-bottom: 12px !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
-        page-break-inside: auto !important;
-        break-inside: auto !important;
     }
-
+    /* Subsequent bombas start on a clean fresh page */
     .page-break-bomba {
         page-break-before: always !important;
-        break-before: page !important;
     }
 
+    /* Prevent awkward row slicing */
     tr {
         page-break-inside: avoid !important;
-        break-inside: avoid !important;
     }
     thead {
         display: table-header-group !important;
     }
 
     .card-header-print {
-        background-color: #0f172a !important;
-        background: #0f172a !important;
+        background-color: #000000 !important;
         color: #ffffff !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-        border-bottom: 2.5px solid #facc15 !important;
+        border-bottom: 2px solid #facc15 !important;
     }
     .card-header-print * {
         color: #ffffff !important;
@@ -224,31 +187,41 @@
         print-color-adjust: exact !important;
         font-weight: 800 !important;
     }
-
     .table-print {
         font-size: 0.64rem !important;
-        border: 1.5px solid #000000 !important;
+        border: 1px solid #000000 !important;
         width: 100% !important;
         border-collapse: collapse !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
     }
     .table-print th {
-        background-color: #ffffff !important;
-        background: #ffffff !important;
+        background-color: #f8fafc !important;
         color: #000000 !important;
-        font-weight: 800 !important;
-        padding: 3px 4px !important;
         border: 1px solid #000000 !important;
+        padding: 2px 3px !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
     .table-print td {
-        padding: 2.5px 3px !important;
+        padding: 2px 3px !important;
         border: 1px solid #94a3b8 !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
         color: #000000 !important;
+    }
+
+    /* Borde grueso horizontal al inicio de cada bloque (Estilo Fumigación) */
+    .border-top-bloque td {
+        border-top: 3.5px solid #000000 !important;
+    }
+    .border-bottom-bloque td {
+        border-bottom: 2px solid #64748b !important;
+    }
+    .row-subtotal-bomba td {
+        border-top: 3px solid #000000 !important;
+        border-bottom: 2px solid #000000 !important;
+        background-color: #ffffff !important;
     }
 
     .badge {
@@ -264,7 +237,6 @@
         display: block !important;
         margin-top: 8px !important;
         page-break-inside: avoid !important;
-        break-inside: avoid !important;
         background-color: #ffffff !important;
         background: #ffffff !important;
     }
@@ -538,69 +510,69 @@
               <th style="width: 50px;" class="text-center">EDAD</th>
               <th style="width: 50px;" class="text-end bg-white fw-bold text-success border-start border-end">CAMAS</th>
               <th style="width: 80px;" class="text-center">UBICACIÓN</th>
-              <th style="width: 140px;" class="cell-quimico-head-start">PRODUCTO</th>
-              <th style="width: 35px;" class="text-center cell-quimico-head-mid">UM</th>
-              <th style="width: 85px;" class="text-end fw-bold text-dark cell-quimico-head-end">DOSIS TOTAL</th>
+              <th style="width: 140px;">PRODUCTO</th>
+              <th style="width: 35px;" class="text-center">UM</th>
+              <th style="width: 85px;" class="text-end fw-bold text-dark">DOSIS TOTAL</th>
               <th style="width: 65px;" class="text-end text-primary fw-bold">LITROS</th>
               <th style="width: 65px;" class="text-end">LITROS CAMA</th>
               <th style="width: 95px;" class="text-center">ÁREA / TIPO</th>
               <th style="width: 120px;">TÉCNICO / CUARTO BOMBEO</th>
             </tr>
           </thead>
-          <!-- Bloques Encajonados con Borde Grueso (Idéntico al Módulo de Fumigación) -->
+          <!-- Bloques Separados Horizontalmente (Estilo Fumigación) -->
           <tbody>
             {% for it in (b.bloque_items if b.bloque_items is defined else b['items']) %}
             {% set prods = it.productos if (it.productos and it.productos|length > 0) else [{'name': b.bomba, 'unit': 'L', 'dose': '-', 'dose_str': '-', 'dosis_total_bloque': '-'}] %}
             {% set num_prods = prods|length %}
             {% for p in prods %}
-            <tr class="{% if loop.first %}block-row-first{% endif %} {% if loop.last %}block-row-last{% endif %}">
+            <tr class="{% if loop.first %}border-top-bloque{% endif %} {% if loop.last %}border-bottom-bloque{% endif %}">
               {% if loop.first %}
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace fw-bold small align-middle cell-bloque-outer-left">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace fw-bold small align-middle">
                 {{ it.dia_nombre or it.dia_aplicacion or b.dia_aplicacion or 'LUNES' }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 {{ it.fecha_formateada or '-' }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 <span class="badge bg-white text-dark border border-secondary">{{ it.zona or 'GENERAL' }}</span>
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace align-middle cell-bloque-badge cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace align-middle bg-white">
                 {{ it.bloque }}
               </td>
-              <td rowspan="{{ num_prods }}" class="fw-semibold text-dark small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="fw-semibold text-dark small align-middle">
                 {{ it.variedad }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 Sem {{ it.edad }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-success bg-white fs-7 align-middle border-start border-end cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-success bg-white fs-7 align-middle border-start border-end">
                 {{ it.cantidad_camas }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle text-nowrap cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle text-nowrap">
                 {{ it.ubicacion_camas or '-' }}
               </td>
               {% endif %}
 
-              <!-- Fila individual por cada producto de la bomba con delimitación vertical continua -->
-              <td class="small fw-semibold text-dark font-monospace cell-quimico-start">{{ p.name }}</td>
-              <td class="text-center font-monospace small text-muted cell-quimico-mid">{{ p.unit }}</td>
-              <td class="text-end font-monospace small fw-bold text-dark bg-white cell-quimico-end">
+              <!-- Fila individual por cada producto de la bomba con bordes normales -->
+              <td class="small fw-semibold text-dark font-monospace">{{ p.name }}</td>
+              <td class="text-center font-monospace small text-muted">{{ p.unit }}</td>
+              <td class="text-end font-monospace small fw-bold text-dark bg-white">
                 {{ p.dosis_total_bloque or p.total_producto or '-' }}
               </td>
 
               {% if loop.first %}
-              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-primary align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-primary align-middle">
                 {{ it.total_litros_display }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-end font-monospace text-muted small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-end font-monospace text-muted small align-middle">
                 {{ it.litros_cama_display }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 <span class="badge bg-white text-dark border border-dark fw-bold text-uppercase" style="font-size: 0.65rem;">
                   {{ it.clasificacion or b.tratamiento_key or b.apartado }}
                 </span>
               </td>
-              <td rowspan="{{ num_prods }}" class="small fw-semibold text-secondary font-monospace align-middle cell-bloque-outer-right cell-bloque-span">
+              <td rowspan="{{ num_prods }}" class="small fw-semibold text-secondary font-monospace align-middle">
                 {{ it.tecnico }}
               </td>
               {% endif %}
