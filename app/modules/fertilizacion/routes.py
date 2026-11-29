@@ -689,20 +689,65 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
         raw = (p_name or '').strip().upper()
         if not raw:
             return None
+
+        # Mapeo explícito y directo para insumos estándar agronómicos
+        EXPLICIT_MAP = {
+            'RAIZAL': 'RAIZAL', # Coincide con RAIZAL 400 (código RAIZAL), JAMÁS con RAIZA
+            'RAIZAL 400': 'RAIZAL',
+            'HUMI': 'HUMI',     # Coincide con HUMISTAR
+            'HUMISTAR': 'HUMI',
+            'KTIONIC': 'K-TIONIC',
+            'K-TIONIC': 'K-TIONIC',
+            'TURBO ROOT': 'TURBO ROOT',
+            'PILATUS': 'PILATUS',
+            'TRICHOEB': 'TRICHOEB',
+            'GLIOCEB': 'GLIOCEB',
+            'ARTHROEB': 'ARTHROEB',
+            'NEMATEB': 'NEMATEB',
+            'NEMATEB FULMINANTE': 'NEMATEB',
+            'FULMINANTE': 'FULMINANTE',
+            'ALCAPLANT': 'ALCAPLANT',
+            'MOSHE': 'FERT-MOSHE',
+            'SULFATO DE POTASIO': 'SULFATO DE POTASIO',
+            'SULFATO DE POTASIO SUELOS': 'SULFATO DE POTASIO SUELOS',
+            'SULFATO DE MAGNESIO AGRICOLA': 'SULFATO MAGNESIO AGRICOLA',
+            'SULFATO MAGNESIO AGRICOLA': 'SULFATO MAGNESIO AGRICOLA',
+            'SULFATO MAGNESIO TECNICO F': 'SULFATO MAGNESIO TECNICO F',
+            'SULFATO MAGNESIO TECNICO': 'SULFATO MAGNESIO TECNICO F',
+            'SULFATO DE CALCIO': 'SULFATO CALCIO',
+            'SULFATO CALCIO': 'SULFATO CALCIO',
+            'NITRATO DE CALCIO IMP': 'NITRATO DE CALCIO IMP',
+            'NITRATO DE CALCIO F': 'NITRATO DE CALCIO F',
+            'TRADECORP HIERRO': 'TRADECORP HIERRO',
+            'MURIATO DE POTASIO': 'MURIATO POTASIO',
+            'MURIATO POTASIO': 'MURIATO POTASIO',
+            'ABONO TRIPLE 15': 'ABONO TRIPLE 15',
+        }
+        if raw in EXPLICIT_MAP and EXPLICIT_MAP[raw] in prod_map:
+            return prod_map[EXPLICIT_MAP[raw]]
+
         # 1. Búsqueda exacta
         if raw in prod_map:
             return prod_map[raw]
-        # 2. Búsqueda por mejor coincidencia (evitando que RAIZAL coincida con RAIZA)
+
+        # 2. Búsqueda por mejor coincidencia (evitando colisión entre RAIZAL y RAIZA)
         best_p = None
         best_l = 0
         for k, p_obj in prod_map.items():
-            if raw.startswith('RAIZAL') and k == 'RAIZA':
+            if raw.startswith('RAIZAL') and 'RAIZA' in k and 'RAIZAL' not in k:
                 continue
             if k == raw:
                 return p_obj
-            if (raw.startswith(k) or k.startswith(raw) or raw in k) and len(k) > best_l:
+            if (raw.startswith(k) or k.startswith(raw)) and len(k) > best_l:
                 best_p = p_obj
                 best_l = len(k)
+        if not best_p:
+            for k, p_obj in prod_map.items():
+                if raw.startswith('RAIZAL') and 'RAIZA' in k and 'RAIZAL' not in k:
+                    continue
+                if (raw in k or k in raw) and len(k) > best_l:
+                    best_p = p_obj
+                    best_l = len(k)
         return best_p
 
     import re
@@ -1103,11 +1148,7 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
             t_litros += (v_cama * c_camas)
             parts = [p.strip().upper() for p in (item.bomba or '').split(',') if p.strip()]
             for p_name in parts:
-                p_match = None
-                for k, v in prod_map.items():
-                    if k == p_name or p_name in k or k in p_name:
-                        p_match = v
-                        break
+                p_match = resolver_producto_quimico(p_name)
                 dose = None
                 unit = 'GR'
                 comm_name = p_name
@@ -1387,11 +1428,7 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
         parts = [p.strip().upper() for p in b_grp['bomba'].split(',') if p.strip()]
         b_prods = []
         for p_name in parts:
-            p_match = None
-            for k, v in prod_map.items():
-                if k == p_name or p_name in k or k in p_name:
-                    p_match = v
-                    break
+            p_match = resolver_producto_quimico(p_name)
             unit = p_match.unit if p_match else 'GR'
             if is_presiembra_grp:
                 dose = (p_match.dose_presiembra if p_match else None) or (p_match.dose_solidos if p_match else None) or (p_match.dose_drench if p_match else None)
@@ -1509,6 +1546,8 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
     }
 
     for b in calibracion_bombas:
+        if b.get('camas_totales', 0) <= 0:
+            continue
         apar = (b.get('apartado') or 'TRICHOS').upper()
         if apar not in programas:
             apar = 'TRICHOS'
@@ -1527,13 +1566,16 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
             p_name = prod.get('name')
             p_unit = prod.get('unit', 'GR')
             p_qty = float(prod.get('total_cantidad', 0.0))
+            d_str = prod.get('dose_str', '')
             if p_name not in p['productos_dict']:
                 p['productos_dict'][p_name] = {
                     'name': p_name,
                     'unit': p_unit,
-                    'dose_str': prod.get('dose_str', ''),
+                    'doses_set': set(),
                     'total_cantidad': 0.0
                 }
+            if d_str:
+                p['productos_dict'][p_name]['doses_set'].add(d_str)
             p['productos_dict'][p_name]['total_cantidad'] += p_qty
 
     result = []
@@ -1541,17 +1583,23 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
         p = programas[apar_key]
         # REGLA ESTRICTA: Un programa oficial SOLO pasa a Estadística si ha sido guardado / asignado por Agronomía
         has_assigned_bombas = any(
-            b.get('estado_calibracion') == 'ASIGNADO' for b in p['bombas_list']
+            b.get('estado_calibracion') in ('ASIGNADO', 'EDITADO') for b in p['bombas_list']
         )
         if not has_assigned_bombas or p['camas_totales'] <= 0:
             continue
 
         dias_list = sorted(list(p['dias_set']))
         dia_display = ', '.join(dias_list) if dias_list else 'LUNES'
-        prods_list = [
-            {**v, 'total_cantidad': round(v['total_cantidad'], 2)}
-            for v in p['productos_dict'].values()
-        ]
+        prods_list = []
+        for v in p['productos_dict'].values():
+            doses = sorted(list(v['doses_set'])) if v.get('doses_set') else []
+            dose_disp = ' / '.join(doses) if doses else (v.get('dose_str') or '-')
+            prods_list.append({
+                'name': v['name'],
+                'unit': v['unit'],
+                'dose_str': dose_disp,
+                'total_cantidad': round(v['total_cantidad'], 2)
+            })
         result.append({
             'codigo': p['codigo'],
             'nombre': p['nombre'],

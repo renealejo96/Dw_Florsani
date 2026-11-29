@@ -6,31 +6,92 @@
 <style>
 @page {
     size: landscape;
-    margin: 6mm 6mm 6mm 6mm;
+    margin: 5mm 5mm 5mm 5mm;
 }
 @media print {
-    .no-print, header, nav, footer, .sidebar, #sidebar-wrapper, .btn, select, form, .breadcrumb {
+    /* Hide non-printable elements */
+    .no-print, header, nav, footer, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
         display: none !important;
     }
-    body {
+    
+    /* Crucial: Break flex layout in ancestors so Chromium print engine can paginate cleanly */
+    html, body {
         background-color: #ffffff !important;
-        font-size: 0.69rem !important;
+        font-size: 0.67rem !important;
         color: #000000 !important;
-    }
-    #page-content-wrapper {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
     }
+    #wrapper, .d-flex {
+        display: block !important;
+        min-height: auto !important;
+        height: auto !important;
+        width: 100% !important;
+    }
+    #page-content-wrapper {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: auto !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+    .container-fluid {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .table-responsive {
+        overflow: visible !important;
+        display: block !important;
+    }
+
+    /* Compact document header for page 1 so first bomba fits immediately beneath */
+    .header-documento-print {
+        margin-bottom: 6px !important;
+        padding: 4px 8px !important;
+        border: 1.5px solid #000000 !important;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+    }
+    .header-documento-print h4 {
+        font-size: 0.85rem !important;
+        margin: 0 !important;
+    }
+    .header-documento-print .resumen-box {
+        padding: 2px 4px !important;
+        font-size: 0.65rem !important;
+    }
+
+    /* Bomba card printing rules */
     .card-tecnico {
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
-        page-break-inside: avoid !important;
-        margin-bottom: 20px !important;
+        page-break-inside: auto !important;
+        break-inside: auto !important;
+        margin-bottom: 12px !important;
     }
+    /* Subsequent bombas start on a clean fresh page */
     .page-break-bomba {
         page-break-before: always !important;
         break-before: page !important;
     }
+
+    /* Prevent awkward row slicing */
+    tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+    thead {
+        display: table-header-group !important;
+    }
+
     .border-bottom-bloque td {
         border-bottom: 2.5px solid #000000 !important;
     }
@@ -49,17 +110,18 @@
         font-weight: 800 !important;
     }
     .table-print {
-        font-size: 0.68rem !important;
+        font-size: 0.66rem !important;
         border: 1px solid #334155 !important;
     }
     .table-print th, .table-print td {
-        padding: 3px 5px !important;
+        padding: 2px 4px !important;
         border: 1px solid #94a3b8 !important;
     }
     .signature-box {
         display: block !important;
-        margin-top: 15px !important;
+        margin-top: 10px !important;
         page-break-inside: avoid !important;
+        break-inside: avoid !important;
     }
 }
 .badge-bomba-yellow {
@@ -166,46 +228,46 @@
   {% endif %}
 
   <!-- Printable Document Header -->
-  <div class="card border mb-3 shadow-none bg-white">
-    <div class="card-body p-3">
-      <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-2">
+  <div class="card border mb-3 shadow-none bg-white header-documento-print">
+    <div class="card-body p-2 p-md-3">
+      <div class="d-flex justify-content-between align-items-start border-bottom pb-1 mb-1 pb-md-2 mb-md-2">
         <div>
           <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold fs-5 text-dark font-monospace">FLORSANI ERP</span>
-            <span class="badge bg-dark text-white font-monospace">DEPARTAMENTO TÉCNICO & FERTILIZACIÓN</span>
+            <span class="fw-bold fs-6 fs-md-5 text-dark font-monospace">FLORSANI ERP</span>
+            <span class="badge bg-dark text-white font-monospace small">DEPARTAMENTO TÉCNICO & FERTILIZACIÓN</span>
           </div>
           <h4 class="fw-bold text-dark mb-0 mt-1">PROGRAMA OFICIAL DE APLICACIÓN: TRICHOS Y SÓLIDOS</h4>
-          <div class="small text-muted">Dosificación Radicular por Cama (Trichos / Biológicos: 41.7 L/cama &bull; Sólidos Edáficos: 30.0 L/cama)</div>
+          <div class="small text-muted" style="font-size: 0.72rem;">Dosificación Radicular por Cama (Trichos / Biológicos: 41.7 L/cama &bull; Sólidos Edáficos: 30.0 L/cama)</div>
         </div>
         <div class="text-end">
           <div class="badge bg-success fs-6 fw-bold font-monospace px-3 py-1">SEMANA {{ semana }}</div>
-          <div class="small text-muted mt-1">Generado: {{ hoy }}</div>
+          <div class="small text-muted mt-1" style="font-size: 0.70rem;">Generado: {{ hoy }}</div>
         </div>
       </div>
 
       <!-- Resumen General -->
       <div class="row g-2 text-center small">
         <div class="col-3">
-          <div class="p-1.5 bg-light rounded border">
-            <span class="text-muted d-block" style="font-size: 0.70rem;">BOMBAS PROGRAMADAS</span>
+          <div class="p-1 bg-light rounded border resumen-box">
+            <span class="text-muted d-block" style="font-size: 0.68rem;">BOMBAS PROGRAMADAS</span>
             <strong class="text-dark" id="summary-bombas-count">{{ calibracion_bombas|length }} Bombas</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1.5 bg-light rounded border">
-            <span class="text-muted d-block" style="font-size: 0.70rem;">TOTAL CAMAS</span>
+          <div class="p-1 bg-light rounded border resumen-box">
+            <span class="text-muted d-block" style="font-size: 0.68rem;">TOTAL CAMAS</span>
             <strong class="text-success font-monospace" id="summary-camas-count">{{ total_camas }} Camas</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1.5 bg-light rounded border">
-            <span class="text-muted d-block" style="font-size: 0.70rem;">VOLUMEN AGUA TOTAL</span>
+          <div class="p-1 bg-light rounded border resumen-box">
+            <span class="text-muted d-block" style="font-size: 0.68rem;">VOLUMEN AGUA TOTAL</span>
             <strong class="text-primary font-monospace" id="summary-litros-count">{{ total_litros|round(1) }} Litros</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1.5 bg-light rounded border">
-            <span class="text-muted d-block" style="font-size: 0.70rem;">ESTADO OFICIAL</span>
+          <div class="p-1 bg-light rounded border resumen-box">
+            <span class="text-muted d-block" style="font-size: 0.68rem;">ESTADO OFICIAL</span>
             <strong class="text-dark">AUTORIZADO AGRO</strong>
           </div>
         </div>

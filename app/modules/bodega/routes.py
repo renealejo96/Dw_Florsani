@@ -237,17 +237,13 @@ def salidas():
     total_beds = sum(ord.total_standard_beds for ord in display_orders)
 
     # Obtener calibración de Trichos y Sólidos para esta semana (para Kelly / Almacén & Estadística)
-    from app.modules.fertilizacion.models import DrenchItem
-    from app.modules.fertilizacion.routes import procesar_calibracion_fertilizacion, obtener_programas_oficiales_fertilizacion
+    from app.modules.fertilizacion.routes import (
+        procesar_calibracion_fertilizacion,
+        obtener_programas_oficiales_fertilizacion,
+        obtener_items_drench
+    )
     w_target = str(current_rot.week).strip()
-    w_clean = w_target.replace('-', '').replace('20', '', 1) if w_target.startswith('20') else w_target
-    drench_records = DrenchItem.query.filter(
-        db.or_(
-            DrenchItem.semana == w_target,
-            DrenchItem.semana == w_clean,
-            DrenchItem.semana == f"20{w_clean}" if len(w_clean) == 4 else False
-        )
-    ).all()
+    drench_records = obtener_items_drench(semana=w_target)
     trichos_calibracion_ordenada, trichos_calibracion_tecnicos, trichos_calibracion_bombas = procesar_calibracion_fertilizacion(drench_records)
     fertilizacion_programas_oficiales = obtener_programas_oficiales_fertilizacion(trichos_calibracion_bombas)
 
