@@ -219,9 +219,9 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO', seman
     clasif_sol_rot = 'DRENCH HIERRO' if es_par else 'SOLIDOS'
 
     # =========================================================================
-    # 1. TRICHOS, BIOLÓGICOS, ENRAIZANTES, DRENCH (scripts/trichos.py)
+    # 1. TRICHOS, BIOLÓGICOS, ENRAIZANTES, DRENCH (scripts/trichos.py estricto)
     # =========================================================================
-    # EDAD 1:
+    # EDAD 1 (Siembras y Podas de establecimiento):
     add_rule(1, 'SOLIDAGO', 'PODA', 'SULFATO DE CALCIO, SULFATO DE MAGNESIO AGRICOLA, SULFATO DE POTASIO SUELOS', 'SOLIDOS', 'TRICHOS')
     add_rule(1, 'GYPSOPHILA', 'SIEMBRA', 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
     add_rule(1, 'GYPSOPHILA', 'PODA', 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
@@ -231,86 +231,68 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO', seman
     add_rule(1, 'SOLIDAGO', 'SIEMBRA', 'RAIZAL, K-TIONIC, TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
     add_rule(1, 'SOLIDAGO', 'PODA', 'RAIZAL, K-TIONIC, TURBO ROOT', 'ENRAIZANTE', 'TRICHOS')
 
-    # EDAD 2:
+    # Solicitud 1: GYPSOPHILA edad 5 -> TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB (DRENCH)
+    for act in ['SIEMBRA', 'PODA']:
+        add_rule(5, 'GYPSOPHILA', act, 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
+
+    # Solicitud 2: HYPERICUM edad 2 -> RAIZAL, TRICHOEB, K-TIONIC, GLIOCEB (TRICHOS)
     for act in ['SIEMBRA', 'PODA']:
         add_rule(2, 'HYPERICUM', act, 'RAIZAL, TRICHOEB, K-TIONIC, GLIOCEB', 'TRICHOS', 'TRICHOS')
-        add_rule(2, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(2, 'GYPSOPHILA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(2, 'SOLIDAGO', act, 'TRADECORP', 'DRENCH HIERRO', 'TRICHOS')
 
-    # EDAD 3:
+    # Solicitud 3: VERONICA edades 2, 3, 4 -> PILATUS, RAIZAL, TURBO ROOT, K-TIONIC (ENRAIZANTE)
+    for ed in [2, 3, 4]:
+        for act in ['SIEMBRA', 'PODA']:
+            add_rule(ed, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
+
+    # Solicitud 4: GYPSOPHILA edad 3 -> NEMATEB FULMINANTE, PILATUS, TURBO ROOT, ARTHROEB (DRENCH)
     for act in ['SIEMBRA', 'PODA']:
         add_rule(3, 'GYPSOPHILA', act, 'NEMATEB FULMINANTE, PILATUS, TURBO ROOT, ARTHROEB', 'DRENCH', 'TRICHOS')
-        add_rule(3, 'HYPERICUM', act, 'RAIZAL, TRICHOEB, K-TIONIC, GLIOCEB', 'TRICHOS', 'TRICHOS')
-        add_rule(3, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(3, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
-    # Regla específica: Veronica edad 3 SOLO SIEMBRA recibe SULFATO MAGNESIO TECNICO F
-    add_rule(3, 'VERONICA', 'SIEMBRA', 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
 
-    # EDAD 4:
+    # Solicitud 5: HYPERICUM y GYPSOPHILA edad 4, VERONICA edad 5 -> TRICHOEB, ARTHROEB, K-TIONIC (TRICHOS)
     for act in ['SIEMBRA', 'PODA']:
         add_rule(4, 'HYPERICUM', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
         add_rule(4, 'GYPSOPHILA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(4, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(4, 'SOLIDAGO', act, 'TRADECORP', 'DRENCH HIERRO', 'TRICHOS')
+        add_rule(5, 'VERONICA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
+
+    # Solicitud 6: SOLIDAGO edad 4 -> TRICHOEB, K-TIONIC (TRICHOS)
+    for act in ['SIEMBRA', 'PODA']:
         add_rule(4, 'SOLIDAGO', act, 'TRICHOEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
 
-    # EDAD 5:
+    # Solicitud 7: HYPERICUM, VERONICA edad 6 -> GLIOCEB, NEMATEB, PILATUS (BIOLOGICOS)
     for act in ['SIEMBRA', 'PODA']:
-        add_rule(5, 'GYPSOPHILA', act, 'TURBO ROOT, HUMISTAR, TRICHOEB, GLIOCEB', 'DRENCH', 'TRICHOS')
-        add_rule(5, 'VERONICA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(5, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
-        add_rule(5, 'HYPERICUM', act, 'TRADECORP HIERRO', 'DRENCH HIERRO', 'TRICHOS')
-        add_rule(5, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
-
-    # EDAD 6:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(6, 'GYPSOPHILA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
         add_rule(6, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'BIOLOGICOS', 'TRICHOS')
         add_rule(6, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'BIOLOGICOS', 'TRICHOS')
+
+    # Solicitud 8: GYPSOPHILA edad 6 -> GLIOCEB, TRICHOEB, FULMINANTE (BIOLOGICOS)
+    for act in ['SIEMBRA', 'PODA']:
+        add_rule(6, 'GYPSOPHILA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
+
+    # Solicitud 9: SOLIDAGO edad 6 -> GLIOCEB, PILATUS (TRICHOS)
+    for act in ['SIEMBRA', 'PODA']:
         add_rule(6, 'SOLIDAGO', act, 'GLIOCEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(6, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
-    # EDAD 7:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(7, 'GYPSOPHILA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(7, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(7, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(7, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
-        add_rule(7, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
+    # Solicitud 10: GYPSOPHILA edades 8 y 10 -> SULFATO DE POTASIO (DRENCH/SOLIDOS)
+    for ed in [8, 10]:
+        for act in ['SIEMBRA', 'PODA']:
+            add_rule(ed, 'GYPSOPHILA', act, 'SULFATO DE POTASIO', 'SOLIDOS', 'TRICHOS')
 
-    # EDAD 8:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(8, 'GYPSOPHILA', act, 'SULFATO DE POTASIO', 'SOLIDOS', 'TRICHOS')
-        add_rule(8, 'GYPSOPHILA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(8, 'HYPERICUM', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(8, 'VERONICA', act, 'TRICHOEB, ARTHROEB, K-TIONIC', 'TRICHOS', 'TRICHOS')
-        add_rule(8, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
+    # Solicitud 11 (Rotativa): SOLIDAGO edades 3, 5, 6, 7, 8 -> bomba_sol_rot (PAR: TRADECORP HIERRO, NITRATO DE CALCIO IMP; IMPAR: SULFATO MAGNESIO TECNICO F)
+    for ed in [3, 5, 6, 7, 8]:
+        for act in ['SIEMBRA', 'PODA']:
+            add_rule(ed, 'SOLIDAGO', act, bomba_sol_rot, clasif_sol_rot, 'TRICHOS')
 
-    # EDAD 9:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(9, 'GYPSOPHILA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(9, 'HYPERICUM', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(9, 'VERONICA', act, 'PILATUS, RAIZAL, TURBO ROOT, K-TIONIC', 'ENRAIZANTE', 'TRICHOS')
-        add_rule(9, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
+    # Solicitud 12: SOLIDAGO edades 2, 4 -> TRADECORP (DRENCH HIERRO)
+    for ed in [2, 4]:
+        for act in ['SIEMBRA', 'PODA']:
+            add_rule(ed, 'SOLIDAGO', act, 'TRADECORP', 'DRENCH HIERRO', 'TRICHOS')
 
-    # EDAD 10:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(10, 'GYPSOPHILA', act, 'SULFATO DE POTASIO', 'SOLIDOS', 'TRICHOS')
-        add_rule(10, 'GYPSOPHILA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
-        add_rule(10, 'HYPERICUM', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
-        add_rule(10, 'VERONICA', act, 'GLIOCEB, TRICHOEB, FULMINANTE', 'BIOLOGICOS', 'TRICHOS')
+    # Solicitud 13: VERONICA edades 5, 7, 9 -> SULFATO MAGNESIO TECNICO F (DRENCH HIERRO)
+    for ed in [5, 7, 9]:
+        for act in ['SIEMBRA', 'PODA']:
+            add_rule(ed, 'VERONICA', act, 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
 
-    # EDAD 11:
-    for act in ['SIEMBRA', 'PODA']:
-        add_rule(11, 'GYPSOPHILA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(11, 'HYPERICUM', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-        add_rule(11, 'VERONICA', act, 'GLIOCEB, NEMATEB, PILATUS', 'TRICHOS', 'TRICHOS')
-
-    # EDAD 12:
-    for act in ['SIEMBRA', 'PODA']:
-        for c in ['GYPSOPHILA', 'HYPERICUM', 'VERONICA', 'SOLIDAGO']:
-            add_rule(12, c, act, 'SULFATO MAGNESIO TECNICO F', 'SOLIDOS', 'TRICHOS')
+    # Solicitud 14: VERONICA edad 3 SOLO SIEMBRA -> SULFATO MAGNESIO TECNICO F (DRENCH HIERRO)
+    add_rule(3, 'VERONICA', 'SIEMBRA', 'SULFATO MAGNESIO TECNICO F', 'DRENCH HIERRO', 'TRICHOS')
 
     # =========================================================================
     # 2. MOSHE (VERANO vs INVIERNO)
@@ -1394,10 +1376,11 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
         else:
             b_grp['litros_totales'] = round(b_grp['litros_totales'], 1)
 
-        b_bomba_u = (b_grp.get('bomba') or '').upper()
+        b_bomba_u = (b_grp.get('bomba') or '').strip().upper()
         b_cult_u = (b_grp.get('cultivo') or '').upper()
-        es_rot = ('SOLIDAGO' in b_cult_u and any(k in b_bomba_u for k in ['TRADECORP HIERRO, NITRATO DE CALCIO IMP', 'SULFATO MAGNESIO TECNICO F']))
-        b_grp['es_rotativa'] = es_rot or b_grp.get('es_rotativa', False)
+        bomba_rotativa_esperada = 'TRADECORP HIERRO, NITRATO DE CALCIO IMP' if es_par else 'SULFATO MAGNESIO TECNICO F'
+        es_rot = ('SOLIDAGO' in b_cult_u and b_bomba_u == bomba_rotativa_esperada)
+        b_grp['es_rotativa'] = es_rot
 
         parts = [p.strip().upper() for p in b_grp['bomba'].split(',') if p.strip()]
         b_prods = []
