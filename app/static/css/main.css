@@ -653,14 +653,13 @@ h1, h2, h3, h4, h5, h6, .fw-heading {
     #sidebar-wrapper, .navbar, .btn, .no-print, .alert {
         display: none !important;
     }
-    #page-content-wrapper {
+    html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
-    }
-    body {
-        background: #fff !important;
-        color: #000 !important;
     }
 }
 

@@ -4,60 +4,90 @@
 
 {% block extra_css %}
 <style>
+/* Clean pure white canvas on screen and print - Elimina cualquier rastro de fondo plomo/gris */
+:root {
+    --bg-canvas: #ffffff !important;
+    --bg-surface: #ffffff !important;
+    --bs-light: #ffffff !important;
+    --bs-light-rgb: 255, 255, 255 !important;
+    --bs-table-bg: #ffffff !important;
+    --bs-tertiary-bg: #ffffff !important;
+    --bs-secondary-bg: #ffffff !important;
+}
+
+html, body, #wrapper, #page-content-wrapper, main, .container-fluid {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+}
+
+/* Force all utility and table elements to clean pure white on screen */
+.bg-light, .table-light, .bg-light-subtle, .resumen-box, .table-hover tbody tr:hover {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+}
+
+.table-print {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+}
+
 @page {
     size: landscape;
     margin: 5mm 5mm 5mm 5mm;
 }
+
 @media print {
+    /* 1. Global Reset to Pure White Background on all containers & canvases */
+    *, *::before, *::after {
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+
+    html, body, #wrapper, #page-content-wrapper, main, .container-fluid, .card, .card-body, table, thead, tbody, tr, th, td {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 0.65rem !important;
+    }
+
+    /* Force all gray fills and light utilities to pure white in print */
+    .bg-light, .table-light, .bg-light-subtle, .resumen-box, .table-hover tbody tr:hover {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+    }
+
     /* Hide non-printable elements */
     .no-print, header, nav, footer, aside, .sidebar, #sidebar-wrapper, .navbar, .btn, select, form, .breadcrumb, .alert {
         display: none !important;
     }
 
-    body {
+    #wrapper, #page-content-wrapper, main, .container-fluid {
+        display: block !important;
+        min-height: auto !important;
+        height: auto !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
         background-color: #ffffff !important;
-        font-size: 0.65rem !important;
-        color: #000000 !important;
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-    }
-
-    #wrapper {
-        display: block !important;
-        min-height: auto !important;
-        height: auto !important;
-        width: 100% !important;
-    }
-
-    #page-content-wrapper {
-        display: block !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        min-height: auto !important;
-        height: auto !important;
-    }
-
-    main, .container-fluid {
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        display: block !important;
+        background: #ffffff !important;
     }
 
     .table-responsive {
         overflow: visible !important;
         display: block !important;
         width: 100% !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 
-    /* Compact document header for page 1 so first bomba fits immediately beneath */
+    /* Compact document header for page 1 */
     .header-documento-print {
         margin-bottom: 6px !important;
         padding: 4px 8px !important;
         border: 1.5px solid #000000 !important;
         box-shadow: none !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
     .header-documento-print h4 {
         font-size: 0.85rem !important;
@@ -66,6 +96,9 @@
     .header-documento-print .resumen-box {
         padding: 2px 4px !important;
         font-size: 0.65rem !important;
+        border: 1px solid #000000 !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 
     /* Bomba card printing rules */
@@ -74,6 +107,8 @@
         box-shadow: none !important;
         page-break-inside: auto !important;
         margin-bottom: 12px !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
     /* Subsequent bombas start on a clean fresh page */
     .page-break-bomba {
@@ -89,36 +124,72 @@
     }
 
     .border-bottom-bloque td {
-        border-bottom: 2.5px solid #000000 !important;
+        border-bottom: 2px solid #000000 !important;
     }
     .card-header-print {
-        background-color: #000000 !important;
+        background-color: #0f172a !important;
+        background: #0f172a !important;
         color: #ffffff !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-        border-bottom: 2px solid #facc15 !important;
+        border-bottom: 2.5px solid #facc15 !important;
     }
     .badge-bomba-yellow {
         background-color: #facc15 !important;
+        background: #facc15 !important;
         color: #000000 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
         font-weight: 800 !important;
     }
+    /* Tablas en blanco puro impecable con bordes oscuros nítidos para PDF */
     .table-print {
         font-size: 0.64rem !important;
-        border: 1px solid #000000 !important;
+        border: 1.5px solid #000000 !important;
         width: 100% !important;
         border-collapse: collapse !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
-    .table-print th, .table-print td {
-        padding: 2px 3px !important;
-        border: 1px solid #94a3b8 !important;
+    .table-print th {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-weight: 800 !important;
+        padding: 3px 4px !important;
+        border: 1px solid #000000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
+    .table-print td {
+        padding: 2.5px 3px !important;
+        border: 1px solid #000000 !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+    .table-print tr.table-light td, .table-print tr.bg-white td {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        border-top: 2px solid #000000 !important;
+        font-weight: bold !important;
+    }
+
+    .badge {
+        border: 1px solid #000000 !important;
+    }
+    .badge.bg-light, .badge.bg-white {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+
     .signature-box {
         display: block !important;
         margin-top: 8px !important;
         page-break-inside: avoid !important;
+        background-color: #ffffff !important;
+        background: #ffffff !important;
     }
 }
 .badge-bomba-yellow {
@@ -245,25 +316,25 @@
       <!-- Resumen General -->
       <div class="row g-2 text-center small">
         <div class="col-3">
-          <div class="p-1 bg-light rounded border resumen-box">
+          <div class="p-1 bg-white rounded border border-dark-subtle resumen-box">
             <span class="text-muted d-block" style="font-size: 0.68rem;">BOMBAS PROGRAMADAS</span>
             <strong class="text-dark" id="summary-bombas-count">{{ calibracion_bombas|length }} Bombas</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1 bg-light rounded border resumen-box">
+          <div class="p-1 bg-white rounded border border-dark-subtle resumen-box">
             <span class="text-muted d-block" style="font-size: 0.68rem;">TOTAL CAMAS</span>
             <strong class="text-success font-monospace" id="summary-camas-count">{{ total_camas }} Camas</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1 bg-light rounded border resumen-box">
+          <div class="p-1 bg-white rounded border border-dark-subtle resumen-box">
             <span class="text-muted d-block" style="font-size: 0.68rem;">VOLUMEN AGUA TOTAL</span>
             <strong class="text-primary font-monospace" id="summary-litros-count">{{ total_litros|round(1) }} Litros</strong>
           </div>
         </div>
         <div class="col-3">
-          <div class="p-1 bg-light rounded border resumen-box">
+          <div class="p-1 bg-white rounded border border-dark-subtle resumen-box">
             <span class="text-muted d-block" style="font-size: 0.68rem;">ESTADO OFICIAL</span>
             <strong class="text-dark">AUTORIZADO AGRO</strong>
           </div>
@@ -280,7 +351,7 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <i class="fa-solid fa-atom text-warning"></i>
         <span class="fw-bold fs-6 font-monospace text-uppercase text-warning">{{ b.bomba }}</span>
-        <span class="badge bg-secondary font-monospace">{% if b.es_programa_completo %}Semanas {{ b.edad }}{% else %}Semana {{ b.edad }}{% endif %}</span>
+        <span class="badge bg-dark text-white border border-secondary font-monospace">{% if b.es_programa_completo %}Semanas {{ b.edad }}{% else %}Semana {{ b.edad }}{% endif %}</span>
         <span class="badge badge-bomba-yellow font-monospace">{{ b.descripcion }}</span>
         <span class="badge bg-warning text-dark font-monospace fw-bold">
           <i class="fa-solid fa-calendar-day me-1"></i>DÍA: {{ b.dia_aplicacion or (b.dias|join(', ') if b.dias else 'LUNES') }}
@@ -304,7 +375,7 @@
     <div class="card-body p-0">
       <!-- 1. RECETA Y DOSIFICACIÓN DE PRODUCTOS EN BODEGA PRIMERO (Hacia abajo en filas) -->
       {% if b.productos_calculados and b.productos_calculados|length > 0 %}
-      <div class="p-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="p-2 bg-white border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span class="small fw-bold text-dark font-monospace text-uppercase">
           <i class="fa-solid fa-boxes-stacked text-primary me-1"></i> Dosificación e Insumos Requeridos en Bodega (Receta del Tanque):
         </span>
@@ -316,13 +387,13 @@
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-bordered table-print align-middle mb-0 bg-white">
-          <thead class="table-light text-uppercase font-monospace" style="font-size: 0.67rem;">
+          <thead class="bg-white text-uppercase font-monospace" style="font-size: 0.67rem;">
             <tr>
               <th style="width: 250px;">Producto Comercial / Químico</th>
               <th style="width: 60px;" class="text-center">U.M</th>
               <th style="width: 110px;" class="text-end">Dosis</th>
               <th style="width: 110px;" class="text-end">Volumen Caldo</th>
-              <th style="width: 140px;" class="text-end bg-light fw-bold text-success">Total a Pesar / Despachar</th>
+              <th style="width: 140px;" class="text-end bg-white fw-bold text-success border-start border-end">Total a Pesar / Despachar</th>
               <th>Notas de Mezcla / Recomendación Técnica</th>
               <th style="width: 130px;" class="text-center">Visto Bueno Bodega</th>
             </tr>
@@ -346,7 +417,7 @@
                   {{ b.litros_totales|round(1) }} L
                 {% endif %}
               </td>
-              <td class="text-end font-monospace fw-bold text-success bg-light fs-7">
+              <td class="text-end font-monospace fw-bold text-success bg-white fs-7 border-start border-end">
                 {{ prod.total_cantidad }} {{ prod.unit }}
               </td>
               <td class="small text-muted">{{ b.descripcion }}</td>
@@ -361,14 +432,14 @@
       {% endif %}
 
       <!-- 2. TABLA VERTICAL DE BLOQUES CALIBRADOS (Distribución en Campo - Formato Oficial) -->
-      <div class="p-2 bg-light border-top border-bottom">
+      <div class="p-2 bg-white border-top border-bottom">
         <span class="small fw-bold text-dark font-monospace text-uppercase">
           <i class="fa-solid fa-map-location-dot text-success me-1"></i> Bloques Calibrados para {{ b.bomba }} (Distribución de Campo):
         </span>
       </div>
       <div class="table-responsive">
-        <table class="table table-sm table-bordered table-print table-hover align-middle mb-0">
-          <thead class="table-light text-uppercase font-monospace" style="font-size: 0.67rem;">
+        <table class="table table-sm table-bordered table-print table-hover align-middle mb-0 bg-white">
+          <thead class="bg-white text-uppercase font-monospace" style="font-size: 0.67rem;">
             <tr>
               <th style="width: 55px;" class="text-center">DÍA</th>
               <th style="width: 70px;" class="text-center">FECHA</th>
@@ -376,7 +447,7 @@
               <th style="width: 60px;" class="text-center">BLOQUE</th>
               <th style="width: 100px;">VARIEDAD</th>
               <th style="width: 50px;" class="text-center">EDAD</th>
-              <th style="width: 50px;" class="text-end bg-light fw-bold text-success">CAMAS</th>
+              <th style="width: 50px;" class="text-end bg-white fw-bold text-success border-start border-end">CAMAS</th>
               <th style="width: 80px;" class="text-center">UBICACIÓN</th>
               <th style="width: 140px;">PRODUCTO</th>
               <th style="width: 35px;" class="text-center">UM</th>
@@ -401,9 +472,9 @@
                 {{ it.fecha_formateada or '-' }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
-                <span class="badge bg-light text-dark border">{{ it.zona or 'GENERAL' }}</span>
+                <span class="badge bg-white text-dark border border-secondary">{{ it.zona or 'GENERAL' }}</span>
               </td>
-              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace fs-7 bg-light align-middle">
+              <td rowspan="{{ num_prods }}" class="text-center fw-bold text-dark font-monospace fs-7 bg-white align-middle">
                 {{ it.bloque }}
               </td>
               <td rowspan="{{ num_prods }}" class="fw-semibold text-dark small align-middle">
@@ -412,7 +483,7 @@
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
                 Sem {{ it.edad }}
               </td>
-              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-success bg-light fs-7 align-middle">
+              <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-success bg-white fs-7 align-middle border-start border-end">
                 {{ it.cantidad_camas }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle text-nowrap">
@@ -423,7 +494,7 @@
               <!-- Fila individual por cada producto de la bomba -->
               <td class="small fw-semibold text-dark font-monospace">{{ p.name }}</td>
               <td class="text-center font-monospace small text-muted">{{ p.unit }}</td>
-              <td class="text-end font-monospace small fw-bold text-dark bg-light-subtle">
+              <td class="text-end font-monospace small fw-bold text-dark bg-white">
                 {{ p.dosis_total_bloque or p.total_producto or '-' }}
               </td>
 
@@ -435,7 +506,7 @@
                 {{ it.litros_cama_display }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
-                <span class="badge bg-light text-dark border fw-bold text-uppercase" style="font-size: 0.65rem;">
+                <span class="badge bg-white text-dark border border-dark fw-bold text-uppercase" style="font-size: 0.65rem;">
                   {{ it.clasificacion or b.tratamiento_key or b.apartado }}
                 </span>
               </td>
@@ -447,7 +518,7 @@
             {% endfor %}
             {% endfor %}
             <!-- Subtotal Row -->
-            <tr class="table-light fw-bold font-monospace border-top border-2 border-dark">
+            <tr class="bg-white fw-bold font-monospace border-top border-2 border-dark">
               <td colspan="6" class="text-end text-uppercase">Subtotal {{ b.bomba }}:</td>
               <td class="text-end text-success fs-7">{{ b.camas_totales }}</td>
               <td></td>
@@ -462,7 +533,7 @@
       </div>
 
       <!-- Footer & Firmas por Bomba -->
-      <div class="p-2 bg-light border-top small d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="p-2 bg-white border-top small d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span class="text-muted">
           <strong>Cuartos de Bombeo Responsables:</strong> {{ b.tecnicos|join(', ') if b.tecnicos else 'General' }}
         </span>
