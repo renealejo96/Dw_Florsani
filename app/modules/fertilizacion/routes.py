@@ -1356,10 +1356,12 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
             b_grp['dia_aplicacion'] = def_day
             b_grp['dias'] = [def_day]
         estados_b = b_grp.get('estados', set())
-        if 'ASIGNADO' in estados_b:
-            b_grp['estado_calibracion'] = 'ASIGNADO'
+        if 'BORRADOR' in estados_b:
+            b_grp['estado_calibracion'] = 'BORRADOR'
         elif 'EDITADO' in estados_b:
             b_grp['estado_calibracion'] = 'EDITADO'
+        elif 'ASIGNADO' in estados_b:
+            b_grp['estado_calibracion'] = 'ASIGNADO'
         else:
             b_grp['estado_calibracion'] = 'SIN_TOCAR'
         b_grp['estados'] = sorted(list(estados_b))
@@ -1822,7 +1824,7 @@ def api_calibracion_guardar():
             else:
                 item = DrenchItem.query.get(int(it_id))
                 if item:
-                    item.estado_calibracion = target_estado
+                    item.estado_calibracion = str(it_info.get('estado_calibracion') or target_estado).strip().upper()
                     if 'cantidad_camas' in it_info:
                         item.cantidad_camas = int(float(it_info['cantidad_camas']))
                     if 'cama_estandar' in it_info:

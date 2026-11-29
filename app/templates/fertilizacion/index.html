@@ -116,6 +116,7 @@
   {% set total_bombas = calibracion_bombas|length %}
   {% set total_camas_prog = calibracion_bombas|map(attribute='camas_totales')|sum %}
   {% set total_asignadas = calibracion_bombas|selectattr('estado_calibracion', 'equalto', 'ASIGNADO')|list|length %}
+  {% set total_borradores = calibracion_bombas|selectattr('estado_calibracion', 'in', ['BORRADOR', 'EDITADO'])|list|length %}
   {% set pct_asignadas = (total_asignadas / total_bombas * 100)|round(1) if total_bombas > 0 else 0.0 %}
 
   <div class="row g-3 mb-4">
@@ -154,7 +155,14 @@
           </div>
         </div>
         <div class="metric-tabular fs-3 fw-bold text-info">{{ total_asignadas }} / {{ total_bombas }}</div>
-        <span class="text-muted small">{{ pct_asignadas }}% listas con día asignado</span>
+        <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap">
+          <span class="text-muted small">{{ pct_asignadas }}% listas</span>
+          {% if total_borradores > 0 %}
+          <span class="badge bg-warning text-dark border border-dark-subtle font-monospace shadow-2xs" style="font-size: 0.65rem;" title="Mesas editadas guardadas como borrador">
+            <i class="fa-solid fa-file-pen me-0.5"></i>{{ total_borradores }} borrador{% if total_borradores > 1 %}es{% endif %}
+          </span>
+          {% endif %}
+        </div>
       </div>
     </div>
 
@@ -221,6 +229,7 @@
           <i class="fa-solid fa-sliders text-warning fs-5"></i>
           <span class="fw-bold font-monospace fs-6 text-white text-truncate" style="max-width: 460px;" id="wb-title">MESA DE CALIBRACIÓN</span>
           <span class="badge bg-warning text-dark font-monospace fw-bold" id="wb-vol-badge">41.7 L/cama</span>
+          <span class="badge bg-warning text-dark font-monospace fw-bold d-none shadow-2xs border border-dark" id="wb-draft-badge"><i class="fa-solid fa-file-pen me-1"></i>EDITADA (BORRADOR)</span>
           <span class="badge bg-white bg-opacity-25 text-white font-monospace border border-white-50"><i class="fa-solid fa-layer-group me-1"></i><span id="wb-top-camas">0</span> camas</span>
           <span class="badge bg-white bg-opacity-25 text-white font-monospace border border-white-50"><i class="fa-solid fa-water me-1"></i><span id="wb-top-litros">0 L</span></span>
         </div>
@@ -292,7 +301,10 @@
           <button type="button" class="btn btn-warning btn-sm fw-bold text-dark shadow-xs" onclick="agregarFilaBloqueDirecta()">
             <i class="fa-solid fa-plus me-1"></i> + Añadir Fila de Bloque
           </button>
-          <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm" onclick="guardarMesaCalibracion()">
+          <button type="button" class="btn btn-warning btn-sm fw-bold shadow-xs px-2.5" onclick="guardarMesaCalibracion('BORRADOR')" title="Guardar borrador de la calibración sin asignación definitiva">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Borrador
+          </button>
+          <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm px-2.5" onclick="guardarMesaCalibracion('ASIGNADO')" title="Cargar y confirmar asignación a la mesa de calibración">
             <i class="fa-solid fa-cloud-arrow-up me-1"></i> Cargar a la Mesa de Calibración
           </button>
         </div>
@@ -443,7 +455,7 @@
     <div class="row g-2.5 g-md-3 d-none" id="calibracion-cards-container">
       {% for b_grp in calibracion_bombas %}
       <div class="col-12 col-md-6 col-xl-4 card-bomba-wrapper" data-apartado="{{ b_grp.apartado or b_grp.tratamiento_key }}">
-        <div class="card h-100 border shadow-xs rounded-3 overflow-hidden bg-white {% if b_grp.estado_calibracion == 'ASIGNADO' %}border-success{% elif b_grp.estado_calibracion == 'EDITADO' %}border-warning{% endif %}" style="{% if b_grp.es_rotativa %}border: 2px solid #6366f1 !important; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22) !important;{% endif %}">
+        <div class="card h-100 border shadow-xs rounded-3 overflow-hidden bg-white {% if b_grp.estado_calibracion == 'ASIGNADO' %}border-success{% elif b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}border-warning border-2 shadow-sm{% endif %}" style="{% if b_grp.es_rotativa %}border: 2px solid #6366f1 !important; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.22) !important;{% endif %}">
           
           <!-- HEADER DE LA TARJETA -->
           <div class="card-header py-1.5 px-2.5 border-bottom {% if b_grp.es_rotativa %}text-indigo-emphasis{% elif b_grp.es_solidos or b_grp.apartado == 'MOSHE' or b_grp.apartado == 'ALCAPLANT' %}bg-warning-subtle text-warning-emphasis{% elif b_grp.es_presiembra or b_grp.apartado == 'PRESIEMBRAS' %}bg-danger-subtle text-danger-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %}" style="{% if b_grp.es_rotativa %}background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%) !important; border-bottom: 1.5px solid #6366f1 !important;{% endif %}">
@@ -465,11 +477,11 @@
 
               <!-- Lado Derecho: Badge Estado Asignación + Botón Editar -->
               <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-auto">
-                <span class="badge card-status-badge font-monospace fw-bold text-nowrap {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white shadow-2xs{% elif b_grp.estado_calibracion == 'EDITADO' %}bg-warning text-dark border border-dark{% else %}bg-secondary-subtle text-secondary border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.67rem; padding: 3px 6px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion == 'EDITADO' %}CALIBRADO{% else %}SIN ASIGNAR{% endif %}">
+                <span class="badge card-status-badge font-monospace fw-bold text-nowrap {% if b_grp.estado_calibracion == 'ASIGNADO' %}bg-success text-white shadow-2xs{% elif b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}bg-warning text-dark border border-dark shadow-2xs{% else %}bg-secondary-subtle text-secondary border{% endif %}" id="status-badge-bomba-{{ loop.index0 }}" style="font-size: 0.67rem; padding: 3px 6px;" title="{% if b_grp.estado_calibracion == 'ASIGNADO' %}ASIGNADO: {{ b_grp.dia_aplicacion }}{% elif b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}GUARDADO COMO BORRADOR (EDITADA){% else %}SIN ASIGNAR{% endif %}">
                   {% if b_grp.estado_calibracion == 'ASIGNADO' %}
                     <i class="fa-solid fa-circle-check me-0.5"></i>{{ b_grp.dia_aplicacion }}
-                  {% elif b_grp.estado_calibracion == 'EDITADO' %}
-                    <i class="fa-solid fa-pen-to-square me-0.5"></i>CALIBRADO
+                  {% elif b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}
+                    <i class="fa-solid fa-file-pen me-0.5 text-danger"></i>EDITADA (BORRADOR)
                   {% else %}
                     <i class="fa-regular fa-clock me-0.5"></i>SIN ASIGNAR
                   {% endif %}
@@ -488,6 +500,16 @@
           <!-- CUERPO DE LA TARJETA -->
           <div class="card-body p-2.5 d-flex flex-column justify-content-between">
             <div>
+              {% if b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}
+              <div class="card-draft-banner p-1.5 px-2 rounded mb-2 font-monospace text-dark d-flex align-items-center justify-content-between gap-1.5 border shadow-2xs" style="background-color: #fffbeb; border-color: #f59e0b !important; font-size: 0.68rem;">
+                <div class="d-flex align-items-center gap-1.5 text-truncate">
+                  <i class="fa-solid fa-file-pen text-warning-emphasis fs-6 flex-shrink-0"></i>
+                  <span class="text-truncate"><strong>Mesa Editada:</strong> Guardada como borrador</span>
+                </div>
+                <span class="badge bg-warning text-dark border border-dark-subtle font-monospace py-0.5 px-1.5 flex-shrink-0" style="font-size: 0.60rem;">BORRADOR</span>
+              </div>
+              {% endif %}
+
               {% if b_grp.es_rotativa %}
               <div class="p-1 px-2 rounded mb-1.5 font-monospace text-dark d-flex align-items-center gap-1.5" style="background: rgba(99, 102, 241, 0.10); border: 1px dashed #6366f1; font-size: 0.68rem;">
                 <i class="fa-solid fa-arrows-rotate text-primary"></i>
@@ -541,6 +563,11 @@
                       <i class="fa-solid fa-circle-check"></i>
                       <span>Asignado {{ b_grp.dia_aplicacion }}</span>
                     </button>
+                    {% elif b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}
+                    <button type="button" class="btn btn-sm btn-warning text-dark border-dark-subtle py-0 px-2 fw-bold text-nowrap d-flex align-items-center gap-1 shadow-2xs" id="btn-confirmar-dia-{{ loop.index0 }}" onclick="confirmarBombaCard({{ loop.index0 }})" title="Mesa editada guardada como borrador. Clic para confirmar y asignar definitivamente el día seleccionado." style="height: 24px; font-size: 0.70rem;">
+                      <i class="fa-solid fa-floppy-disk text-dark"></i>
+                      <span>Borrador Guardado</span>
+                    </button>
                     {% else %}
                     <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fw-bold text-nowrap d-flex align-items-center gap-1 shadow-2xs" id="btn-confirmar-dia-{{ loop.index0 }}" onclick="confirmarBombaCard({{ loop.index0 }})" title="Confirmar y asignar día a esta mesa" style="height: 24px; font-size: 0.70rem;">
                       <i class="fa-solid fa-check"></i>
@@ -587,10 +614,17 @@
             </div>
 
             <!-- Botón para Calibrar Camas de esta Bomba -->
+            {% if b_grp.estado_calibracion in ['BORRADOR', 'EDITADO'] %}
+            <button type="button" class="btn btn-warning btn-sm fw-bold w-100 shadow-xs py-1 mt-1 d-flex align-items-center justify-content-center gap-1.5 text-dark border-dark-subtle" style="font-size: 0.76rem;" onclick="abrirMesaCalibracionBombaDirecta({{ loop.index0 }})" title="Mesa editada previamente en borrador. Clic para revisar o continuar calibrando.">
+              <i class="fa-solid fa-sliders text-danger"></i>
+              <span>Continuar Calibración (Borrador Guardado)</span>
+            </button>
+            {% else %}
             <button type="button" class="btn btn-outline-primary btn-sm fw-bold w-100 shadow-xs py-1 mt-1 d-flex align-items-center justify-content-center gap-1.5" style="font-size: 0.76rem;" onclick="abrirMesaCalibracionBombaDirecta({{ loop.index0 }})">
               <i class="fa-solid fa-sliders"></i>
               <span>Calibrar Camas de esta Bomba</span>
             </button>
+            {% endif %}
             <script type="application/json" id="ferti-data-bomba-{{ loop.index0 }}">{{ b_grp|tojson }}</script>
           </div>
         </div>
@@ -1494,6 +1528,15 @@ function abrirMesaCalibracionParaBomba(bGrp, bIdx) {
   wbTitle.textContent = `MESA DE CALIBRACIÓN • ${bGrp.bomba.toUpperCase()} (${ageLabel})`;
   const isZeroVol = (bGrp.vol_default === 0 || bGrp.es_presiembra || (bGrp.apartado && bGrp.apartado.toUpperCase().includes('PRESIEMBRA')));
   wbVolBadge.textContent = isZeroVol ? `Espolvoreo directo (0 L) • ${bGrp.descripcion}` : `${bGrp.vol_default} L/cama (${bGrp.descripcion})`;
+  
+  const draftBadge = document.getElementById('wb-draft-badge');
+  if (draftBadge) {
+    if (bGrp.estado_calibracion === 'BORRADOR' || bGrp.estado_calibracion === 'EDITADO') {
+      draftBadge.classList.remove('d-none');
+    } else {
+      draftBadge.classList.add('d-none');
+    }
+  }
 
   // Ocultar tarjetas resumen
   const cardsContainer = document.getElementById('calibracion-cards-container');
@@ -2195,8 +2238,10 @@ async function asignarDiaBomba(bomba, apartado, edad, dia, cardIdx, itemIds = []
         }
         const wrapper = badge ? badge.closest('.card') : null;
         if (wrapper) {
-          wrapper.classList.remove('border-warning');
+          wrapper.classList.remove('border-warning', 'border-2');
           wrapper.classList.add('border-success');
+          const draftBanner = wrapper.querySelector('.card-draft-banner');
+          if (draftBanner) draftBanner.remove();
         }
       }
     } else {
