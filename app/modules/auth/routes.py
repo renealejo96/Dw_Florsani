@@ -111,7 +111,9 @@ def permission_required(*perm_names):
                     'catalogos': 'Catálogos y Datos Maestros',
                     'importador': 'Importador de Excel',
                     'cosechas': 'Módulo de Cosechas y Rendimientos',
-                    'fenogramas': 'Módulo de Fenogramas'
+                    'fenogramas': 'Módulo de Fenogramas',
+                    'recepcion_planta': 'Recepción de Planta (Descargue)',
+                    'calidad_planta': 'Revisión Calidad de Planta'
                 }
                 needed = ", ".join([labels.get(p, p) for p in perm_names])
                 if is_api_request():
@@ -171,6 +173,12 @@ def login():
                     next_url = url_for('fenogramas.index')
                 elif user.role in ('BODEGUERO', 'BODEGA'):
                     next_url = url_for('bodega.salidas')
+                elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta'}:
+                    next_url = url_for('recepcion_planta.recepcion')
+                elif user.role != 'ADMIN' and set(user.permissions or []) == {'calidad_planta'}:
+                    next_url = url_for('recepcion_planta.calidad')
+                elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta', 'calidad_planta'}:
+                    next_url = url_for('recepcion_planta.recepcion')
                 else:
                     next_url = url_for('dashboard')
             return redirect(next_url)
@@ -268,7 +276,7 @@ def usuarios():
                 'tpsr', 'estado_cultivo',
                 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir',
                 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones',
-                'catalogos', 'importador', 'cosechas', 'fenogramas'
+                'catalogos', 'importador', 'cosechas', 'fenogramas', 'recepcion_planta', 'calidad_planta'
             ]
         )
         initial_admin.set_password('admin123')

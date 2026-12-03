@@ -178,6 +178,12 @@
                             <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('create', 'asistente_bodega')">
                                 <i class="fa-solid fa-clipboard-check me-1"></i> Asistente
                             </button>
+                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'recepcion_descargue')">
+                                <i class="fa-solid fa-boxes-packing me-1"></i> Recepción / Descargue
+                            </button>
+                            <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'revision_calidad_planta')">
+                                <i class="fa-solid fa-seedling me-1"></i> Revisión Calidad Planta
+                            </button>
                             <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('create', 'admin_total')">
                                 <i class="fa-solid fa-crown me-1"></i> Superadmin
                             </button>
@@ -345,7 +351,7 @@
                         </div>
 
                         <!-- Group 8: Ciclos & Fenología (Fenogramas) -->
-                        <div class="p-2 border rounded bg-white">
+                        <div class="p-2 border rounded mb-2 bg-white">
                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
                                 <i class="fa-solid fa-timeline me-1"></i> 8. Ciclos & Fenología (Fenogramas)
                             </div>
@@ -353,6 +359,25 @@
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="fenogramas" id="perm_c_fen">
                                 <label class="form-check-label small" for="perm_c_fen">
                                     <strong>Fenogramas</strong> (Ciclos fenológicos y curvas de floración)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Group 9: Calidad & Recepción de Planta -->
+                        <div class="p-2 border rounded bg-white border-success-subtle shadow-xs">
+                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-seedling me-1 text-success"></i> 9. Calidad & Recepción de Planta
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="recepcion_planta" id="perm_c_recplanta">
+                                <label class="form-check-label small" for="perm_c_recplanta">
+                                    <strong>Recepción de Planta (Descargue)</strong> (Cargar facturas, validar nombres y conteo físico de gavetas/bandejas)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="calidad_planta" id="perm_c_calplanta">
+                                <label class="form-check-label small" for="perm_c_calplanta">
+                                    <strong>Revisión Calidad de Planta</strong> (Auditar guías validadas, muestreo 10%, calificación 1-2-3 y evidencias)
                                 </label>
                             </div>
                         </div>
@@ -644,6 +669,12 @@
                                                         <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'asistente_bodega')">
                                                             <i class="fa-solid fa-clipboard-check me-1"></i> Asistente
                                                         </button>
+                                                        <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'recepcion_descargue')">
+                                                            <i class="fa-solid fa-boxes-packing me-1"></i> Recepción / Descargue
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'revision_calidad_planta')">
+                                                            <i class="fa-solid fa-seedling me-1"></i> Revisión Calidad Planta
+                                                        </button>
                                                         <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'admin_total')">
                                                             <i class="fa-solid fa-crown me-1"></i> Superadmin
                                                         </button>
@@ -792,8 +823,8 @@
                                                     </div>
 
                                                     <!-- Group 8: Ciclos & Fenología (Fenogramas) -->
-                                                    <div class="col-md-12">
-                                                        <div class="p-2 border rounded bg-white">
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100">
                                                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
                                                                 <i class="fa-solid fa-timeline me-1"></i> 8. Ciclos & Fenología (Fenogramas)
                                                             </div>
@@ -801,6 +832,27 @@
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="fenogramas" id="pe_fen_{{ u.id }}" {% if 'fenogramas' in u.permissions %}checked{% endif %}>
                                                                 <label class="form-check-label small" for="pe_fen_{{ u.id }}">
                                                                     <strong>Fenogramas</strong> (Ciclos fenológicos y curvas de floración)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Group 9: Calidad & Recepción de Planta -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-success-subtle">
+                                                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-seedling me-1 text-success"></i> 9. Calidad & Recepción de Planta
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="recepcion_planta" id="pe_recp_{{ u.id }}" {% if 'recepcion_planta' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_recp_{{ u.id }}">
+                                                                    <strong>Recepción de Planta (Descargue)</strong> (Facturas, nombres y conteo físico)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="calidad_planta" id="pe_calp_{{ u.id }}" {% if 'calidad_planta' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_calp_{{ u.id }}">
+                                                                    <strong>Revisión Calidad de Planta</strong> (Auditoría 1-2-3 de guías validadas)
                                                                 </label>
                                                             </div>
                                                         </div>
@@ -875,9 +927,17 @@ const PRESETS = {
         role: 'AGRONOMO',
         perms: ['fertilizacion', 'drench', 'trichos', 'desinfecciones', 'catalogos']
     },
+    recepcion_descargue: {
+        role: 'USUARIO',
+        perms: ['recepcion_planta']
+    },
+    revision_calidad_planta: {
+        role: 'USUARIO',
+        perms: ['calidad_planta']
+    },
     agronomo_general: {
         role: 'AGRONOMO',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     },
     asistente_bodega: {
         role: 'ASISTENTE',
@@ -885,7 +945,7 @@ const PRESETS = {
     },
     admin_total: {
         role: 'ADMIN',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     }
 };
 

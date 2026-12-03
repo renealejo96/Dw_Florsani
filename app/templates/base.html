@@ -267,10 +267,28 @@
                 </a>
                 {% endif %}
 
-                <!-- 9. Administración -->
-                {% if current_user.role == 'ADMIN' %}
+                <!-- 9. Calidad & Recepción de Planta -->
+                {% if current_user.has_permission('recepcion_planta') or current_user.has_permission('calidad_planta') or current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
                     <span class="module-num-badge">9</span>
+                    <span class="module-title">Calidad & Recepción</span>
+                </div>
+                {% if current_user.has_permission('recepcion_planta') or current_user.role == 'ADMIN' %}
+                <a href="{{ url_for('recepcion_planta.recepcion') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/recepcion-planta/recepcion' in request.path or request.path == '/recepcion-planta' or request.path == '/recepcion-planta/' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-boxes-packing me-2 text-info"></i> Recepción de Planta
+                </a>
+                {% endif %}
+                {% if current_user.has_permission('calidad_planta') or current_user.role == 'ADMIN' %}
+                <a href="{{ url_for('recepcion_planta.calidad') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/recepcion-planta/calidad' in request.path %}active-nav{% endif %}">
+                    <i class="fa-solid fa-seedling me-2 text-success"></i> Revisión Calidad de Planta
+                </a>
+                {% endif %}
+                {% endif %}
+
+                <!-- 10. Administración -->
+                {% if current_user.role == 'ADMIN' %}
+                <div class="sidebar-module-heading">
+                    <span class="module-num-badge">10</span>
                     <span class="module-title">Administración</span>
                 </div>
                 <a href="{{ url_for('auth.usuarios') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'usuarios' in request.path %}active-nav{% endif %}">

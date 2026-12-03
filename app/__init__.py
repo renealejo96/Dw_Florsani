@@ -496,6 +496,19 @@ def create_app(config_class=Config):
             db.session.rollback()
             print(f"[SYSTEM] Aviso en purga de eventos artificiales: {ex_purge}")
 
+        # One-time migration to ensure Recepción y Calidad de Planta tables exist
+        if 'recepcion_planta_schema_v1' not in done_migrations:
+            try:
+                import app.modules.recepcion_planta.models  # noqa: F401
+                db.create_all()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('recepcion_planta_schema_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_rec:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración de Recepción de Planta: {ex_rec}")
+
     # Register blueprints
     from app.modules.auth.routes import auth_bp
     from app.modules.orden_compra.routes import orden_compra_bp
@@ -513,11 +526,13 @@ def create_app(config_class=Config):
     from app.modules.cosechas.routes import cosechas_bp, bp_cosechas
     from app.modules.fertilizacion.routes import fertilizacion_bp
     from app.modules.fenogramas.routes import fenogramas_bp
+    from app.modules.recepcion_planta.routes import recepcion_planta_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(cosechas_bp, url_prefix='/cosechas')
     app.register_blueprint(fertilizacion_bp, url_prefix='/fertilizacion')
     app.register_blueprint(fenogramas_bp, url_prefix='/fenogramas')
+    app.register_blueprint(recepcion_planta_bp, url_prefix='/recepcion-planta')
     app.register_blueprint(tpsr_bp, url_prefix='/tpsr')
     app.register_blueprint(orden_compra_bp, url_prefix='/orden-compra')
     app.register_blueprint(fumigacion_bp, url_prefix='/fumigacion')
