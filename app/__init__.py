@@ -499,7 +499,7 @@ def create_app(config_class=Config):
         # One-time migration to ensure Recepción y Calidad de Planta tables exist
         if 'recepcion_planta_schema_v1' not in done_migrations:
             try:
-                import app.modules.recepcion_planta.models  # noqa: F401
+                from app.modules.recepcion_planta import models as _rec_models  # noqa: F401
                 db.create_all()
                 db.session.execute(text(
                     "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('recepcion_planta_schema_v1') ON CONFLICT DO NOTHING"
@@ -508,6 +508,45 @@ def create_app(config_class=Config):
             except Exception as ex_rec:
                 db.session.rollback()
                 print(f"[SYSTEM] Aviso en migración de Recepción de Planta: {ex_rec}")
+
+        # One-time migration to ensure Suelo & Riego (Conductividades y Tensiometría) tables exist
+        if 'suelo_riego_schema_v1' not in done_migrations:
+            try:
+                from app.modules.suelo_riego import models as _sr_models  # noqa: F401
+                db.create_all()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('suelo_riego_schema_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_sr:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración de Suelo & Riego: {ex_sr}")
+
+        # One-time migration to ensure Estación Meteorológica tables exist
+        if 'estacion_meteorologica_schema_v1' not in done_migrations:
+            try:
+                from app.modules.estacion_meteorologica import models as _em_models  # noqa: F401
+                db.create_all()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('estacion_meteorologica_schema_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_em:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración de Estación Meteorológica: {ex_em}")
+
+        # One-time migration to ensure Logística y Transporte tables exist
+        if 'logistica_transporte_schema_v1' not in done_migrations:
+            try:
+                from app.modules.logistica_transporte import models as _lt_models  # noqa: F401
+                db.create_all()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('logistica_transporte_schema_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_lt:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración de Logística y Transporte: {ex_lt}")
 
     # Register blueprints
     from app.modules.auth.routes import auth_bp
@@ -527,12 +566,18 @@ def create_app(config_class=Config):
     from app.modules.fertilizacion.routes import fertilizacion_bp
     from app.modules.fenogramas.routes import fenogramas_bp
     from app.modules.recepcion_planta.routes import recepcion_planta_bp
+    from app.modules.suelo_riego import suelo_riego_bp
+    from app.modules.estacion_meteorologica import estacion_meteorologica_bp
+    from app.modules.logistica_transporte import logistica_transporte_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(cosechas_bp, url_prefix='/cosechas')
     app.register_blueprint(fertilizacion_bp, url_prefix='/fertilizacion')
     app.register_blueprint(fenogramas_bp, url_prefix='/fenogramas')
     app.register_blueprint(recepcion_planta_bp, url_prefix='/recepcion-planta')
+    app.register_blueprint(suelo_riego_bp, url_prefix='/suelo-riego')
+    app.register_blueprint(estacion_meteorologica_bp, url_prefix='/estacion-meteorologica')
+    app.register_blueprint(logistica_transporte_bp, url_prefix='/logistica-transporte')
     app.register_blueprint(tpsr_bp, url_prefix='/tpsr')
     app.register_blueprint(orden_compra_bp, url_prefix='/orden-compra')
     app.register_blueprint(fumigacion_bp, url_prefix='/fumigacion')

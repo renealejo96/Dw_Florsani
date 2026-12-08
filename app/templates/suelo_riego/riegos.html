@@ -1,0 +1,1315 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .rg-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #0c4a6e 100%);
+        color: #ffffff !important;
+        border-radius: 14px;
+        padding: 16px 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+    .rg-header h4 {
+        color: #ffffff !important;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+    .rg-header .rg-subtitle {
+        color: #e0f2fe !important;
+        font-size: 0.85rem;
+        opacity: 0.95;
+    }
+    .sr-nav-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+    }
+    .sr-tab-btn {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        transition: all .15s ease;
+    }
+    .sr-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.26);
+        color: #ffffff !important;
+    }
+    .sr-tab-btn.active {
+        background: #38bdf8;
+        color: #0f172a !important;
+        border-color: #7dd3fc;
+        font-weight: 800;
+    }
+    .rg-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .rg-kpi-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 11px 14px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .rg-kpi-lbl {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        font-weight: 700;
+    }
+    .rg-kpi-val {
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin-top: 2px;
+    }
+    .rg-kpi-sub {
+        font-size: 0.73rem;
+        color: #64748b;
+    }
+    .rg-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .rg-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .rg-subtab {
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #334155;
+        font-weight: 700;
+        font-size: 0.85rem;
+        padding: 7px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all .15s ease;
+    }
+    .rg-subtab.active {
+        background: #0284c7;
+        color: #fff;
+        border-color: #0284c7;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+    }
+
+    /* Banner Fecha Activa Anti-Confusión */
+    .rg-day-hero {
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 12px;
+        border: 2px solid #16a34a;
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    }
+    .rg-day-hero.not-today {
+        border-color: #f59e0b;
+        background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    }
+    .rg-day-hero.is-future {
+        border-color: #dc2626;
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    }
+    .rg-day-title {
+        font-size: 1.15rem;
+        font-weight: 900;
+        color: #0f172a;
+        letter-spacing: 0.01em;
+    }
+
+    /* Tira Deslizable de 7 Días de la Semana */
+    .rg-week-strip {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        padding: 4px 2px 6px 2px;
+        scrollbar-width: thin;
+    }
+    .rg-day-btn {
+        flex: 0 0 auto;
+        min-width: 82px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 10px;
+        padding: 6px 8px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.12s ease;
+        position: relative;
+    }
+    .rg-day-btn:hover {
+        border-color: #0284c7;
+        background: #f0f9ff;
+    }
+    .rg-day-btn.active {
+        background: #0284c7 !important;
+        color: #ffffff !important;
+        border-color: #0369a1 !important;
+        box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35);
+    }
+    .rg-day-btn.is-today:not(.active) {
+        border-color: #16a34a;
+        background: #f0fdf4;
+    }
+    .rg-day-btn.is-future {
+        opacity: 0.65;
+    }
+    .rg-day-btn .d-dow {
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        display: block;
+    }
+    .rg-day-btn .d-num {
+        font-size: 1.05rem;
+        font-weight: 900;
+        line-height: 1.15;
+        display: block;
+    }
+    .rg-day-btn .d-tag {
+        font-size: 0.64rem;
+        font-weight: 800;
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        margin-top: 2px;
+    }
+
+    /* Caja Deslizable de Zonas — Estilo Fenogramas (móvil touch-friendly) */
+    .zone-tabs-inline {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        background: #fef08a;
+        border: 1.5px solid #eab308;
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-bottom: 12px;
+        scrollbar-width: thin;
+    }
+    .zone-label-tag {
+        flex: 0 0 auto;
+        font-size: 0.76rem;
+        font-weight: 900;
+        color: #000000;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding-right: 4px;
+        white-space: nowrap;
+    }
+    .zone-tab-btn {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 7px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        border: 1.5px solid #d97706;
+        background: #ffffff;
+        color: #000000;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: all 0.12s ease;
+    }
+    .zone-tab-btn:hover {
+        background: #fef9c3;
+        border-color: #b45309;
+    }
+    .zone-tab-btn.active {
+        background: #f59e0b !important;
+        color: #000000 !important;
+        border: 2px solid #92400e !important;
+        box-shadow: 0 2px 6px rgba(180, 83, 9, 0.45);
+    }
+    .zone-tab-pct {
+        font-size: 0.7rem;
+        font-weight: 800;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .rg-table-sm th {
+        font-size: 0.73rem;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background: #f8fafc;
+        color: #334155;
+    }
+    .rg-table-sm td {
+        font-size: 0.84rem;
+        vertical-align: middle;
+    }
+    .rg-num-input {
+        width: 82px;
+        text-align: center;
+        font-weight: 800;
+        font-size: 0.95rem;
+        padding: 5px 6px;
+    }
+    .rg-row-irrigated {
+        background: #f0f9ff !important;
+    }
+    .rg-row-edited {
+        background: #f0fdf4 !important;
+    }
+    .rg-badge-agua {
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid #7dd3fc;
+        font-size: 0.7rem;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-weight: 700;
+    }
+    .rg-badge-ferti {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+        font-size: 0.7rem;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-weight: 700;
+    }
+    .rg-sticky-save {
+        position: sticky;
+        bottom: 10px;
+        z-index: 25;
+        background: rgba(15, 23, 42, 0.95);
+        color: #ffffff;
+        border-radius: 12px;
+        padding: 10px 16px;
+        margin-top: 12px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+    }
+    .rg-goteo-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+        justify-content: center;
+    }
+    .rg-tipo-toggle {
+        display: inline-flex;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 7px;
+        overflow: hidden;
+        background: #f8fafc;
+        transition: opacity .15s ease;
+    }
+    .rg-tipo-toggle.dimmed {
+        opacity: 0.42;
+    }
+    .rg-tipo-opt {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 5px 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        line-height: 1.1;
+    }
+    .rg-tipo-opt.active-agua {
+        background: #0284c7;
+        color: #ffffff;
+    }
+    .rg-tipo-opt.active-comida {
+        background: #d97706;
+        color: #ffffff;
+    }
+    .rg-view { display: none; }
+    .rg-view.active { display: block; }
+</style>
+
+<div class="container-fluid py-2">
+    <!-- Encabezado Unificado Suelo & Riego (Texto Blanco Alto Contraste) -->
+    <div class="rg-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h4 class="mb-0 fw-bold">💦 Registro y Cálculo de Riegos en mm (L/m²)</h4>
+                <div class="rg-subtitle">
+                    Carga diaria por zonas (vacíos se guardan en 0) · Conversión automática de minutos de goteo y pasadas de caminos a mm
+                </div>
+            </div>
+            <div class="text-end">
+                <span class="badge bg-info text-dark fw-bold px-3 py-2" style="font-size: 0.82rem;">
+                    Semana ISO actual: {{ semana_actual }} · {{ dia_actual }}
+                </span>
+            </div>
+        </div>
+        <div class="sr-nav-pills">
+            {% if puede_conductividades %}
+            <a href="{{ url_for('suelo_riego.conductividades') }}" class="sr-tab-btn text-decoration-none">⚡ Conductividades</a>
+            {% endif %}
+            {% if puede_tensiometros %}
+            <a href="{{ url_for('suelo_riego.tensiometros') }}" class="sr-tab-btn text-decoration-none">💧 Tensiometría</a>
+            {% endif %}
+            <a href="{{ url_for('suelo_riego.riegos') }}" class="sr-tab-btn active text-decoration-none">💦 Riegos (mm)</a>
+            <a href="{{ url_for('suelo_riego.dashboard') }}" class="sr-tab-btn text-decoration-none">📈 Dashboard Unificado</a>
+            <a href="{{ url_for('suelo_riego.bitacora', tipo='RIEGOS') }}" class="sr-tab-btn text-decoration-none">📚 Bitácora</a>
+            {% if puede_satelital %}
+            <a href="{{ url_for('suelo_riego.analisis_satelital') }}" class="sr-tab-btn text-decoration-none">🛰️ Análisis Satelital</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- KPIs Compactos -->
+    <div class="rg-kpi-grid">
+        <div class="rg-kpi-card">
+            <div class="rg-kpi-lbl">Registros en PostgreSQL</div>
+            <div class="rg-kpi-val" id="kpi-total">...</div>
+            <div class="rg-kpi-sub" id="kpi-web">Cargados por web: ...</div>
+        </div>
+        <div class="rg-kpi-card">
+            <div class="rg-kpi-lbl">Rango Histórico (YYWW)</div>
+            <div class="rg-kpi-val" id="kpi-semanas">...</div>
+            <div class="rg-kpi-sub" id="kpi-bloques">Bloques activos: ...</div>
+        </div>
+        <div class="rg-kpi-card">
+            <div class="rg-kpi-lbl">Ciclos Productivos</div>
+            <div class="rg-kpi-val" id="kpi-ciclos">...</div>
+            <div class="rg-kpi-sub">Con bloques modelo meta</div>
+        </div>
+        <div class="rg-kpi-card">
+            <div class="rg-kpi-lbl">Factores Oficiales PYGAN</div>
+            <div class="rg-kpi-val" style="font-size: 0.98rem; line-height: 1.35;">
+                Goteo: <code>{{ "%.4f"|format(parametros.factor_goteo_mm_por_min) }}</code> mm/min<br>
+                Caminos: <code>{{ "%.4f"|format(parametros.factor_caminos_mm_por_vez) }}</code> mm/vez
+            </div>
+            <div class="rg-kpi-sub">
+                Cama {{ parametros.area_cama_m2|int }} m² · {{ parametros.goteros_por_cama }} goteros · {{ parametros.aforo_gotero_lh }} L/h
+            </div>
+        </div>
+    </div>
+
+    <!-- Navegación Interna de Riegos -->
+    <div class="rg-subtabs">
+        <button type="button" class="rg-subtab active" id="subtab-registro" onclick="cambiarSubtabRiego('registro')">
+            📝 Llenado Diario por Zonas
+        </button>
+        <button type="button" class="rg-subtab" id="subtab-comparativo" onclick="cambiarSubtabRiego('comparativo')">
+            📊 Comparativo por Ciclo vs Modelo
+        </button>
+        <a href="{{ url_for('suelo_riego.bitacora', tipo='RIEGOS') }}" class="rg-subtab text-decoration-none">
+            📚 Corregir / Ver Histórico en Bitácora →
+        </a>
+    </div>
+
+    <div id="rg-toast" class="alert d-none py-2 px-3 mb-3 fw-semibold"></div>
+
+    <!-- =================================================================== -->
+    <!-- SUBTAB 1: LLENADO DIARIO POR ZONAS (MÓVIL + PROTECCIÓN DE FECHA)     -->
+    <!-- =================================================================== -->
+    <div id="rg-view-registro" class="rg-view active">
+        <!-- 1. Banner Anti-Confusión de Fecha + Tira de 7 Días -->
+        <div class="rg-day-hero" id="rg-day-hero">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span class="badge bg-success fs-6 px-2 py-1" id="hero-status-pill">✅ HOY</span>
+                        <span class="rg-day-title" id="hero-fecha-larga">Cargando fecha...</span>
+                    </div>
+                    <div class="small fw-semibold mt-1" id="hero-aviso-dia">
+                        Verifica que el día sea correcto antes de ingresar los minutos. Bloques sin dato se guardan automáticamente en <strong>0</strong>.
+                    </div>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-1">
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold" onclick="cambiarSemanaDelta(-1)" title="Semana anterior">◀ Sem</button>
+                    <span class="badge bg-dark text-white px-2 py-2" style="font-size: 0.82rem;" id="hero-sem-badge">Sem {{ semana_actual }}</span>
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold" onclick="cambiarSemanaDelta(1)" title="Semana siguiente">Sem ▶</button>
+                    <button type="button" class="btn btn-success btn-sm fw-bold ms-1" id="btn-ir-hoy" onclick="irAHoy()">📍 Ir a HOY</button>
+                </div>
+            </div>
+
+            <!-- Tira Deslizable de los 7 Días de la Semana -->
+            <div class="rg-week-strip" id="rg-week-strip"></div>
+        </div>
+
+        <!-- 2. Selector de Zonas Deslizable estilo Fenogramas -->
+        <div class="zone-tabs-inline" id="rg-zone-strip" role="tablist" aria-label="Zonas de la Finca">
+            <span class="zone-label-tag"><i class="fa-solid fa-map-location-dot"></i> ZONAS:</span>
+            <span class="small text-dark fw-semibold">Cargando zonas...</span>
+        </div>
+
+        <!-- 3. Planilla de Bloques de la Zona Activa -->
+        <div class="rg-card mb-2">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <h5 class="fw-bold mb-0 text-dark">
+                        Zona activa: <span class="badge bg-warning text-dark fs-6 px-2" id="pl-zona-titulo">-</span>
+                        <small class="text-muted fw-normal ms-1" id="pl-bloques-count"></small>
+                    </h5>
+                    <div class="small text-muted" id="pl-clima-info">Clima del día: cargando...</div>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <div class="input-group input-group-sm" style="width: 170px;" title="Lluvia del día (mm)">
+                        <span class="input-group-text bg-info-subtle fw-bold">🌧️ mm</span>
+                        <input type="text" inputmode="decimal" autocomplete="off" class="form-control fw-bold" id="pl-lluvia-input" value="0" oninput="recalcularTodasFilasZona()" onblur="normalizarInputCampo(this, true)">
+                    </div>
+                    <div class="input-group input-group-sm" style="width: 170px;" title="Evapotranspiración / ETo del día (mm)">
+                        <span class="input-group-text bg-warning-subtle fw-bold">☀️ ETo</span>
+                        <input type="text" inputmode="decimal" autocomplete="off" class="form-control fw-bold" id="pl-evap-input" value="0" oninput="recalcularTodasFilasZona()" onblur="normalizarInputCampo(this, true)">
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="ponerZonaEnCero()" title="Poner todos los bloques de esta zona en 0">
+                        0️⃣ Todo en 0
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover table-bordered rg-table-sm mb-0">
+                    <thead>
+                        <tr>
+                            <th>Bloque</th>
+                            <th>Cultivo</th>
+                            <th class="text-end d-none d-md-table-cell">Camas</th>
+                            <th class="text-center text-primary">Min Goteo <small class="d-block fw-normal text-muted" style="font-size:0.66rem;">💧 Agua / 🧪 Comida (Fert.)</small></th>
+                            <th class="text-center text-success">Veces Caminos <small class="d-block fw-normal text-muted" style="font-size:0.66rem;">💧 Siempre Agua</small></th>
+                            <th class="text-end">Goteo mm</th>
+                            <th class="text-end">Caminos mm</th>
+                            <th class="text-end">Aporte mm</th>
+                            <th class="text-end d-none d-sm-table-cell">Balance mm</th>
+                            <th class="d-none d-md-table-cell">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pl-tbody">
+                        <tr><td colspan="10" class="text-center text-muted py-4">Cargando bloques de la zona...</td></tr>
+                    </tbody>
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="3" id="pl-foot-resumen">Resumen Zona</td>
+                            <td class="text-center" id="pl-foot-min">-</td>
+                            <td class="text-center" id="pl-foot-cam">-</td>
+                            <td class="text-end" style="color:#7C3AED;" id="pl-foot-gmm">0.00</td>
+                            <td class="text-end text-success" id="pl-foot-cmm">0.00</td>
+                            <td class="text-end text-primary" id="pl-foot-amm">0.00</td>
+                            <td class="text-end d-none d-sm-table-cell" id="pl-foot-bmm">0.00</td>
+                            <td class="d-none d-md-table-cell"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <!-- Barra Sticky de Guardado Completo de Zona -->
+            <div class="rg-sticky-save d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <div class="fw-bold" style="font-size: 0.92rem;" id="save-bar-label">
+                        Listo para guardar zona
+                    </div>
+                    <div class="small" style="color: #bae6fd;">
+                        Se guardan todos los bloques de la zona para este día (los bloques vacíos se registran en <strong>0</strong>).
+                    </div>
+                </div>
+                <button type="button" class="btn btn-success fw-bold px-4 py-2" id="btn-guardar-zona" onclick="guardarZonaCompleta()">
+                    💾 Guardar Zona Completa
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SUBTAB 2: COMPARATIVO POR CICLO VS BLOQUE MODELO                     -->
+    <!-- =================================================================== -->
+    <div id="rg-view-comparativo" class="rg-view">
+        <div class="rg-card">
+            <h5 class="fw-bold mb-1 text-dark">📊 Comparativo de Lámina Semanal por Ciclo vs Bloque Modelo</h5>
+            <div class="small text-muted mb-3">Alinea de Sem 01 a Sem N el aporte total de agua (Precipitación + Caminos + Goteo en mm) frente a la curva meta de un bloque modelo.</div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">Cultivo</label>
+                    <select class="form-select form-select-sm fw-bold" id="cmp-cultivo" onchange="cargarCiclosComparativo()"></select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold mb-1">Ciclo Bloque a Evaluar (Barras Apiladas)</label>
+                    <select class="form-select form-select-sm" id="cmp-bloque" onchange="graficarComparativo()"></select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold mb-1">Meta Bloque Modelo (Línea Roja Punteada)</label>
+                    <select class="form-select form-select-sm" id="cmp-modelo" onchange="graficarComparativo()"></select>
+                </div>
+            </div>
+
+            <div style="position: relative; height: 420px; width: 100%;">
+                <canvas id="chart-comparativo"></canvas>
+            </div>
+        </div>
+
+        <div class="rg-card">
+            <h6 class="fw-bold mb-2">Detalle Semana a Semana del Ciclo</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover rg-table-sm mb-0">
+                    <thead>
+                        <tr>
+                            <th>Sem Ciclo</th>
+                            <th>Sem Real</th>
+                            <th>Etapa</th>
+                            <th class="text-end">Min Goteo</th>
+                            <th class="text-end">Veces Cam.</th>
+                            <th class="text-end">Lluvia (mm)</th>
+                            <th class="text-end">Caminos (mm)</th>
+                            <th class="text-end">Goteo (mm)</th>
+                            <th class="text-end">Aporte Bloque (mm)</th>
+                            <th class="text-end">Meta Modelo (mm)</th>
+                            <th class="text-end">Brecha (mm)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cmp-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const FACTOR_GOTEO = {{ parametros.factor_goteo_mm_por_min }};
+const FACTOR_CAMINOS = {{ parametros.factor_caminos_mm_por_vez }};
+const HOY_SEMANA_INIT = {{ semana_actual }};
+const HOY_DIA_INIT = "{{ dia_actual }}";
+
+let estadoSemanaActual = null;
+let semSel = HOY_SEMANA_INIT;
+let diaSel = HOY_DIA_INIT;
+let zonaSel = '';
+let filasZonaActual = [];
+let histPage = 1;
+let histPages = 1;
+let chartCmpInst = null;
+let cmpInicializado = false;
+
+function showToast(msg, isError = false) {
+    const el = document.getElementById('rg-toast');
+    el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 mb-3 fw-semibold`;
+    el.textContent = msg;
+    el.classList.remove('d-none');
+    clearTimeout(window._rgToastTimer);
+    window._rgToastTimer = setTimeout(() => el.classList.add('d-none'), 5500);
+}
+
+function cambiarSubtabRiego(tab) {
+    ['registro', 'comparativo'].forEach(t => {
+        document.getElementById(`subtab-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`rg-view-${t}`).classList.toggle('active', t === tab);
+    });
+    if (tab === 'comparativo' && !cmpInicializado) {
+        cmpInicializado = true;
+        cargarCiclosComparativo();
+    }
+}
+
+function safeId(str) {
+    return String(str || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+// Casteador tolerante a errores humanos en campo:
+// 'O'/'o' -> 0, '1O' -> 10, '8,5' -> 8.5, '8.' -> 8, '.5' -> 0.5, '10 min' -> 10, '-' -> 0
+function sanitizarNumeroCampo(raw) {
+    if (raw === null || raw === undefined) return 0;
+    if (typeof raw === 'number') return isFinite(raw) ? Math.max(0, raw) : 0;
+    let s = String(raw).trim();
+    if (!s) return 0;
+    s = s.replace(/,/g, '.').replace(/[º°]/g, '0');
+    // Convertir letra O/o usada en lugar de cero (ej. 'O', '1O', 'o.5', '1o')
+    s = s.replace(/[Oo](?=[\d.\s]|$)/g, '0').replace(/(?<=[\d.])[Oo]/g, '0');
+    s = s.replace(/\.{2,}/g, '.');
+    const m = s.match(/-?(?:\d+(?:\.\d*)?|\.\d+)/);
+    if (!m) return 0;
+    let tok = m[0];
+    if (tok.endsWith('.')) tok = tok.slice(0, -1);
+    const val = parseFloat(tok);
+    return isFinite(val) ? Math.max(0, val) : 0;
+}
+
+function normalizarInputCampo(el, mostrarCero = false) {
+    if (!el) return;
+    const raw = (el.value || '').trim();
+    if (!raw) {
+        el.value = mostrarCero ? '0' : '';
+        return;
+    }
+    const num = sanitizarNumeroCampo(raw);
+    el.value = num > 0 ? String(Number(num.toFixed(2))) : (mostrarCero ? '0' : '');
+    recalcularTodasFilasZona(false);
+}
+
+function sumarSemanasYYWW(yyww, delta) {
+    // Conversión exacta vía fecha ISO (soporta años de 52 y 53 semanas)
+    const yy = Math.floor(yyww / 100);
+    const ww = yyww % 100;
+    const year = 2000 + yy;
+    // Jueves de la semana 1 ISO siempre cae entre 1 y 7 de enero
+    const jan4 = new Date(Date.UTC(year, 0, 4));
+    const dayOfWeek = jan4.getUTCDay() || 7;
+    const mondayW1 = new Date(jan4.getTime() - (dayOfWeek - 1) * 86400000);
+    const target = new Date(mondayW1.getTime() + (ww - 1 + delta) * 7 * 86400000);
+    // Calcular semana ISO de target
+    const tmp = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate()));
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const isoWeek = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+    return (tmp.getUTCFullYear() % 100) * 100 + isoWeek;
+}
+
+async function refrescarKPIsResumen() {
+    const resResumen = await fetch('/suelo-riego/api/riegos/resumen').then(r => r.json());
+    if (!resResumen.ok) return resResumen;
+    document.getElementById('kpi-total').textContent = (resResumen.total_registros || 0).toLocaleString('es-EC');
+    document.getElementById('kpi-web').textContent = `Cargados por web: ${(resResumen.registros_web || 0).toLocaleString('es-EC')}`;
+    document.getElementById('kpi-semanas').textContent = `${resResumen.semana_min || '-'} → ${resResumen.semana_max || '-'}`;
+    document.getElementById('kpi-bloques').textContent = `Bloques activos: ${resResumen.total_bloques || 0} (${resResumen.total_zonas || 0} zonas)`;
+    document.getElementById('kpi-ciclos').textContent = (resResumen.total_ciclos || 0).toLocaleString('es-EC');
+    return resResumen;
+}
+
+async function initRiegos() {
+    try {
+        const resResumen = await refrescarKPIsResumen();
+        if (resResumen && resResumen.ok) {
+            const cultivos = resResumen.cultivos || [];
+
+            const cmpCult = document.getElementById('cmp-cultivo');
+            cmpCult.innerHTML = '';
+            const preferidos = ['GYPSOPHILA', 'HYPERICUM', 'VERONICA', 'SOLIDAGO', 'SUNFLOWER'];
+            const listaCmp = [...preferidos.filter(c => cultivos.includes(c)), ...cultivos.filter(c => !preferidos.includes(c))];
+            (listaCmp.length ? listaCmp : preferidos).forEach(c => {
+                const o = document.createElement('option');
+                o.value = c; o.textContent = c;
+                cmpCult.appendChild(o);
+            });
+        }
+
+        await cargarPlanillaZona();
+    } catch (err) {
+        console.error(err);
+        showToast('Error inicializando módulo de riegos: ' + err.message, true);
+    }
+}
+
+function cambiarSemanaDelta(delta) {
+    semSel = sumarSemanasYYWW(semSel, delta);
+    cargarPlanillaZona();
+}
+
+function irAHoy() {
+    semSel = estadoSemanaActual ? estadoSemanaActual.hoy_semana : HOY_SEMANA_INIT;
+    diaSel = estadoSemanaActual ? estadoSemanaActual.hoy_dia : HOY_DIA_INIT;
+    cargarPlanillaZona();
+}
+
+function seleccionarDia(dia) {
+    diaSel = dia;
+    cargarPlanillaZona();
+}
+
+function seleccionarZona(zona) {
+    zonaSel = zona;
+    cargarPlanillaZona();
+}
+
+function renderBannerFechaYDias(est) {
+    const hero = document.getElementById('rg-day-hero');
+    const pill = document.getElementById('hero-status-pill');
+    const titulo = document.getElementById('hero-fecha-larga');
+    const aviso = document.getElementById('hero-aviso-dia');
+    const semBadge = document.getElementById('hero-sem-badge');
+    const btnHoy = document.getElementById('btn-ir-hoy');
+
+    semBadge.textContent = `Sem ${est.semana}`;
+    titulo.textContent = est.fecha_sel_larga;
+
+    hero.classList.remove('not-today', 'is-future');
+    if (est.es_hoy) {
+        pill.className = 'badge bg-success fs-6 px-2 py-1';
+        pill.textContent = '✅ HOY';
+        aviso.innerHTML = 'Estás llenando el día de <strong>HOY</strong>. Si un bloque no se regó, déjalo vacío o en 0 y al guardar se registrará automáticamente en <strong>0</strong>.';
+        btnHoy.classList.add('d-none');
+    } else if (est.es_futuro) {
+        hero.classList.add('is-future');
+        pill.className = 'badge bg-danger fs-6 px-2 py-1';
+        pill.textContent = '🚫 DÍA FUTURO';
+        aviso.innerHTML = `<strong>¡ATENCIÓN!</strong> Seleccionaste una fecha futura (<strong>${est.fecha_sel_larga}</strong>). Si quieres llenar hoy haz clic en <strong>📍 Ir a HOY</strong>.`;
+        btnHoy.classList.remove('d-none');
+    } else {
+        hero.classList.add('not-today');
+        pill.className = 'badge bg-warning text-dark fs-6 px-2 py-1';
+        pill.textContent = '⚠️ NO ES HOY';
+        aviso.innerHTML = `<strong>¡CUIDADO!</strong> Estás viendo una fecha pasada (<strong>${est.fecha_sel_larga}</strong>). Si quieres llenar hoy pulsa <strong>📍 Ir a HOY</strong>.`;
+        btnHoy.classList.remove('d-none');
+    }
+
+    // Tira de los 7 días de la semana
+    const strip = document.getElementById('rg-week-strip');
+    strip.innerHTML = (est.dias_semana || []).map(d => {
+        const isActive = d.dia === est.dia;
+        let tagHtml = '';
+        if (d.es_hoy) {
+            tagHtml = `<span class="d-tag ${isActive ? 'bg-warning text-dark' : 'bg-success text-white'}">★ HOY</span>`;
+        } else if (d.zona_cargada_web) {
+            tagHtml = `<span class="d-tag ${isActive ? 'bg-light text-success' : 'bg-success-subtle text-success'}">✅ Listo</span>`;
+        } else if (d.zona_cargada) {
+            tagHtml = `<span class="d-tag ${isActive ? 'bg-light text-dark' : 'bg-secondary-subtle text-secondary'}">Hist.</span>`;
+        } else {
+            tagHtml = `<span class="d-tag ${isActive ? 'bg-white bg-opacity-25 text-white' : 'bg-light text-muted'}">Pend.</span>`;
+        }
+        return `
+            <button type="button"
+                    class="rg-day-btn ${isActive ? 'active' : ''} ${d.es_hoy ? 'is-today' : ''} ${d.es_futuro ? 'is-future' : ''}"
+                    onclick="seleccionarDia('${d.dia}')"
+                    title="${d.fecha_larga}">
+                <span class="d-dow">${d.dia_corto}</span>
+                <span class="d-num">${d.dia_num} <small style="font-size:0.65rem;font-weight:700;">${d.mes_corto}</small></span>
+                ${tagHtml}
+            </button>
+        `;
+    }).join('');
+}
+
+function renderBarraZonasFenogramas(est) {
+    const strip = document.getElementById('rg-zone-strip');
+    const zonas = est.zonas || [];
+    if (!zonas.length) {
+        strip.innerHTML = '<span class="zone-label-tag"><i class="fa-solid fa-map-location-dot"></i> ZONAS:</span><span class="small">Sin zonas activas</span>';
+        return;
+    }
+
+    const buttonsHtml = zonas.map(z => {
+        const isAct = z.zona === zonaSel;
+        let pillCls = 'bg-light text-dark border';
+        let pillTxt = `⏳ 0/${z.total_bloques}`;
+        if (z.completo_web) {
+            pillCls = 'bg-success text-white';
+            pillTxt = `✅ ${z.cargados_web}/${z.total_bloques}`;
+        } else if (z.cargados_web > 0) {
+            pillCls = 'bg-info text-dark';
+            pillTxt = `${z.cargados_web}/${z.total_bloques}`;
+        } else if (z.completo) {
+            pillCls = 'bg-secondary text-white';
+            pillTxt = `Hist. ${z.total_bloques}`;
+        }
+        return `
+            <button type="button"
+                    class="zone-tab-btn ${isAct ? 'active' : ''}"
+                    id="btn-zona-${safeId(z.zona)}"
+                    onclick="seleccionarZona('${z.zona.replace(/'/g, "\\'")}')"
+                    title="${z.zona}: ${z.regados} regados de ${z.total_bloques} bloques">
+                <span>${z.zona}</span>
+                <span class="zone-tab-pct ${pillCls}">${pillTxt}</span>
+            </button>
+        `;
+    }).join('');
+
+    strip.innerHTML = `<span class="zone-label-tag"><i class="fa-solid fa-map-location-dot"></i> ZONAS:</span>${buttonsHtml}`;
+
+    // Centrar suavemente la zona activa en el scroll horizontal
+    const activeEl = document.getElementById(`btn-zona-${safeId(zonaSel)}`);
+    if (activeEl && activeEl.scrollIntoView) {
+        activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+}
+
+async function cargarPlanillaZona() {
+    const tbody = document.getElementById('pl-tbody');
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">Cargando bloques de la zona...</td></tr>';
+
+    try {
+        const qs = new URLSearchParams({ semana: String(semSel), dia: diaSel });
+        if (zonaSel) qs.set('zona', zonaSel);
+        const d = await fetch(`/suelo-riego/api/riegos/planilla?${qs}`).then(r => r.json());
+        if (!d.ok) {
+            tbody.innerHTML = `<tr><td colspan="11" class="text-center text-danger py-4">${d.error}</td></tr>`;
+            return;
+        }
+
+        estadoSemanaActual = d.estado_semana;
+        zonaSel = estadoSemanaActual.zona_activa || zonaSel;
+        filasZonaActual = d.filas || [];
+
+        renderBannerFechaYDias(estadoSemanaActual);
+        renderBarraZonasFenogramas(estadoSemanaActual);
+
+        const clima = d.clima || { precipitacion_mm: 0, evaporacion_mm: 0, fecha: '', fuente_clima: '' };
+        document.getElementById('pl-zona-titulo').textContent = zonaSel || '-';
+        document.getElementById('pl-bloques-count').textContent = `(${filasZonaActual.length} bloques activos)`;
+        document.getElementById('pl-lluvia-input').value = Number(clima.precipitacion_mm || 0).toFixed(2);
+        document.getElementById('pl-evap-input').value = Number(clima.evaporacion_mm || 0).toFixed(2);
+        document.getElementById('pl-clima-info').innerHTML =
+            `📅 <strong>${clima.fecha}</strong> · Clima automático: <strong>${clima.fuente_clima}</strong> (Lluvia ${clima.precipitacion_mm} mm · ETo ${clima.evaporacion_mm} mm)`;
+
+        if (!filasZonaActual.length) {
+            tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No hay bloques activos en esta zona.</td></tr>';
+            actualizarResumenBarraZona();
+            return;
+        }
+
+        tbody.innerHTML = filasZonaActual.map(f => {
+            const sb = safeId(f.bloque);
+            const valMin = (Number(f.min_goteo) > 0) ? Number(f.min_goteo) : '';
+            const valCam = (Number(f.veces_caminos) > 0) ? Number(f.veces_caminos) : '';
+            const hasMin = Number(f.min_goteo) > 0;
+            const hasIrr = (hasMin || Number(f.veces_caminos) > 0);
+            const tipoVal = (hasMin && f.tipo_riego === 'FERTIRRIEGO') ? 'FERTIRRIEGO' : 'SOLO_AGUA';
+            const badge = f.guardado
+                ? `<span class="badge ${f.origen === 'FORMULARIO_WEB' ? 'bg-success' : 'bg-secondary'}">${f.origen === 'FORMULARIO_WEB' ? '✅ Web' : 'Hist.'}</span>`
+                : '<span class="badge bg-light text-muted border">Pend.</span>';
+
+            return `
+                <tr id="pl-row-${sb}" class="${hasIrr ? 'rg-row-irrigated' : ''}" data-bloque="${f.bloque}">
+                    <td class="fw-bold">${f.bloque}${f.es_modelo ? ' <span class="text-warning" title="Bloque Modelo">★</span>' : ''}</td>
+                    <td><span class="small fw-semibold">${f.cultivo}</span></td>
+                    <td class="text-end d-none d-md-table-cell">${Number(f.camas_activas || 0).toFixed(1)}</td>
+                    <td class="text-center">
+                        <div class="rg-goteo-wrap">
+                            <input type="text" inputmode="decimal" autocomplete="off" placeholder="0"
+                                   class="form-control form-control-sm rg-num-input border-primary"
+                                   id="pl-min-${sb}" value="${valMin}"
+                                   oninput="onEditFilaZona('${sb}')" onblur="normalizarInputCampo(this, false)">
+                            <input type="hidden" id="pl-tipo-${sb}" value="${tipoVal}">
+                            <div class="rg-tipo-toggle ${hasMin ? '' : 'dimmed'}" id="pl-toggle-${sb}" title="El goteo es con Solo Agua o con Comida (Fertilizante)">
+                                <button type="button" class="rg-tipo-opt ${tipoVal === 'SOLO_AGUA' ? 'active-agua' : ''}"
+                                        id="pl-opt-agua-${sb}" onclick="setTipoGoteo('${sb}', 'SOLO_AGUA')">💧 Agua</button>
+                                <button type="button" class="rg-tipo-opt ${tipoVal === 'FERTIRRIEGO' ? 'active-comida' : ''}"
+                                        id="pl-opt-comida-${sb}" onclick="setTipoGoteo('${sb}', 'FERTIRRIEGO')">🧪 Comida</button>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        <input type="text" inputmode="decimal" autocomplete="off" placeholder="0"
+                               class="form-control form-control-sm rg-num-input mx-auto border-success"
+                               id="pl-cam-${sb}" value="${valCam}"
+                               oninput="onEditFilaZona('${sb}')" onblur="normalizarInputCampo(this, false)">
+                    </td>
+                    <td class="text-end fw-bold" style="color:#7C3AED;" id="pl-gmm-${sb}">${Number(f.riego_goteo_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-bold text-success" id="pl-cmm-${sb}">${Number(f.riego_caminos_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-bold text-primary" id="pl-amm-${sb}">${Number(f.aporte_total_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-bold d-none d-sm-table-cell ${Number(f.balance_mm) >= 0 ? 'text-success' : 'text-danger'}" id="pl-bmm-${sb}">${Number(f.balance_mm || 0).toFixed(2)}</td>
+                    <td class="d-none d-md-table-cell">${badge}</td>
+                </tr>
+            `;
+        }).join('');
+
+        recalcularTodasFilasZona(false);
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">Error: ${e.message}</td></tr>`;
+    }
+}
+
+function setTipoGoteo(sb, tipo) {
+    const hid = document.getElementById(`pl-tipo-${sb}`);
+    if (hid) hid.value = tipo;
+    const btnA = document.getElementById(`pl-opt-agua-${sb}`);
+    const btnC = document.getElementById(`pl-opt-comida-${sb}`);
+    if (btnA) btnA.className = 'rg-tipo-opt' + (tipo === 'SOLO_AGUA' ? ' active-agua' : '');
+    if (btnC) btnC.className = 'rg-tipo-opt' + (tipo === 'FERTIRRIEGO' ? ' active-comida' : '');
+    onEditFilaZona(sb);
+}
+
+function onEditFilaZona(sb) {
+    const row = document.getElementById(`pl-row-${sb}`);
+    if (row) row.classList.add('rg-row-edited');
+    recalcularTodasFilasZona(false);
+}
+
+function recalcularTodasFilasZona(marcarEditadas = false) {
+    const lluvia = sanitizarNumeroCampo(document.getElementById('pl-lluvia-input').value);
+    const evap = sanitizarNumeroCampo(document.getElementById('pl-evap-input').value);
+
+    let regados = 0, sumMin = 0, sumCam = 0, sumGmm = 0, sumCmm = 0, sumAmm = 0, sumBmm = 0;
+    const n = filasZonaActual.length || 1;
+
+    filasZonaActual.forEach(f => {
+        const sb = safeId(f.bloque);
+        const minEl = document.getElementById(`pl-min-${sb}`);
+        const camEl = document.getElementById(`pl-cam-${sb}`);
+        if (!minEl || !camEl) return;
+
+        const mins = sanitizarNumeroCampo(minEl.value);
+        const veces = sanitizarNumeroCampo(camEl.value);
+        const toggleEl = document.getElementById(`pl-toggle-${sb}`);
+        if (toggleEl) toggleEl.classList.toggle('dimmed', mins <= 0);
+        if (mins <= 0) {
+            const hid = document.getElementById(`pl-tipo-${sb}`);
+            if (hid && hid.value !== 'SOLO_AGUA') {
+                hid.value = 'SOLO_AGUA';
+                const btnA = document.getElementById(`pl-opt-agua-${sb}`);
+                const btnC = document.getElementById(`pl-opt-comida-${sb}`);
+                if (btnA) btnA.className = 'rg-tipo-opt active-agua';
+                if (btnC) btnC.className = 'rg-tipo-opt';
+            }
+        }
+
+        const gmm = mins * FACTOR_GOTEO;
+        const cmm = veces * FACTOR_CAMINOS;
+        const amm = lluvia + gmm + cmm;
+        const bmm = amm - evap;
+
+        if (mins > 0 || veces > 0) regados++;
+        sumMin += mins; sumCam += veces;
+        sumGmm += gmm; sumCmm += cmm; sumAmm += amm; sumBmm += bmm;
+
+        document.getElementById(`pl-gmm-${sb}`).textContent = gmm.toFixed(2);
+        document.getElementById(`pl-cmm-${sb}`).textContent = cmm.toFixed(2);
+        document.getElementById(`pl-amm-${sb}`).textContent = amm.toFixed(2);
+        const bEl = document.getElementById(`pl-bmm-${sb}`);
+        bEl.textContent = bmm.toFixed(2);
+        bEl.className = `text-end fw-bold d-none d-sm-table-cell ${bmm >= 0 ? 'text-success' : 'text-danger'}`;
+        if (marcarEditadas) {
+            document.getElementById(`pl-row-${sb}`).classList.add('rg-row-edited');
+        }
+    });
+
+    document.getElementById('pl-foot-resumen').textContent = `Promedio Zona (${regados}/${filasZonaActual.length} regados)`;
+    document.getElementById('pl-foot-min').textContent = `${(sumMin / n).toFixed(1)} min`;
+    document.getElementById('pl-foot-cam').textContent = `${(sumCam / n).toFixed(1)} v.`;
+    document.getElementById('pl-foot-gmm').textContent = (sumGmm / n).toFixed(2);
+    document.getElementById('pl-foot-cmm').textContent = (sumCmm / n).toFixed(2);
+    document.getElementById('pl-foot-amm').textContent = (sumAmm / n).toFixed(2);
+    const fb = document.getElementById('pl-foot-bmm');
+    const promBal = sumBmm / n;
+    fb.textContent = promBal.toFixed(2);
+    fb.className = `text-end d-none d-sm-table-cell ${promBal >= 0 ? 'text-success' : 'text-danger'}`;
+
+    actualizarResumenBarraZona(regados);
+}
+
+function actualizarResumenBarraZona(regados = 0) {
+    const fechaTxt = estadoSemanaActual ? estadoSemanaActual.fecha_sel_larga : `${semSel} ${diaSel}`;
+    document.getElementById('save-bar-label').textContent =
+        `📍 ${zonaSel} · ${fechaTxt} (${regados} con riego, ${Math.max(0, filasZonaActual.length - regados)} en 0)`;
+    document.getElementById('btn-guardar-zona').textContent =
+        `💾 Guardar ${zonaSel} (${filasZonaActual.length} bloques)`;
+}
+
+function ponerZonaEnCero() {
+    if (!confirm(`¿Poner en 0 todos los bloques de ${zonaSel} para ${estadoSemanaActual?.fecha_sel_larga || diaSel}?`)) return;
+    filasZonaActual.forEach(f => {
+        const sb = safeId(f.bloque);
+        const minEl = document.getElementById(`pl-min-${sb}`);
+        const camEl = document.getElementById(`pl-cam-${sb}`);
+        if (minEl) minEl.value = '';
+        if (camEl) camEl.value = '';
+    });
+    recalcularTodasFilasZona(true);
+}
+
+async function guardarZonaCompleta() {
+    if (!filasZonaActual.length) {
+        showToast('No hay bloques activos en esta zona para guardar.', true);
+        return;
+    }
+
+    // Guardia de seguridad anti-confusión de fecha si NO es hoy
+    if (estadoSemanaActual && !estadoSemanaActual.es_hoy) {
+        const ok = confirm(
+            `⚠️ ATENCIÓN: La fecha seleccionada NO ES HOY.\n\n` +
+            `Zona: ${zonaSel}\n` +
+            `Fecha seleccionada: ${estadoSemanaActual.fecha_sel_larga} (Semana ${semSel})\n` +
+            `Fecha de HOY: ${estadoSemanaActual.hoy_iso}\n\n` +
+            `¿Confirmas guardar los ${filasZonaActual.length} bloques en esa fecha?`
+        );
+        if (!ok) return;
+    }
+
+    const btn = document.getElementById('btn-guardar-zona');
+    btn.disabled = true;
+    try {
+        const lluvia = sanitizarNumeroCampo(document.getElementById('pl-lluvia-input').value);
+        const evap = sanitizarNumeroCampo(document.getElementById('pl-evap-input').value);
+
+        // TODOS los bloques de la zona se envían; los vacíos van inmediatamente en 0
+        const items = filasZonaActual.map(f => {
+            const sb = safeId(f.bloque);
+            const mins = sanitizarNumeroCampo(document.getElementById(`pl-min-${sb}`)?.value);
+            const veces = sanitizarNumeroCampo(document.getElementById(`pl-cam-${sb}`)?.value);
+            const tipo = mins > 0 ? (document.getElementById(`pl-tipo-${sb}`)?.value || 'SOLO_AGUA') : 'SOLO_AGUA';
+            return {
+                bloque: f.bloque,
+                min_goteo: mins,
+                veces_caminos: veces,
+                tipo_riego: tipo,
+            };
+        });
+
+        const res = await fetch('/suelo-riego/api/riegos/guardar-lote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                semana: semSel,
+                dia: diaSel,
+                precipitacion_mm: lluvia,
+                evaporacion_mm: evap,
+                items,
+            }),
+        }).then(r => r.json());
+
+        if (!res.ok) {
+            showToast(res.error || 'Error guardando la zona.', true);
+            return;
+        }
+        const conRiego = items.filter(i => i.min_goteo > 0 || i.veces_caminos > 0).length;
+        const enCero = items.length - conRiego;
+        showToast(`✅ Zona ${zonaSel} guardada (${estadoSemanaActual?.fecha_sel_larga}): ${res.guardados} bloques registrados (${conRiego} con riego, ${enCero} en 0).`);
+        await Promise.all([cargarPlanillaZona(), refrescarKPIsResumen()]);
+    } catch (e) {
+        showToast('Error al guardar zona: ' + e.message, true);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+// ============================================================================
+// HISTÓRICO POSTGRESQL
+// ============================================================================
+function _buildHistParams(page) {
+    const qs = new URLSearchParams();
+    const sem = document.getElementById('hf-semana').value.trim();
+    const zona = document.getElementById('hf-zona').value;
+    const blq = document.getElementById('hf-bloque').value.trim();
+    const cult = document.getElementById('hf-cultivo').value;
+    const orig = document.getElementById('hf-origen').value;
+    const soloR = document.getElementById('hf-solo-riego').checked;
+    if (sem) qs.set('semana', sem);
+    if (zona && zona !== 'TODAS') qs.set('zona', zona);
+    if (blq) qs.set('bloque', blq);
+    if (cult && cult !== 'TODOS') qs.set('cultivo', cult);
+    if (orig && orig !== 'TODOS') qs.set('origen', orig);
+    if (soloR) qs.set('solo_con_riego', '1');
+    if (page) qs.set('page', String(page));
+    qs.set('per_page', '50');
+    return qs;
+}
+
+async function cargarHistorico(page = 1) {
+    histPage = Math.max(1, page);
+    const tbody = document.getElementById('hist-tbody');
+    tbody.innerHTML = '<tr><td colspan="16" class="text-center text-muted py-3">Consultando PostgreSQL...</td></tr>';
+    try {
+        const d = await fetch(`/suelo-riego/api/riegos/registros?${_buildHistParams(histPage)}`).then(r => r.json());
+        if (!d.ok) {
+            tbody.innerHTML = `<tr><td colspan="16" class="text-center text-danger py-3">${d.error}</td></tr>`;
+            return;
+        }
+        histPages = d.pages || 1;
+        document.getElementById('hist-resumen-lbl').textContent =
+            `${(d.total || 0).toLocaleString('es-EC')} registro(s) encontrados`;
+        document.getElementById('hist-page-info').textContent = `Página ${d.page} de ${histPages}`;
+        document.getElementById('hist-prev').disabled = histPage <= 1;
+        document.getElementById('hist-next').disabled = histPage >= histPages;
+
+        const items = d.items || [];
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="16" class="text-center text-muted py-4">Sin registros para el filtro aplicado.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = items.map(r => {
+            const tipoBadge = r.tipo_riego === 'FERTIRRIEGO'
+                ? '<span class="rg-badge-ferti">🧪 Comida</span>'
+                : '<span class="rg-badge-agua">💧 Agua</span>';
+            const origBadge = r.origen === 'FORMULARIO_WEB'
+                ? '<span class="badge bg-success">Web</span>'
+                : '<span class="badge bg-secondary">Hist.</span>';
+            const delBtn = r.origen === 'FORMULARIO_WEB'
+                ? `<button class="btn btn-outline-danger btn-sm py-0 px-1" title="Eliminar registro web" onclick="eliminarRiegoWeb(${r.id})">✕</button>`
+                : '';
+            return `
+                <tr>
+                    <td class="fw-bold">${r.semana}</td>
+                    <td><small>${r.fecha || '-'}</small> · <strong>${r.dia.slice(0,3)}</strong></td>
+                    <td>${r.zona}</td>
+                    <td class="fw-bold">${r.bloque}</td>
+                    <td>${r.cultivo}</td>
+                    <td>${tipoBadge}</td>
+                    <td class="text-end fw-semibold">${Number(r.min_goteo).toFixed(1)}</td>
+                    <td class="text-end">${Number(r.veces_caminos).toFixed(1)}</td>
+                    <td class="text-end text-info-emphasis">${Number(r.precipitacion_mm).toFixed(2)}</td>
+                    <td class="text-end text-success">${Number(r.riego_caminos_mm).toFixed(2)}</td>
+                    <td class="text-end text-warning-emphasis">${Number(r.riego_goteo_mm).toFixed(2)}</td>
+                    <td class="text-end fw-bold text-primary">${Number(r.aporte_total_mm).toFixed(2)}</td>
+                    <td class="text-end text-muted">${Number(r.evaporacion_mm).toFixed(2)}</td>
+                    <td class="text-end fw-bold ${Number(r.balance_mm) >= 0 ? 'text-success' : 'text-danger'}">${Number(r.balance_mm).toFixed(2)}</td>
+                    <td>${origBadge}</td>
+                    <td>${delBtn}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="16" class="text-center text-danger py-3">Error: ${e.message}</td></tr>`;
+    }
+}
+
+async function eliminarRiegoWeb(id) {
+    if (!confirm('¿Eliminar este registro de riego cargado por web?')) return;
+    const res = await fetch(`/suelo-riego/api/riegos/${id}/eliminar`, { method: 'POST' }).then(r => r.json());
+    if (!res.ok) {
+        showToast(res.error || 'No se pudo eliminar.', true);
+        return;
+    }
+    showToast('Registro eliminado.');
+    cargarHistorico(histPage);
+}
+
+function exportarExcelRiegos() {
+    window.location.href = `/suelo-riego/exportar/riegos.xlsx?${_buildHistParams(1)}`;
+}
+
+// ============================================================================
+// COMPARATIVO POR CICLO VS BLOQUE MODELO
+// ============================================================================
+async function cargarCiclosComparativo() {
+    const cult = document.getElementById('cmp-cultivo').value;
+    const d = await fetch(`/suelo-riego/api/riegos/ciclos?cultivo=${encodeURIComponent(cult)}`).then(r => r.json());
+    const ciclos = d.ciclos || [];
+    const modelos = ciclos.filter(c => c.tipo_bloque === 'bq_modelo');
+
+    const selB = document.getElementById('cmp-bloque');
+    const selM = document.getElementById('cmp-modelo');
+    selB.innerHTML = '';
+    selM.innerHTML = '';
+
+    ciclos.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id_ciclo;
+        o.textContent = c.etiqueta_ciclo;
+        if (c.id_ciclo === '101_2026_C1') o.selected = true;
+        selB.appendChild(o);
+    });
+    (modelos.length ? modelos : ciclos).forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id_ciclo;
+        o.textContent = c.etiqueta_ciclo;
+        if (c.id_ciclo === '103_2026_C1') o.selected = true;
+        selM.appendChild(o);
+    });
+    await graficarComparativo();
+}
+
+async function graficarComparativo() {
+    const idB = document.getElementById('cmp-bloque').value;
+    const idM = document.getElementById('cmp-modelo').value;
+    if (!idB || !idM) return;
+
+    const d = await fetch(`/suelo-riego/api/riegos/comparativo?id_ciclo_bloque=${encodeURIComponent(idB)}&id_ciclo_modelo=${encodeURIComponent(idM)}`).then(r => r.json());
+    const sems = d.semanas || [];
+    const labels = sems.map(s => s.semana_ciclo);
+
+    const ctx = document.getElementById('chart-comparativo').getContext('2d');
+    if (chartCmpInst) chartCmpInst.destroy();
+    chartCmpInst = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Precipitación (mm)',
+                    data: sems.map(s => s.precipitacion_mm),
+                    backgroundColor: '#3b82f6cc',
+                    borderColor: '#2563eb',
+                    borderWidth: 1,
+                    stack: 'aporte',
+                    order: 2,
+                },
+                {
+                    label: 'Riego Caminos (mm)',
+                    data: sems.map(s => s.riego_caminos_mm),
+                    backgroundColor: '#10b981cc',
+                    borderColor: '#059669',
+                    borderWidth: 1,
+                    stack: 'aporte',
+                    order: 2,
+                },
+                {
+                    label: 'Riego Goteo (mm)',
+                    data: sems.map(s => s.riego_goteo_mm),
+                    backgroundColor: '#f59e0bcc',
+                    borderColor: '#d97706',
+                    borderWidth: 1,
+                    stack: 'aporte',
+                    order: 2,
+                },
+                {
+                    type: 'line',
+                    label: `Meta Modelo (${idM})`,
+                    data: sems.map(s => s.meta_modelo_mm),
+                    borderColor: '#dc2626',
+                    backgroundColor: '#dc2626',
+                    borderWidth: 3,
+                    borderDash: [7, 5],
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    tension: 0.25,
+                    fill: false,
+                    order: 1,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Lámina Semanal de Agua (mm = L/m²): ${idB} vs Meta ${idM}`,
+                    font: { size: 14, weight: 'bold' },
+                },
+                legend: { position: 'bottom' },
+            },
+            scales: {
+                x: { stacked: true, title: { display: true, text: 'Semana del Ciclo' } },
+                y: { stacked: true, beginAtZero: true, title: { display: true, text: 'Lámina de Agua (mm = L/m²)' } },
+            },
+        },
+    });
+
+    document.getElementById('cmp-tbody').innerHTML = sems.map(s => {
+        const brecha = (s.meta_modelo_mm !== null && s.meta_modelo_mm !== undefined)
+            ? (Number(s.aporte_bloque_mm || 0) - Number(s.meta_modelo_mm))
+            : null;
+        return `
+            <tr>
+                <td class="fw-bold">${s.semana_ciclo}</td>
+                <td>${s.semana_real_bloque || '-'}</td>
+                <td><span class="badge bg-light text-dark border">${s.etapa_semana || '-'}</span></td>
+                <td class="text-end">${Number(s.min_goteo_sem || 0).toFixed(1)}</td>
+                <td class="text-end">${Number(s.veces_caminos_sem || 0).toFixed(1)}</td>
+                <td class="text-end text-primary">${Number(s.precipitacion_mm || 0).toFixed(2)}</td>
+                <td class="text-end text-success">${Number(s.riego_caminos_mm || 0).toFixed(2)}</td>
+                <td class="text-end text-warning-emphasis">${Number(s.riego_goteo_mm || 0).toFixed(2)}</td>
+                <td class="text-end fw-bold">${Number(s.aporte_bloque_mm || 0).toFixed(2)}</td>
+                <td class="text-end fw-bold text-danger">${s.meta_modelo_mm !== null ? Number(s.meta_modelo_mm).toFixed(2) : '-'}</td>
+                <td class="text-end fw-bold ${brecha === null ? '' : (brecha >= 0 ? 'text-success' : 'text-danger')}">
+                    ${brecha !== null ? (brecha >= 0 ? '+' : '') + brecha.toFixed(2) : '-'}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', initRiegos);
+</script>
+{% endblock %}

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ station.name }} - Detalle</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js & Plugins -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@3.0.0/cdn.min.js"></script>
+    
+    <!-- Custom Theme Styling & Chart Defaults -->
+    <link rel="stylesheet" href="/static/css/weatherlink_theme.css">
+    <script src="/static/js/weatherlink_chart_theme.js?v=3.2"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-custom mb-5">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="/estacion-meteorologica/">
+                <i class="fas fa-cloud-sun me-2 text-primary"></i> <strong>Florsani</strong>
+            </a>
+            <button class="navbar-toggler bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/"><i class="fas fa-chart-pie me-1"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/rain/events"><i class="fas fa-tint me-1"></i> Lluvia</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/compare"><i class="fas fa-balance-scale me-1"></i> Comparativa</a></li>
+                    <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li><li class="nav-item"><a class="nav-link text-info fw-semibold" href="/"><i class="fas fa-arrow-left me-1"></i> Volver al ERP</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+{% if config_status is defined and not config_status.any_weatherlink and not config_status.supabase_enabled %}
+<div class="container mt-3">
+  <div class="alert alert-warning border-warning shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-2 mb-0" role="alert">
+    <div>
+      <strong><i class="fas fa-plug me-1"></i> Estación Meteorológica lista — Pendiente credenciales en <code>.env</code>:</strong>
+      Agrega <code>FINCA1_API_KEY</code>, <code>FINCA1_API_SECRET</code>, <code>FINCA1_STATION_ID</code> (y opcionalmente <code>FINCA2_*</code>, <code>FINCA3_*</code>, <code>SUPABASE_URL</code>, <code>SUPABASE_KEY</code>) en tu <code>.env</code> y reinicia el servidor para recibir telemetría en tiempo real.
+    </div>
+    <a href="/suelo-riego/dashboard" class="btn btn-sm btn-dark fw-bold">Ir a Conductividades →</a>
+  </div>
+</div>
+{% endif %}
+
+
+    <div class="container-fluid px-4">
+        <div class="text-center mb-5">
+            <h1 class="display-4 fw-bold text-white mb-2"><i class="fas fa-broadcast-tower text-info"></i> {{ station.name }}</h1>
+            <p class="lead text-light opacity-75">ID de Estación: <span class="badge bg-secondary rounded-pill bg-opacity-25">{{ station.station_id }}</span></p>
+        </div>
+
+        <div class="glass-card p-4 mb-4">
+            <h4 class="mb-3 fs-5 fw-bold text-light"><i class="fas fa-filter text-primary me-2"></i> Filtros de Fecha y Exportación</h4>
+            <div class="row align-items-end g-3">
+                <div class="col-md-3">
+                    <label class="form-label text-white-50" style="font-size: 0.85rem;">Rango Rápido</label>
+                    <select class="form-select" id="quickRange">
+                        <option value="1">Último día</option>
+                        <option value="7" selected>Últimos 7 días</option>
+                        <option value="15">Últimos 15 días</option>
+                        <option value="30">Último mes</option>
+                        <option value="custom">Seleccionar Fechas</option>
+                    </select>
+                </div>
+                <div class="col-md-2" id="startDateContainer" style="display: none;">
+                    <label class="form-label text-white-50" style="font-size: 0.85rem;">Fecha Inicio</label>
+                    <input type="date" class="form-control" id="startDate">
+                </div>
+                <div class="col-md-2" id="endDateContainer" style="display: none;">
+                    <label class="form-label text-white-50" style="font-size: 0.85rem;">Fecha Fin</label>
+                    <input type="date" class="form-control" id="endDate">
+                </div>
+                <div class="col-md-2" id="updateButtonContainer" style="display: none;">
+                    <button class="btn-custom w-100 py-2.5" onclick="loadData()">
+                        <i class="fas fa-sync-alt"></i> Actualizar
+                    </button>
+                </div>
+                <div class="col-md-3 ms-auto">
+                    <button class="btn-outline-custom w-100 py-2.5" onclick="exportToExcel()">
+                        <i class="fas fa-file-excel text-success"></i> Exportar a Excel
+                    </button>
+                </div>
+                <div class="col-12" id="loadingIndicator" style="display: none;">
+                    <div class="alert border-0 bg-info bg-opacity-10 text-info d-flex align-items-center rounded-3 mb-0 mt-2">
+                        <i class="fas fa-spinner fa-spin me-2 fs-5"></i> Descargando registros de la estación...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-thermometer-half text-danger me-2"></i> Temperatura</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.temp)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="tempChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-tint text-primary me-2"></i> Humedad</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.humidity)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="humidityChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mt-1">
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-wind text-info me-2"></i> Velocidad del Viento</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.wind)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="windChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-cloud-rain text-secondary me-2"></i> Precipitación</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.rain)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <div id="rainEmptyState" class="position-absolute top-50 start-50 translate-middle text-center" style="display: none; z-index: 5;">
+                            <div class="p-3 rounded-circle mb-3 d-inline-flex align-items-center justify-content-center" style="background: rgba(245, 158, 11, 0.1); width: 56px; height: 56px;">
+                                <i class="fas fa-sun fs-3 text-warning"></i>
+                            </div>
+                            <h6 class="fw-bold text-white mb-1">Sin Precipitaciones</h6>
+                            <p class="text-white-50 small mb-0">No se registraron lluvias en el período seleccionado.</p>
+                        </div>
+                        <canvas id="rainChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mt-1">
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-sun text-warning me-2"></i> Radiación Solar</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.solar)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="solarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-chart-line text-success me-2"></i> DPV (Déficit de Presión de Vapor)</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.pressure)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="pressureChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mt-1 mb-5">
+            <div class="col-12">
+                <div class="glass-card p-4" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fs-6 fw-bold text-light m-0"><i class="fas fa-water me-2" style="color:#14b8a6;"></i> Evapotranspiración Diaria (ETo, mm/día)</h5>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 text-white-50" style="font-size: 0.75rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(charts.eto)" title="Restablecer nivel de zoom"><i class="fas fa-undo me-1"></i>Reset</button>
+                    </div>
+                    <div style="position: relative; height: 300px; width: 100%;">
+                        <canvas id="etoChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Fallback defensivo ante caché local del navegador
+        if (typeof formatLevel1Label === 'undefined') {
+            window.formatLevel1Label = function(dateInput, isDaily = false) {
+                const d = new Date(typeof dateInput === 'number' ? (dateInput < 1e11 ? dateInput * 1000 : dateInput) : dateInput);
+                if (isNaN(d.getTime())) return String(dateInput);
+                if (isDaily) return d.toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short' });
+                return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            };
+        }
+
+        const stationKey = '{{ station_key }}';
+        let charts = {};
+
+        // Configurar fechas por defecto
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        
+        document.getElementById('endDate').valueAsDate = today;
+        document.getElementById('startDate').valueAsDate = weekAgo;
+
+        // Crear gráficos
+        function createChart(ctx, label, color) {
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: label,
+                        data: [],
+                        borderColor: color,
+                        backgroundColor: ChartTheme.getGradient(ctx, color),
+                        borderWidth: 2.5,
+                        tension: 0.4,
+                        fill: true,
+                        pointRadius: 0,
+                        pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        },
+                        zoom: ChartTheme.getZoomConfig(),
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    const raw = context[0].label;
+                                    return Array.isArray(raw) ? raw.join(' • ') : raw;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: ChartTheme.getAxisConfig('Fecha y Hora (con Semana ISO)'),
+                        y: ChartTheme.getAxisConfig(label)
+                    }
+                }
+            });
+        }
+
+        // Inicializar gráficos
+        charts.temp = createChart(document.getElementById('tempChart'), 'Temperatura (°C)', '#f97316');
+        charts.humidity = createChart(document.getElementById('humidityChart'), 'Humedad (%)', '#06b6d4');
+        charts.wind = createChart(document.getElementById('windChart'), 'Viento (km/h)', '#3b82f6');
+        
+        // Gráfico de lluvia como barras
+        charts.rain = new Chart(document.getElementById('rainChart'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Lluvia (mm)',
+                    data: [],
+                    backgroundColor: '#8b5cf6cc',
+                    borderColor: '#8b5cf6',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    maxBarThickness: 38
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    zoom: ChartTheme.getZoomConfig(),
+                    tooltip: {
+                        callbacks: {
+                            title: function(context) {
+                                const raw = context[0].label;
+                                return Array.isArray(raw) ? raw.join(' • ') : raw;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: ChartTheme.getAxisConfig('Días con Lluvia (con Semana ISO)'),
+                    y: ChartTheme.getAxisConfig('Lluvia (mm)', true)
+                }
+            }
+        });
+        
+        charts.solar = createChart(document.getElementById('solarChart'), 'Radiación Solar (W/m²)', '#f59e0b');
+        charts.pressure = createChart(document.getElementById('pressureChart'), 'DPV (kPa)', '#10b981');
+        charts.eto = new Chart(document.getElementById('etoChart'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Evapotranspiración ETo (mm/día)',
+                    data: [],
+                    backgroundColor: '#14b8a6cc',
+                    borderColor: '#14b8a6',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    maxBarThickness: 38
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    zoom: ChartTheme.getZoomConfig(),
+                    tooltip: {
+                        callbacks: {
+                            title: function(context) {
+                                const raw = context[0].label;
+                                return Array.isArray(raw) ? raw.join(' • ') : raw;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: ChartTheme.getAxisConfig('Día (Evapotranspiración diaria ETo)'),
+                    y: ChartTheme.getAxisConfig('ETo (mm/día)', true)
+                }
+            }
+        });
+
+        // Habilitar doble clic para restablecer zoom en todos los lienzos
+        ['tempChart', 'humidityChart', 'windChart', 'rainChart', 'solarChart', 'pressureChart', 'etoChart'].forEach(id => {
+            const canvasEl = document.getElementById(id);
+            const key = id.replace('Chart', '');
+            ChartTheme.enableCanvasReset(canvasEl, () => charts[key]);
+        });
+
+        // Mostrar/ocultar selectores de fecha
+        document.getElementById('quickRange').addEventListener('change', function() {
+            const value = this.value;
+            const showCustom = value === 'custom';
+            
+            document.getElementById('startDateContainer').style.display = showCustom ? 'block' : 'none';
+            document.getElementById('endDateContainer').style.display = showCustom ? 'block' : 'none';
+            document.getElementById('updateButtonContainer').style.display = showCustom ? 'block' : 'none';
+            
+            // Si no es custom, cargar automáticamente
+            if (!showCustom) {
+                loadData();
+            }
+        });
+
+        // Cargar datos
+        async function loadData() {
+            const quickRange = document.getElementById('quickRange').value;
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+
+            // Mostrar indicador de carga
+            document.getElementById('loadingIndicator').style.display = 'block';
+
+            let url = `/estacion-meteorologica/api/historical/${stationKey}?`;
+            
+            if (quickRange === 'custom' && startDate && endDate) {
+                url += `start_date=${startDate}&end_date=${endDate}`;
+            } else if (quickRange !== 'custom') {
+                url += `days=${quickRange}`;
+            } else {
+                document.getElementById('loadingIndicator').style.display = 'none';
+                alert('Por favor seleccione fecha de inicio y fin');
+                return;
+            }
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    return;
+                }
+
+                const records = data.records || [];
+                const timestamps = records.map(r => r.timestamp);
+                
+                // Preparar datos para Nivel 1 (mediciones rotadas a 90 grados)
+                const labels = timestamps.map(ts => formatLevel1Label(ts, false));
+                
+                // Convertir unidades a métricas
+                const tempC = records.map(r => r.temperature ? ((r.temperature - 32) * 5 / 9) : null);
+                const windKmh = records.map(r => r.wind_speed ? (r.wind_speed * 1.60934) : null);
+                const rainMm = records.map(r => (r.rain_mm ?? r.rain ?? null));
+                const vpd = records.map(r => {
+                    if (r.temperature && r.humidity) {
+                        const tc = (r.temperature - 32) * 5 / 9;
+                        const vpsat = 0.6108 * Math.exp((17.27 * tc) / (tc + 237.3));
+                        const vpactual = (r.humidity / 100) * vpsat;
+                        return vpsat - vpactual;
+                    }
+                    return null;
+                });
+                
+                // Manejo inteligente de lluvia: mostrar únicamente cuando efectivamente haya lluvia
+                let rainLabels = [];
+                let rainValues = [];
+                let rainChartDates = [];
+                const rainEmptyState = document.getElementById('rainEmptyState');
+                const rainCanvas = document.getElementById('rainChart');
+
+                if (quickRange !== '1') {
+                    // Agrupar por día calendario considerando solo días con lluvia > 0
+                    const dayMap = {};
+                    records.forEach(r => {
+                        const val = (r.rain_mm ?? r.rain ?? 0);
+                        if (val > 0) {
+                            const date = new Date(r.timestamp * 1000);
+                            const dayIso = date.toISOString().slice(0, 10);
+                            if (!dayMap[dayIso]) {
+                                dayMap[dayIso] = { date: date, total: 0, ts: r.timestamp };
+                            }
+                            dayMap[dayIso].total += val;
+                        }
+                    });
+                    const sortedDays = Object.keys(dayMap).sort();
+                    rainChartDates = sortedDays.map(k => dayMap[k].ts);
+                    rainLabels = rainChartDates.map(ts => formatLevel1Label(ts, true));
+                    rainValues = sortedDays.map(k => Math.round(dayMap[k].total * 100) / 100);
+                } else {
+                    // 1 día: mostrar solo lecturas con lluvia efectiva
+                    const rainData = records.filter(r => (r.rain_mm ?? r.rain ?? 0) > 0);
+                    rainChartDates = rainData.map(r => r.timestamp);
+                    rainLabels = rainChartDates.map(ts => formatLevel1Label(ts, false));
+                    rainValues = rainData.map(r => Math.round((r.rain_mm ?? r.rain ?? 0) * 100) / 100);
+                }
+
+                if (rainValues.length === 0) {
+                    rainCanvas.style.display = 'none';
+                    if (rainEmptyState) rainEmptyState.style.display = 'block';
+                } else {
+                    rainCanvas.style.display = 'block';
+                    if (rainEmptyState) rainEmptyState.style.display = 'none';
+                }
+                
+                // Actualizar cada gráfico con sus etiquetas de Nivel 1 y fechas para Nivel 2
+                updateChart(charts.temp, labels, tempC, timestamps);
+                updateChart(charts.humidity, labels, records.map(r => r.humidity), timestamps);
+                updateChart(charts.wind, labels, windKmh, timestamps);
+                updateChart(charts.rain, rainLabels, rainValues, rainChartDates);
+                updateChart(charts.solar, labels, records.map(r => r.solar_radiation), timestamps);
+                updateChart(charts.pressure, labels, vpd, timestamps);
+
+                // Cargar serie diaria de Evapotranspiración (ETo)
+                const etoDays = quickRange === 'custom' ? 30 : Math.max(7, parseInt(quickRange, 10) || 7);
+                try {
+                    const etoResp = await fetch(`/estacion-meteorologica/api/eto/${stationKey}?days=${etoDays}`);
+                    const etoData = await etoResp.json();
+                    const etoRecs = (etoData.records || []).filter(r => r.et_mm !== null && r.et_mm !== undefined);
+                    const etoDates = etoRecs.map(r => `${r.date}T12:00:00`);
+                    const etoLabels = etoDates.map(dt => formatLevel1Label(dt, true));
+                    const etoVals = etoRecs.map(r => Number(r.et_mm));
+                    updateChart(charts.eto, etoLabels, etoVals, etoDates);
+                } catch (e) {
+                    console.error('Error cargando ETo:', e);
+                }
+
+                // Ocultar indicador de carga
+                document.getElementById('loadingIndicator').style.display = 'none';
+
+            } catch (error) {
+                document.getElementById('loadingIndicator').style.display = 'none';
+                alert('Error al cargar datos: ' + error.message);
+            }
+        }
+
+        function updateChart(chart, labels, data, dates = null) {
+            chart.data.labels = labels;
+            if (dates) chart.data._dates = dates;
+            chart.data.datasets[0].data = data;
+            const dataset = chart.data.datasets[0];
+            if (chart.config.type === 'line' && dataset.borderColor) {
+                dataset.backgroundColor = ChartTheme.getGradient(chart.ctx, dataset.borderColor);
+            }
+            chart.update();
+        }
+
+        // Exportar a Excel
+        function exportToExcel() {
+            const quickRange = document.getElementById('quickRange').value;
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            
+            let url = `/estacion-meteorologica/api/export/${stationKey}?`;
+            
+            if (quickRange === 'custom' && startDate && endDate) {
+                url += `start_date=${startDate}&end_date=${endDate}`;
+            } else if (quickRange !== 'custom') {
+                url += `days=${quickRange}`;
+            } else {
+                alert('Por favor seleccione fecha de inicio y fin');
+                return;
+            }
+            
+            // Descargar archivo
+            window.location.href = url;
+        }
+
+        // Cargar datos iniciales
+        loadData();
+    </script>
+</body>
+</html>

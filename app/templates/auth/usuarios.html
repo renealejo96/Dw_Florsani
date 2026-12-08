@@ -138,6 +138,7 @@
                                 <option value="EVALUADOR_FENOGRAMA">Evaluador Fenogramas (Calidad y Labores)</option>
                                 <option value="MONITOR_COSECHA">Monitor de Cosechas (Registro y Flor)</option>
                                 <option value="OPERARIO">Técnico de Campo / TPSR (Siembra y Poda)</option>
+                                <option value="TRACTORISTA">Tractorista (Logística y Transporte)</option>
                                 <option value="BODEGUERO">Bodeguero / Almacén (Salidas y Órdenes)</option>
                                 <option value="ASISTENTE">Asistente / Consulta (Ver e Imprimir)</option>
                                 <option value="ADMIN">Administrador (Control Total)</option>
@@ -182,7 +183,16 @@
                                 <i class="fa-solid fa-boxes-packing me-1"></i> Recepción / Descargue
                             </button>
                             <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'revision_calidad_planta')">
-                                <i class="fa-solid fa-seedling me-1"></i> Revisión Calidad Planta
+                                <i class="fa-solid fa-seedling me-1"></i> Calidad + Conductividades
+                            </button>
+                            <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'solo_conductividades')">
+                                <i class="fa-solid fa-bolt me-1"></i> Conductividades
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'solo_tensiometros')">
+                                <i class="fa-solid fa-gauge-high me-1"></i> Tensiómetros
+                            </button>
+                            <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'tractorista_logistica')">
+                                <i class="fa-solid fa-tractor me-1"></i> Tractorista
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('create', 'admin_total')">
                                 <i class="fa-solid fa-crown me-1"></i> Superadmin
@@ -364,7 +374,7 @@
                         </div>
 
                         <!-- Group 9: Calidad & Recepción de Planta -->
-                        <div class="p-2 border rounded bg-white border-success-subtle shadow-xs">
+                        <div class="p-2 border rounded mb-2 bg-white border-success-subtle shadow-xs">
                             <div class="small fw-bold text-success mb-1 border-bottom pb-1">
                                 <i class="fa-solid fa-seedling me-1 text-success"></i> 9. Calidad & Recepción de Planta
                             </div>
@@ -378,6 +388,63 @@
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="calidad_planta" id="perm_c_calplanta">
                                 <label class="form-check-label small" for="perm_c_calplanta">
                                     <strong>Revisión Calidad de Planta</strong> (Auditar guías validadas, muestreo 10%, calificación 1-2-3 y evidencias)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Group 10: Suelo & Riego (Conductividades y Tensiometría) -->
+                        <div class="p-2 border rounded mb-2 bg-white border-info-subtle shadow-xs">
+                            <div class="small fw-bold text-primary mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 10. Suelo & Riego (Conductividades y Tensiometría)
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="conductividades" id="perm_c_cond">
+                                <label class="form-check-label small" for="perm_c_cond">
+                                    <strong>Conductividades (CE / pH / NHO2 / NHO3)</strong> (Sondas, goteros, balde, fotos, ideales y dashboard)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="tensiometros" id="perm_c_tens">
+                                <label class="form-check-label small" for="perm_c_tens">
+                                    <strong>Tensiómetros</strong> (Registro de tensión hídrica por bloque/profundidad y dashboard)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="riegos" id="perm_c_riegos">
+                                <label class="form-check-label small" for="perm_c_riegos">
+                                    <strong>Registro de Riegos (mm)</strong> (Carga de minutos goteo/caminos, conversión a mm y comparativo por ciclo)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="analisis_satelital" id="perm_c_sat">
+                                <label class="form-check-label small" for="perm_c_sat">
+                                    <strong>Análisis Satelital (NDVI)</strong> (Mapa Sentinel-2, cobertura foliar Random Forest y radar de pasadas)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Group 11: Estación Meteorológica -->
+                        <div class="p-2 border rounded bg-white border-primary-subtle shadow-xs">
+                            <div class="small fw-bold text-info mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 11. Estación Meteorológica
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="estacion_meteorologica" id="perm_c_clima">
+                                <label class="form-check-label small" for="perm_c_clima">
+                                    <strong>Estación Meteorológica (WeatherLink)</strong> (Tiempo real, DPV, humedad, viento, precipitación y comparativa)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Group 12: Logística y Transporte -->
+                        <div class="p-2 border rounded bg-white border-success-subtle shadow-xs">
+                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-tractor me-1"></i> 12. Logística y Transporte
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="logistica_transporte" id="perm_c_log">
+                                <label class="form-check-label small" for="perm_c_log">
+                                    <strong>Logística y Transporte (Carretas / Tractorista)</strong> (Registradora de viajes en m³ y bitácora de desechos)
                                 </label>
                             </div>
                         </div>
@@ -482,6 +549,10 @@
                                     <span class="badge bg-primary text-white">
                                         <i class="fa-solid fa-leaf me-1"></i> CAMPO (TPSR)
                                     </span>
+                                    {% elif u.role == 'TRACTORISTA' %}
+                                    <span class="badge bg-success text-white">
+                                        <i class="fa-solid fa-tractor me-1"></i> TRACTORISTA
+                                    </span>
                                     {% else %}
                                     <span class="badge bg-secondary text-white">{{ u.role }}</span>
                                     {% endif %}
@@ -530,6 +601,22 @@
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle" title="Fertilización & Drench"><i class="fa-solid fa-droplet me-1"></i>Fertilización</span>
                                             {% elif p == 'fenogramas' %}
                                                 <span class="badge bg-info-subtle text-info border border-info" title="Fenogramas"><i class="fa-solid fa-timeline me-1"></i>Fenogramas</span>
+                                            {% elif p == 'recepcion_planta' %}
+                                                <span class="badge bg-info-subtle text-primary border border-info-subtle" title="Recepción de Planta">Recepción</span>
+                                            {% elif p == 'calidad_planta' %}
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" title="Revisión Calidad de Planta">Calidad Planta</span>
+                                            {% elif p == 'conductividades' %}
+                                                <span class="badge bg-warning-subtle text-dark border border-warning" title="Conductividades CE / pH / N"><i class="fa-solid fa-bolt me-1"></i>Conductiv.</span>
+                                            {% elif p == 'tensiometros' %}
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" title="Tensiómetros"><i class="fa-solid fa-gauge-high me-1"></i>Tensiómetros</span>
+                                            {% elif p == 'riegos' %}
+                                                <span class="badge bg-info-subtle text-primary border border-info" title="Registro de Riegos en mm"><i class="fa-solid fa-droplet me-1"></i>Riegos (mm)</span>
+                                            {% elif p == 'analisis_satelital' %}
+                                                <span class="badge bg-dark text-info border border-info" title="Análisis Satelital NDVI"><i class="fa-solid fa-satellite me-1"></i>Satelital</span>
+                                            {% elif p == 'estacion_meteorologica' %}
+                                                <span class="badge bg-info-subtle text-dark border border-info" title="Estación Meteorológica"><i class="fa-solid fa-cloud-sun-rain me-1"></i>Estación Clima</span>
+                                            {% elif p == 'logistica_transporte' %}
+                                                <span class="badge bg-success-subtle text-success border border-success" title="Logística y Transporte"><i class="fa-solid fa-tractor me-1"></i>Logística</span>
                                             {% else %}
                                                 <span class="badge bg-light text-dark border">{{ p }}</span>
                                             {% endif %}
@@ -621,6 +708,7 @@
                                                             <option value="EVALUADOR_FENOGRAMA" {% if u.role == 'EVALUADOR_FENOGRAMA' %}selected{% endif %}>Evaluador Fenogramas (Calidad)</option>
                                                             <option value="MONITOR_COSECHA" {% if u.role == 'MONITOR_COSECHA' or u.role == 'COSECHA' %}selected{% endif %}>Monitor de Cosechas (Registro y Control de Flor)</option>
                                                             <option value="OPERARIO" {% if u.role == 'OPERARIO' or u.role == 'TECNICO_CAMPO' %}selected{% endif %}>Técnico de Campo / Supervisor TPSR (Siembra y Poda)</option>
+                                                            <option value="TRACTORISTA" {% if u.role == 'TRACTORISTA' %}selected{% endif %}>Tractorista (Logística y Transporte)</option>
                                                             <option value="BODEGUERO" {% if u.role == 'BODEGUERO' or u.role == 'BODEGA' %}selected{% endif %}>Bodeguero / Almacén (Salidas y Órdenes Oficiales)</option>
                                                             <option value="ASISTENTE" {% if u.role == 'ASISTENTE' %}selected{% endif %}>Asistente / Consulta (Ver e Imprimir)</option>
                                                             <option value="ADMIN" {% if u.role == 'ADMIN' %}selected{% endif %}>Administrador (Control Total)</option>
@@ -673,7 +761,16 @@
                                                             <i class="fa-solid fa-boxes-packing me-1"></i> Recepción / Descargue
                                                         </button>
                                                         <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'revision_calidad_planta')">
-                                                            <i class="fa-solid fa-seedling me-1"></i> Revisión Calidad Planta
+                                                            <i class="fa-solid fa-seedling me-1"></i> Calidad + Conductividades
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'solo_conductividades')">
+                                                            <i class="fa-solid fa-bolt me-1"></i> Conductividades
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'solo_tensiometros')">
+                                                            <i class="fa-solid fa-gauge-high me-1"></i> Tensiómetros
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'tractorista_logistica')">
+                                                            <i class="fa-solid fa-tractor me-1"></i> Tractorista
                                                         </button>
                                                         <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'admin_total')">
                                                             <i class="fa-solid fa-crown me-1"></i> Superadmin
@@ -857,6 +954,69 @@
                                                             </div>
                                                         </div>
                                                     </div>
+
+                                                    <!-- Group 10: Suelo & Riego -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-info-subtle">
+                                                            <div class="small fw-bold text-primary mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 10. Suelo & Riego
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="conductividades" id="pe_cond_{{ u.id }}" {% if 'conductividades' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_cond_{{ u.id }}">
+                                                                    <strong>Conductividades (CE / pH / N)</strong> (Sondas, goteros, balde y dashboard)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="tensiometros" id="pe_tens_{{ u.id }}" {% if 'tensiometros' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_tens_{{ u.id }}">
+                                                                    <strong>Tensiómetros</strong> (Tensión hídrica y dashboard)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="riegos" id="pe_riegos_{{ u.id }}" {% if 'riegos' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_riegos_{{ u.id }}">
+                                                                    <strong>Registro de Riegos (mm)</strong> (Minutos goteo/caminos a mm y ciclos)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="analisis_satelital" id="pe_sat_{{ u.id }}" {% if 'analisis_satelital' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_sat_{{ u.id }}">
+                                                                    <strong>Análisis Satelital (NDVI)</strong> (Sentinel-2, cobertura RF y radar)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Group 11: Estación Meteorológica -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-primary-subtle">
+                                                            <div class="small fw-bold text-info mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 11. Estación Meteorológica
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="estacion_meteorologica" id="pe_clima_{{ u.id }}" {% if 'estacion_meteorologica' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_clima_{{ u.id }}">
+                                                                    <strong>Estación Meteorológica (WeatherLink)</strong> (Tiempo real, lluvia, DPV, viento y comparativa)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Group 12: Logística y Transporte -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-success-subtle">
+                                                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-tractor me-1"></i> 12. Logística y Transporte
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="logistica_transporte" id="pe_log_{{ u.id }}" {% if 'logistica_transporte' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_log_{{ u.id }}">
+                                                                    <strong>Logística y Transporte (Carretas)</strong> (Registradora de viajes y bitácora)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </div>
                                             <div class="modal-footer bg-light py-2">
@@ -933,11 +1093,23 @@ const PRESETS = {
     },
     revision_calidad_planta: {
         role: 'USUARIO',
-        perms: ['calidad_planta']
+        perms: ['calidad_planta', 'conductividades']
+    },
+    solo_conductividades: {
+        role: 'USUARIO',
+        perms: ['conductividades']
+    },
+    solo_tensiometros: {
+        role: 'USUARIO',
+        perms: ['tensiometros']
+    },
+    tractorista_logistica: {
+        role: 'TRACTORISTA',
+        perms: ['logistica_transporte']
     },
     agronomo_general: {
         role: 'AGRONOMO',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     },
     asistente_bodega: {
         role: 'ASISTENTE',
@@ -945,7 +1117,7 @@ const PRESETS = {
     },
     admin_total: {
         role: 'ADMIN',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     }
 };
 
@@ -988,6 +1160,8 @@ function onRoleChange(scope) {
             applyPreset('create', 'monitor_cosecha');
         } else if (roleVal === 'OPERARIO') {
             applyPreset('create', 'tecnico_campo');
+        } else if (roleVal === 'TRACTORISTA') {
+            applyPreset('create', 'tractorista_logistica');
         } else if (roleVal === 'BODEGUERO') {
             applyPreset('create', 'bodeguero_almacen');
         } else if (roleVal === 'ASISTENTE') {

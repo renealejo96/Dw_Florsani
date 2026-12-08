@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comparativa de Estaciones - Florsani</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js & Zoom Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    
+    <!-- Custom Theme Styling & Chart Defaults -->
+    <link rel="stylesheet" href="/static/css/weatherlink_theme.css">
+    <script src="/static/js/weatherlink_chart_theme.js?v=3.2"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-custom mb-4">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="/estacion-meteorologica/">
+                <i class="fas fa-cloud-sun me-2 text-primary"></i> <strong>Florsani</strong>
+            </a>
+            <button class="navbar-toggler bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/"><i class="fas fa-chart-pie me-1"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/rain/events"><i class="fas fa-tint me-1"></i> Lluvia</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="/estacion-meteorologica/compare"><i class="fas fa-balance-scale me-1"></i> Comparativa</a></li>
+                    <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li><li class="nav-item"><a class="nav-link text-info fw-semibold" href="/"><i class="fas fa-arrow-left me-1"></i> Volver al ERP</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+{% if config_status is defined and not config_status.any_weatherlink and not config_status.supabase_enabled %}
+<div class="container mt-3">
+  <div class="alert alert-warning border-warning shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-2 mb-0" role="alert">
+    <div>
+      <strong><i class="fas fa-plug me-1"></i> Estación Meteorológica lista — Pendiente credenciales en <code>.env</code>:</strong>
+      Agrega <code>FINCA1_API_KEY</code>, <code>FINCA1_API_SECRET</code>, <code>FINCA1_STATION_ID</code> (y opcionalmente <code>FINCA2_*</code>, <code>FINCA3_*</code>, <code>SUPABASE_URL</code>, <code>SUPABASE_KEY</code>) en tu <code>.env</code> y reinicia el servidor para recibir telemetría en tiempo real.
+    </div>
+    <a href="/suelo-riego/dashboard" class="btn btn-sm btn-dark fw-bold">Ir a Conductividades →</a>
+  </div>
+</div>
+{% endif %}
+
+
+    <div class="container-fluid px-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+            <div>
+                <h1 class="fs-2 fw-bold text-white mb-1"><i class="fas fa-balance-scale text-primary me-2"></i> Comparativa de Estaciones</h1>
+                <p class="text-white-50 small mb-0">Análisis multivariable cruzado entre las 3 estaciones meteorológicas (arrastre sobre el gráfico para hacer zoom)</p>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+                <span class="badge bg-secondary bg-opacity-25 text-white-50 px-3 py-2 border border-secondary border-opacity-25">
+                    <i class="fas fa-search-plus me-1 text-primary"></i> Arrastre para Zoom | Doble clic para reiniciar
+                </span>
+            </div>
+        </div>
+
+        <!-- Filtro de período -->
+        <div class="glass-card p-3 mb-4">
+            <div class="row align-items-center g-3">
+                <div class="col-auto">
+                    <label class="text-white-50 small fw-semibold"><i class="fas fa-calendar-alt text-primary me-1"></i> Período a consultar:</label>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <select class="form-select form-select-sm bg-dark border-secondary text-light" id="compareDays">
+                        <option value="1">Últimas 24 horas</option>
+                        <option value="3">Últimos 3 días</option>
+                        <option value="7" selected>Últimos 7 días</option>
+                        <option value="15">Últimos 15 días</option>
+                        <option value="30">Últimos 30 días</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button class="btn-custom btn-sm py-1.5 px-3" onclick="loadCompareData()">
+                        <i class="fas fa-sync-alt me-1"></i> Actualizar Datos
+                    </button>
+                </div>
+                <div class="col-12 col-md" id="compareLoading" style="display: none;">
+                    <div class="alert py-1 px-3 mb-0 border-0 bg-info bg-opacity-10 text-info d-flex align-items-center small rounded-3">
+                        <i class="fas fa-spinner fa-spin me-2"></i> Sincronizando y procesando telemetría de las 3 estaciones...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fila 1: Temperatura y Humedad -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-thermometer-half text-danger me-2"></i> Comparativa de Temperatura (°C)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.temp)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 310px; width: 100%;">
+                        <canvas id="tempCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-tint text-primary me-2"></i> Comparativa de Humedad Relativa (%)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.humidity)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 310px; width: 100%;">
+                        <canvas id="humidityCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fila 2: Viento y Radiación Solar -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-wind text-info me-2"></i> Comparativa de Velocidad de Viento (km/h)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.wind)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 310px; width: 100%;">
+                        <canvas id="windCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 380px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-sun text-warning me-2"></i> Comparativa de Radiación Solar (W/m²)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.solar)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 310px; width: 100%;">
+                        <canvas id="solarCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fila 3: DPV (Déficit de Presión de Vapor) y Precipitación -->
+        <div class="row g-4 mb-5">
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 390px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-compress-arrows-alt text-success me-2"></i> Comparativa de DPV (Déficit de Presión de Vapor - kPa)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.vpd)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 320px; width: 100%;">
+                        <canvas id="vpdCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="glass-card p-3" style="height: 390px;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-light mb-0"><i class="fas fa-cloud-showers-heavy text-secondary me-2"></i> Comparativa de Precipitación Efectiva (mm)</h6>
+                        <button class="btn btn-sm btn-outline-light py-0 px-2" style="font-size: 0.72rem;" onclick="resetChartZoom(charts.rain)" title="Reiniciar zoom">
+                            <i class="fas fa-undo me-1"></i> Reset Zoom
+                        </button>
+                    </div>
+                    <div style="position: relative; height: 320px; width: 100%;">
+                        <div id="rainCompareEmpty" class="alert alert-secondary bg-opacity-10 border-0 text-center py-5 my-3" style="display: none;">
+                            <i class="fas fa-sun text-warning fs-3 mb-2 d-block"></i>
+                            <div class="text-light fw-semibold">Sin precipitaciones registradas</div>
+                            <div class="text-white-50 small">Ninguna de las 3 estaciones registró lluvia durante el período consultado.</div>
+                        </div>
+                        <canvas id="rainCompareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Fallback defensivo ante caché local del navegador
+        if (typeof formatLevel1Label === 'undefined') {
+            window.formatLevel1Label = function(dateInput, isDaily = false) {
+                const d = new Date(typeof dateInput === 'number' ? (dateInput < 1e11 ? dateInput * 1000 : dateInput) : dateInput);
+                if (isNaN(d.getTime())) return String(dateInput);
+                if (isDaily) return d.toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short' });
+                return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            };
+        }
+
+        const stationColors = {
+            'finca1': '#f97316',  // Ember Orange (PYGANFLOR)
+            'finca2': '#06b6d4',  // Ocean Cyan (Urcuquí)
+            'finca3': '#8b5cf6'   // Violet (Malchinguí)
+        };
+
+        let charts = {};
+
+        // Crear gráfico de comparación
+        function createCompareChart(ctx, label, yAxisLabel, chartType = 'line') {
+            const isBar = chartType === 'bar';
+            return new Chart(ctx, {
+                type: chartType,
+                data: {
+                    labels: [],
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                boxWidth: 12,
+                                boxHeight: 12,
+                                usePointStyle: !isBar,
+                                pointStyle: 'circle',
+                                font: { size: 11 }
+                            }
+                        },
+                        zoom: ChartTheme.getZoomConfig(),
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    const raw = context[0].label;
+                                    return Array.isArray(raw) ? raw.join(' • ') : raw;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: ChartTheme.getAxisConfig('Fecha / Hora (Semana ISO)'),
+                        y: ChartTheme.getAxisConfig(yAxisLabel, isBar)
+                    }
+                }
+            });
+        }
+
+        // Inicializar gráficos
+        charts.temp = createCompareChart(document.getElementById('tempCompareChart'), 'Temperatura', 'Temperatura (°C)');
+        charts.humidity = createCompareChart(document.getElementById('humidityCompareChart'), 'Humedad', 'Humedad (%)');
+        charts.wind = createCompareChart(document.getElementById('windCompareChart'), 'Viento', 'Velocidad (km/h)');
+        charts.solar = createCompareChart(document.getElementById('solarCompareChart'), 'Radiación Solar', 'Radiación (W/m²)');
+        charts.vpd = createCompareChart(document.getElementById('vpdCompareChart'), 'DPV', 'DPV (kPa)');
+        charts.rain = createCompareChart(document.getElementById('rainCompareChart'), 'Lluvia', 'Precipitación (mm)', 'bar');
+
+        // Habilitar doble clic para restablecer zoom en todos los lienzos
+        ['tempCompareChart', 'humidityCompareChart', 'windCompareChart', 'solarCompareChart', 'vpdCompareChart', 'rainCompareChart'].forEach(id => {
+            const canvasEl = document.getElementById(id);
+            const key = id.replace('CompareChart', '');
+            ChartTheme.enableCanvasReset(canvasEl, () => charts[key]);
+        });
+
+        // Cargar datos de comparación
+        async function loadCompareData() {
+            document.getElementById('compareLoading').style.display = 'block';
+            const days = document.getElementById('compareDays').value;
+            
+            try {
+                const response = await fetch(`/estacion-meteorologica/api/compare?days=${days}`);
+                const data = await response.json();
+
+                // Procesar datos para cada estación
+                const allTimestamps = new Set();
+                const stationData = {};
+
+                for (const [stationKey, stationInfo] of Object.entries(data)) {
+                    if (stationInfo.error) {
+                        console.error(`Error en ${stationKey}:`, stationInfo.error);
+                        continue;
+                    }
+
+                    const records = stationInfo.data.records || [];
+                    stationData[stationKey] = {
+                        name: stationInfo.name,
+                        records: records
+                    };
+
+                    records.forEach(r => {
+                        allTimestamps.add(r.timestamp);
+                    });
+                }
+
+                const sortedTimestamps = Array.from(allTimestamps).sort((a, b) => a - b);
+                const labels = sortedTimestamps.map(ts => formatLevel1Label(ts, false));
+
+                // Actualizar cada gráfico
+                updateCompareChart(charts.temp, labels, stationData, 'temperature', sortedTimestamps);
+                updateCompareChart(charts.humidity, labels, stationData, 'humidity', sortedTimestamps);
+                updateCompareChart(charts.wind, labels, stationData, 'wind_speed', sortedTimestamps);
+                updateCompareChart(charts.solar, labels, stationData, 'solar_radiation', sortedTimestamps);
+                updateCompareChart(charts.vpd, labels, stationData, 'vpd', sortedTimestamps);
+                updateCompareRainChart(charts.rain, stationData, days);
+
+            } catch (error) {
+                alert('Error al cargar datos de comparación: ' + error.message);
+            } finally {
+                document.getElementById('compareLoading').style.display = 'none';
+            }
+        }
+
+        function updateCompareChart(chart, labels, stationData, dataKey, sortedTimestamps) {
+            chart.data.labels = labels;
+            chart.data._dates = sortedTimestamps;
+            chart.data.datasets = [];
+
+            for (const [stationKey, info] of Object.entries(stationData)) {
+                // Crear mapa de timestamp -> valor
+                const valueMap = new Map();
+                (info.records || []).forEach(r => {
+                    let val = null;
+                    if (dataKey === 'temperature') {
+                        val = r.temperature ? ((r.temperature - 32) * 5 / 9) : null;
+                    } else if (dataKey === 'humidity') {
+                        val = r.humidity ?? null;
+                    } else if (dataKey === 'wind_speed') {
+                        val = r.wind_speed ? (r.wind_speed * 1.60934) : null;
+                    } else if (dataKey === 'solar_radiation') {
+                        val = r.solar_radiation ?? null;
+                    } else if (dataKey === 'vpd') {
+                        if (r.temperature && r.humidity) {
+                            const tc = (r.temperature - 32) * 5 / 9;
+                            const vpsat = 0.6108 * Math.exp((17.27 * tc) / (tc + 237.3));
+                            const vpactual = (r.humidity / 100) * vpsat;
+                            val = Math.round((vpsat - vpactual) * 100) / 100;
+                        }
+                    }
+                    if (val !== null) valueMap.set(r.timestamp, val);
+                });
+
+                const data = sortedTimestamps.map(ts => valueMap.has(ts) ? valueMap.get(ts) : null);
+
+                chart.data.datasets.push({
+                    label: info.name,
+                    data: data,
+                    type: 'line',
+                    borderColor: stationColors[stationKey],
+                    backgroundColor: ChartTheme.getGradient(chart.ctx, stationColors[stationKey]),
+                    borderWidth: 2,
+                    tension: 0.35,
+                    fill: true,
+                    pointRadius: 0,
+                    pointHoverRadius: 5
+                });
+            }
+
+            chart.update();
+        }
+
+        function updateCompareRainChart(chart, stationData, days) {
+            chart.data.datasets = [];
+            const isMultiDay = days !== '1';
+            const labelMap = new Map(); // key -> { key, label, dateObj }
+            const stationTotals = {};
+
+            for (const [stationKey, info] of Object.entries(stationData)) {
+                stationTotals[stationKey] = {};
+                (info.records || []).forEach(r => {
+                    const val = (r.rain_mm ?? r.rain ?? 0);
+                    if (val > 0) {
+                        const d = new Date(r.timestamp * 1000);
+                        const key = isMultiDay ? d.toISOString().slice(0, 10) : r.timestamp;
+                        
+                        if (!labelMap.has(key)) {
+                            labelMap.set(key, {
+                                key: key,
+                                dateObj: d
+                            });
+                        }
+                        stationTotals[stationKey][key] = (stationTotals[stationKey][key] || 0) + val;
+                    }
+                });
+            }
+
+            const sortedKeys = Array.from(labelMap.values()).sort((a, b) => a.dateObj - b.dateObj);
+            const rainCanvas = document.getElementById('rainCompareChart');
+            const rainEmpty = document.getElementById('rainCompareEmpty');
+
+            if (sortedKeys.length === 0) {
+                if (rainCanvas) rainCanvas.style.display = 'none';
+                if (rainEmpty) rainEmpty.style.display = 'block';
+                return;
+            } else {
+                if (rainCanvas) rainCanvas.style.display = 'block';
+                if (rainEmpty) rainEmpty.style.display = 'none';
+            }
+
+            const rainDates = sortedKeys.map(k => Math.floor(k.dateObj.getTime() / 1000));
+            chart.data.labels = rainDates.map(ts => formatLevel1Label(ts, isMultiDay));
+            chart.data._dates = rainDates;
+
+            for (const [stationKey, info] of Object.entries(stationData)) {
+                const totals = stationTotals[stationKey] || {};
+                const data = sortedKeys.map(k => totals[k.key] ? Math.round(totals[k.key] * 100) / 100 : 0);
+
+                chart.data.datasets.push({
+                    label: info.name,
+                    data: data,
+                    type: 'bar',
+                    borderColor: stationColors[stationKey],
+                    backgroundColor: stationColors[stationKey] + 'cc',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    maxBarThickness: 32
+                });
+            }
+
+            chart.update();
+        }
+
+        // Actualizar cuando cambia el período
+        document.getElementById('compareDays').addEventListener('change', loadCompareData);
+
+        // Cargar datos iniciales
+        loadCompareData();
+    </script>
+</body>
+</html>

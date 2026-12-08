@@ -1,0 +1,884 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .bt-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0c4a6e 100%);
+        color: #ffffff !important;
+        border-radius: 14px;
+        padding: 16px 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+    .bt-header h4 { color: #ffffff !important; }
+    .bt-header .bt-sub { color: #e0f2fe !important; font-size: 0.85rem; }
+    .sr-nav-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+    }
+    .sr-tab-btn {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        transition: all .15s ease;
+    }
+    .sr-tab-btn:hover { background: rgba(255, 255, 255, 0.26); color: #ffffff !important; }
+    .sr-tab-btn.active {
+        background: #38bdf8;
+        color: #0f172a !important;
+        border-color: #7dd3fc;
+        font-weight: 800;
+    }
+    .bt-segment-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(180px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    @media (max-width: 768px) {
+        .bt-segment-grid { grid-template-columns: 1fr; }
+    }
+    .bt-seg-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-radius: 12px;
+        border: 2px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        font-weight: 800;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: all .15s ease;
+        text-align: left;
+    }
+    .bt-seg-btn:hover { border-color: #0284c7; background: #f0f9ff; }
+    .bt-seg-btn.active-cond {
+        border-color: #d97706;
+        background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.22);
+    }
+    .bt-seg-btn.active-tens {
+        border-color: #0284c7;
+        background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.22);
+    }
+    .bt-seg-btn.active-rieg {
+        border-color: #059669;
+        background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+        box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22);
+    }
+    .bt-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .bt-table th {
+        font-size: 0.73rem;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background: #f8fafc;
+        color: #334155;
+    }
+    .bt-table td {
+        font-size: 0.82rem;
+        vertical-align: middle;
+    }
+    .bt-badge-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; }
+    .bt-badge-hi { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; }
+    .bt-badge-lo { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; }
+    .bt-badge-agua { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; }
+    .bt-badge-ferti { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-weight: 700; font-size: 0.7rem; padding: 2px 7px; border-radius: 6px; }
+</style>
+
+<div class="container-fluid py-2">
+    <!-- Encabezado Suelo & Riego -->
+    <div class="bt-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h4 class="mb-0 fw-bold">📚 Bitácora Histórica — Suelo &amp; Riego</h4>
+                <div class="bt-sub">
+                    Búsqueda rápida, edición y corrección centralizada de registros de Conductividades, Tensiometría y Riegos (mm)
+                </div>
+            </div>
+            <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="exportarBitacoraExcel()">
+                📥 Exportar Vista a Excel (.xlsx)
+            </button>
+        </div>
+        <div class="sr-nav-pills">
+            {% if puede_conductividades %}
+            <a href="{{ url_for('suelo_riego.conductividades') }}" class="sr-tab-btn text-decoration-none">⚡ Conductividades</a>
+            {% endif %}
+            {% if puede_tensiometros %}
+            <a href="{{ url_for('suelo_riego.tensiometros') }}" class="sr-tab-btn text-decoration-none">💧 Tensiometría</a>
+            {% endif %}
+            {% if puede_riegos %}
+            <a href="{{ url_for('suelo_riego.riegos') }}" class="sr-tab-btn text-decoration-none">💦 Riegos (mm)</a>
+            {% endif %}
+            <a href="{{ url_for('suelo_riego.dashboard') }}" class="sr-tab-btn text-decoration-none">📈 Dashboard Unificado</a>
+            <a href="{{ url_for('suelo_riego.bitacora') }}" class="sr-tab-btn active text-decoration-none">📚 Bitácora</a>
+            {% if puede_satelital %}
+            <a href="{{ url_for('suelo_riego.analisis_satelital') }}" class="sr-tab-btn text-decoration-none">🛰️ Análisis Satelital</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Segmentador Principal de 3 Módulos -->
+    <div class="bt-segment-grid">
+        <button type="button" class="bt-seg-btn" id="seg-CONDUCTIVIDADES" onclick="cambiarTipoBitacora('CONDUCTIVIDADES')">
+            <span>⚡ Conductividades <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">CE · pH · NHO2 · NHO3</small></span>
+            <span class="badge bg-warning text-dark fs-6" id="cnt-CONDUCTIVIDADES">...</span>
+        </button>
+        <button type="button" class="bt-seg-btn" id="seg-TENSIOMETROS" onclick="cambiarTipoBitacora('TENSIOMETROS')">
+            <span>💧 Tensiometría <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">15 · 20 · 40 · 60 cm</small></span>
+            <span class="badge bg-info text-dark fs-6" id="cnt-TENSIOMETROS">...</span>
+        </button>
+        <button type="button" class="bt-seg-btn" id="seg-RIEGOS" onclick="cambiarTipoBitacora('RIEGOS')">
+            <span>💦 Riegos (mm) <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">Minutos Goteo · Caminos · Balance</small></span>
+            <span class="badge bg-success fs-6" id="cnt-RIEGOS">...</span>
+        </button>
+    </div>
+
+    <div id="bt-toast" class="alert d-none py-2 px-3 mb-3 fw-semibold"></div>
+
+    <!-- Barra de Búsqueda Fácil y Filtros Rápidos -->
+    <div class="bt-card">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-bold mb-1">🔍 Búsqueda rápida (bloque, variedad, semana, cultivo, observación)</label>
+                <input type="text" class="form-control form-control-sm fw-semibold" id="bt-q"
+                       placeholder="Escribe ej. 103, XLENCE, 2649..." oninput="debouncedBuscarBitacora()">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Semana</label>
+                <input type="text" class="form-control form-control-sm" id="bt-semana" list="dl-semanas"
+                       placeholder="Todas" onchange="cargarBitacora(1)">
+                <datalist id="dl-semanas"></datalist>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Bloque</label>
+                <input type="text" class="form-control form-control-sm fw-bold" id="bt-bloque" list="dl-bloques"
+                       placeholder="Todos" onchange="cargarBitacora(1)">
+                <datalist id="dl-bloques"></datalist>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Zona</label>
+                <select class="form-select form-select-sm" id="bt-zona" onchange="cargarBitacora(1)">
+                    <option value="TODAS">Todas</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Cultivo</label>
+                <select class="form-select form-select-sm" id="bt-cultivo" onchange="cargarBitacora(1)">
+                    <option value="TODOS">Todos</option>
+                </select>
+            </div>
+
+            <!-- Variedad (Conductividades y Tensiometría) -->
+            <div class="col-6 col-md-2" id="wrap-bt-variedad">
+                <label class="form-label small fw-bold mb-1">Variedad</label>
+                <input type="text" class="form-control form-control-sm" id="bt-variedad" list="dl-variedades"
+                       placeholder="Todas" onchange="cargarBitacora(1)">
+                <datalist id="dl-variedades"></datalist>
+            </div>
+
+            <!-- Específico Conductividades: Muestra -->
+            <div class="col-6 col-md-2" id="wrap-bt-muestra">
+                <label class="form-label small fw-bold mb-1">Tipo Muestra</label>
+                <select class="form-select form-select-sm" id="bt-muestra" onchange="cargarBitacora(1)">
+                    <option value="TODOS">Todas</option>
+                    <option value="SONDA">SONDA</option>
+                    <option value="GOTEROS">GOTEROS</option>
+                    <option value="PRUEBA_BALDE">PRUEBA_BALDE</option>
+                </select>
+            </div>
+
+            <!-- Específico Tensiometría: Profundidad -->
+            <div class="col-6 col-md-2 d-none" id="wrap-bt-prof">
+                <label class="form-label small fw-bold mb-1">Profundidad</label>
+                <select class="form-select form-select-sm" id="bt-prof" onchange="cargarBitacora(1)">
+                    <option value="">Todas</option>
+                    <option value="15">15 cm</option>
+                    <option value="20">20 cm</option>
+                    <option value="40">40 cm</option>
+                    <option value="60">60 cm</option>
+                </select>
+            </div>
+
+            <!-- Específico Riegos: Tipo Riego + Solo con riego -->
+            <div class="col-6 col-md-2 d-none" id="wrap-bt-tipo-riego">
+                <label class="form-label small fw-bold mb-1">Tipo Riego</label>
+                <select class="form-select form-select-sm" id="bt-tipo-riego" onchange="cargarBitacora(1)">
+                    <option value="TODOS">Todos</option>
+                    <option value="SOLO_AGUA">💧 Solo Agua</option>
+                    <option value="FERTIRRIEGO">🧪 Con Comida</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2 d-none" id="wrap-bt-solo-riego">
+                <div class="form-check form-switch mt-4">
+                    <input class="form-check-input" type="checkbox" id="bt-solo-riego" checked onchange="cargarBitacora(1)">
+                    <label class="form-check-label small fw-bold" for="bt-solo-riego">Solo con riego (&gt; 0)</label>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Desde</label>
+                <input type="date" class="form-control form-control-sm" id="bt-desde" onchange="cargarBitacora(1)">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Hasta</label>
+                <input type="date" class="form-control form-control-sm" id="bt-hasta" onchange="cargarBitacora(1)">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Origen</label>
+                <select class="form-select form-select-sm" id="bt-origen" onchange="cargarBitacora(1)">
+                    <option value="TODOS">Todos</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2 d-flex gap-1">
+                <button type="button" class="btn btn-primary btn-sm fw-bold flex-grow-1" onclick="cargarBitacora(1)">🔍 Buscar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="limpiarFiltrosBitacora()" title="Limpiar filtros">🧹</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Resultados -->
+    <div class="bt-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div>
+                <strong id="bt-titulo-tabla">Registros</strong>
+                <span class="badge bg-dark-subtle text-dark border ms-2" id="bt-total-badge">0 registros</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 small">
+                <span class="text-muted">Mostrar:</span>
+                <select id="bt-per-page" class="form-select form-select-sm" style="width:auto;" onchange="cargarBitacora(1)">
+                    <option value="50" selected>50</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm table-striped table-hover bt-table mb-0">
+                <thead><tr id="bt-thead"></tr></thead>
+                <tbody id="bt-tbody">
+                    <tr><td class="text-center text-muted py-4">Cargando registros...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-2">
+            <small class="text-muted" id="bt-page-info">-</small>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-dark" id="bt-prev" onclick="cargarBitacora(btPage - 1)">◀ Anterior</button>
+                <button type="button" class="btn btn-outline-dark" id="bt-next" onclick="cargarBitacora(btPage + 1)">Siguiente ▶</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Universal de Edición de Registro -->
+<div class="modal fade" id="modal-editar-bitacora" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0" id="edit-modal-title">✏️ Editar Registro</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body" id="edit-modal-body"></div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold px-4" id="btn-guardar-edicion" onclick="guardarEdicionBitacora()">
+                    💾 Guardar Cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const FACTOR_GOTEO = {{ parametros.factor_goteo_mm_por_min }};
+const FACTOR_CAMINOS = {{ parametros.factor_caminos_mm_por_vez }};
+
+let btTipo = "{{ tipo_inicial }}";
+let btPage = 1;
+let btPages = 1;
+let btItemsCache = new Map();
+let editContext = null;
+let modalEditInst = null;
+let _debounceTimer = null;
+
+function showBtToast(msg, isError = false) {
+    const el = document.getElementById('bt-toast');
+    el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 mb-3 fw-semibold`;
+    el.textContent = msg;
+    el.classList.remove('d-none');
+    clearTimeout(window._btToastTimer);
+    window._btToastTimer = setTimeout(() => el.classList.add('d-none'), 5000);
+}
+
+function debouncedBuscarBitacora() {
+    clearTimeout(_debounceTimer);
+    _debounceTimer = setTimeout(() => cargarBitacora(1), 280);
+}
+
+function actualizarUIControlesTipo() {
+    document.getElementById('seg-CONDUCTIVIDADES').className = 'bt-seg-btn' + (btTipo === 'CONDUCTIVIDADES' ? ' active-cond' : '');
+    document.getElementById('seg-TENSIOMETROS').className = 'bt-seg-btn' + (btTipo === 'TENSIOMETROS' ? ' active-tens' : '');
+    document.getElementById('seg-RIEGOS').className = 'bt-seg-btn' + (btTipo === 'RIEGOS' ? ' active-rieg' : '');
+
+    document.getElementById('wrap-bt-variedad').classList.toggle('d-none', btTipo === 'RIEGOS');
+    document.getElementById('wrap-bt-muestra').classList.toggle('d-none', btTipo !== 'CONDUCTIVIDADES');
+    document.getElementById('wrap-bt-prof').classList.toggle('d-none', btTipo !== 'TENSIOMETROS');
+    document.getElementById('wrap-bt-tipo-riego').classList.toggle('d-none', btTipo !== 'RIEGOS');
+    document.getElementById('wrap-bt-solo-riego').classList.toggle('d-none', btTipo !== 'RIEGOS');
+
+    const origSel = document.getElementById('bt-origen');
+    if (btTipo === 'RIEGOS') {
+        origSel.innerHTML = '<option value="TODOS">Todos</option><option value="FORMULARIO_WEB">Formulario Web</option><option value="HISTORICO_EXCEL">Histórico Excel</option>';
+    } else {
+        origSel.innerHTML = '<option value="TODOS">Todos</option><option value="CAMPO">Campo (Web)</option><option value="IMPORT_EXCEL_HISTORICO">Histórico Excel</option>';
+    }
+
+    const titulos = {
+        CONDUCTIVIDADES: '⚡ Bitácora de Conductividades (CE / pH / NHO2 / NHO3)',
+        TENSIOMETROS: '💧 Bitácora de Tensiometría (15 · 20 · 40 · 60 cm)',
+        RIEGOS: '💦 Bitácora de Riegos Diarios (Minutos → mm)',
+    };
+    document.getElementById('bt-titulo-tabla').textContent = titulos[btTipo] || 'Bitácora';
+}
+
+async function cambiarTipoBitacora(nuevoTipo) {
+    btTipo = nuevoTipo;
+    limpiarFiltrosBitacora(false);
+    actualizarUIControlesTipo();
+    await cargarFiltrosBitacora();
+    await cargarBitacora(1);
+}
+
+function limpiarFiltrosBitacora(recargar = true) {
+    ['bt-q', 'bt-semana', 'bt-bloque', 'bt-variedad', 'bt-desde', 'bt-hasta'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    document.getElementById('bt-zona').value = 'TODAS';
+    document.getElementById('bt-cultivo').value = 'TODOS';
+    document.getElementById('bt-muestra').value = 'TODOS';
+    document.getElementById('bt-prof').value = '';
+    document.getElementById('bt-tipo-riego').value = 'TODOS';
+    document.getElementById('bt-origen').value = 'TODOS';
+    if (recargar) cargarBitacora(1);
+}
+
+async function cargarFiltrosBitacora() {
+    const d = await fetch(`/suelo-riego/api/bitacora/filtros?tipo=${encodeURIComponent(btTipo)}`).then(r => r.json());
+    if (!d.ok) return;
+    if (d.conteos) {
+        document.getElementById('cnt-CONDUCTIVIDADES').textContent = (d.conteos.conductividades || 0).toLocaleString('es-EC');
+        document.getElementById('cnt-TENSIOMETROS').textContent = (d.conteos.tensiometros || 0).toLocaleString('es-EC');
+        document.getElementById('cnt-RIEGOS').textContent = (d.conteos.riegos || 0).toLocaleString('es-EC');
+    }
+
+    document.getElementById('dl-semanas').innerHTML = (d.semanas || []).map(s => `<option value="${s}">`).join('');
+    document.getElementById('dl-bloques').innerHTML = (d.bloques || []).map(b => `<option value="${b}">`).join('');
+    document.getElementById('dl-variedades').innerHTML = (d.variedades || []).map(v => `<option value="${v}">`).join('');
+
+    const selZ = document.getElementById('bt-zona');
+    selZ.innerHTML = '<option value="TODAS">Todas</option>' + (d.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
+    const selC = document.getElementById('bt-cultivo');
+    selC.innerHTML = '<option value="TODOS">Todos</option>' + (d.cultivos || []).map(c => `<option value="${c}">${c}</option>`).join('');
+}
+
+function _buildBtParams(page) {
+    const qs = new URLSearchParams();
+    qs.set('tipo', btTipo);
+    qs.set('page', String(page || 1));
+    qs.set('per_page', document.getElementById('bt-per-page').value || '50');
+    const pairs = [
+        ['q', 'bt-q'], ['semana', 'bt-semana'], ['bloque', 'bt-bloque'],
+        ['zona', 'bt-zona'], ['cultivo', 'bt-cultivo'], ['variedad', 'bt-variedad'],
+        ['tipo_muestra', 'bt-muestra'], ['profundidad_cm', 'bt-prof'],
+        ['tipo_riego', 'bt-tipo-riego'], ['origen', 'bt-origen'],
+        ['fecha_desde', 'bt-desde'], ['fecha_hasta', 'bt-hasta'],
+    ];
+    pairs.forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const v = (el.value || '').trim();
+        if (v && v !== 'TODOS' && v !== 'TODAS') qs.set(k, v);
+    });
+    if (btTipo === 'RIEGOS' && document.getElementById('bt-solo-riego').checked) {
+        qs.set('solo_con_riego', '1');
+    }
+    return qs;
+}
+
+async function cargarBitacora(page = 1) {
+    btPage = Math.max(1, page);
+    const thead = document.getElementById('bt-thead');
+    const tbody = document.getElementById('bt-tbody');
+
+    if (btTipo === 'CONDUCTIVIDADES') {
+        thead.innerHTML = '<th>Sem / Fecha</th><th>Bloque / Zona</th><th>Cultivo / Variedad</th><th class="text-center">Edad</th><th>Muestra</th><th class="text-end">CE</th><th class="text-end">pH</th><th class="text-end">NHO2</th><th class="text-end">NHO3</th><th>Estado</th><th>Origen / Obs</th><th class="text-end">Acciones</th>';
+    } else if (btTipo === 'TENSIOMETROS') {
+        thead.innerHTML = '<th>Sem / Fecha</th><th>Bloque / Zona</th><th>Cultivo / Variedad</th><th class="text-center">Edad</th><th class="text-center">Prof.</th><th class="text-end">Tensión</th><th>Estado</th><th class="text-end">DPV Día</th><th class="text-end">Lluvia</th><th>Origen / Obs</th><th class="text-end">Acciones</th>';
+    } else {
+        thead.innerHTML = '<th>Sem / Fecha</th><th>Bloque / Zona</th><th>Cultivo</th><th>Tipo</th><th class="text-end">Min Goteo</th><th class="text-end">Veces Cam.</th><th class="text-end">Lluvia</th><th class="text-end">Goteo mm</th><th class="text-end">Caminos mm</th><th class="text-end">Aporte mm</th><th class="text-end">Balance mm</th><th>Origen</th><th class="text-end">Acciones</th>';
+    }
+
+    tbody.innerHTML = '<tr><td colspan="14" class="text-center text-muted py-4">Consultando registros...</td></tr>';
+
+    try {
+        const d = await fetch(`/suelo-riego/api/bitacora/listar?${_buildBtParams(btPage)}`).then(r => r.json());
+        if (!d.ok) {
+            tbody.innerHTML = `<tr><td colspan="14" class="text-center text-danger py-4">${d.error}</td></tr>`;
+            return;
+        }
+        btPages = d.pages || 1;
+        document.getElementById('bt-total-badge').textContent = `${(d.total || 0).toLocaleString('es-EC')} registros`;
+        document.getElementById('bt-page-info').textContent = `Página ${d.page} de ${btPages}`;
+        document.getElementById('bt-prev').disabled = btPage <= 1;
+        document.getElementById('bt-next').disabled = btPage >= btPages;
+
+        btItemsCache.clear();
+        const items = d.items || [];
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="14" class="text-center text-muted py-4">No se encontraron registros con esos filtros.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = items.map(r => {
+            btItemsCache.set(r.id, r);
+            const acciones = `
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-primary py-0 px-2 fw-semibold" onclick="abrirModalEditar(${r.id})" title="Editar registro">✏️</button>
+                    <button type="button" class="btn btn-outline-danger py-0 px-2 fw-semibold" onclick="eliminarRegistroBt(${r.id})" title="Eliminar registro">🗑️</button>
+                </div>
+            `;
+
+            if (btTipo === 'CONDUCTIVIDADES') {
+                const st = r.estado_ce === 'ALTO' ? '<span class="bt-badge-hi">⬆ Alto</span>'
+                    : r.estado_ce === 'BAJO' ? '<span class="bt-badge-lo">⬇ Bajo</span>'
+                    : r.estado_ce === 'OPTIMO' ? '<span class="bt-badge-ok">✅ Óptimo</span>' : '-';
+                const orig = r.origen === 'CAMPO' ? '<span class="badge bg-success">Campo</span>' : '<span class="badge bg-secondary">Hist.</span>';
+                const fotoBtn = r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="badge bg-info text-dark text-decoration-none ms-1" title="Ver foto de evidencia">📷</a>` : '';
+                const goteroLblMap = { KATIFH: 'Katifh', HIDROGOLD: 'Hidrogold', DRIMED: 'Drimed' };
+                const goteroTxt = r.tipo_gotero ? `<br><span class="badge bg-primary-subtle text-primary border border-primary-subtle mt-1">${goteroLblMap[r.tipo_gotero] || r.tipo_gotero}</span>` : '';
+                const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(2)} L/h</span>` : '';
+                const cePts = (r.ce_inicio != null || r.ce_medio != null || r.ce_final != null)
+                    ? `<br><small class="text-muted" style="font-size:0.7rem;">${r.ce_inicio ?? '—'} · ${r.ce_medio ?? '—'} · ${r.ce_final ?? '—'}</small>`
+                    : '';
+                const phPts = (r.ph_inicio != null || r.ph_medio != null || r.ph_final != null)
+                    ? `<br><small class="text-muted" style="font-size:0.7rem;">${r.ph_inicio ?? '—'} · ${r.ph_medio ?? '—'} · ${r.ph_final ?? '—'}</small>`
+                    : '';
+                return `
+                    <tr>
+                        <td><strong>${r.semana || '-'}</strong><br><small class="text-muted">${r.fecha || '-'}</small></td>
+                        <td><strong>${r.codigo_bloque}</strong><br><small class="text-muted">${r.zona || '-'}</small></td>
+                        <td><span class="fw-semibold">${r.producto_maestro || '-'}</span><br><small class="text-muted">${r.variedad || ''}</small></td>
+                        <td class="text-center">${r.edad_semanas ?? '-'}</td>
+                        <td><span class="badge bg-light text-dark border">${r.tipo_muestra || '-'}</span>${goteroTxt}${aforoTxt}</td>
+                        <td class="text-end fw-bold">${r.ce != null ? Number(r.ce).toFixed(2) : '-'}${cePts}</td>
+                        <td class="text-end">${r.ph != null ? Number(r.ph).toFixed(2) : '-'}${phPts}</td>
+                        <td class="text-end">${r.nho2 != null ? Number(r.nho2).toFixed(1) : '-'}</td>
+                        <td class="text-end">${r.nho3 != null ? Number(r.nho3).toFixed(1) : '-'}</td>
+                        <td>${st}</td>
+                        <td>${orig}${fotoBtn} <small class="text-muted">${r.observaciones || ''}</small></td>
+                        <td class="text-end text-nowrap">${acciones}</td>
+                    </tr>
+                `;
+            }
+
+            if (btTipo === 'TENSIOMETROS') {
+                const st = r.estado_tension === 'ALTO' ? '<span class="bt-badge-hi">🔴 Seco</span>'
+                    : r.estado_tension === 'BAJO' ? '<span class="bt-badge-lo">🔵 Húmedo</span>'
+                    : r.estado_tension === 'OPTIMO' ? '<span class="bt-badge-ok">🟢 Óptimo</span>' : '-';
+                const orig = r.origen === 'CAMPO' ? '<span class="badge bg-success">Campo</span>' : '<span class="badge bg-secondary">Hist.</span>';
+                const fotoBtn = r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="badge bg-info text-dark text-decoration-none ms-1" title="Ver foto de evidencia">📷</a>` : '';
+                return `
+                    <tr>
+                        <td><strong>${r.semana || '-'}</strong><br><small class="text-muted">${r.fecha || '-'}</small></td>
+                        <td><strong>${r.codigo_bloque}</strong><br><small class="text-muted">${r.zona || '-'}</small></td>
+                        <td><span class="fw-semibold">${r.producto_maestro || '-'}</span><br><small class="text-muted">${r.variedad || ''}</small></td>
+                        <td class="text-center">${r.edad_semanas ?? '-'}</td>
+                        <td class="text-center"><span class="badge bg-info-subtle text-dark border">${r.profundidad_cm} cm</span></td>
+                        <td class="text-end fw-bold">${r.tension_kpa != null ? Number(r.tension_kpa).toFixed(1) : '-'}</td>
+                        <td>${st}</td>
+                        <td class="text-end">${r.dpv_kpa != null ? Number(r.dpv_kpa).toFixed(2) : '-'}</td>
+                        <td class="text-end">${r.precipitacion_mm != null ? Number(r.precipitacion_mm).toFixed(1) : '-'}</td>
+                        <td>${orig}${fotoBtn} <small class="text-muted">${r.observaciones || ''}</small></td>
+                        <td class="text-end text-nowrap">${acciones}</td>
+                    </tr>
+                `;
+            }
+
+            // RIEGOS
+            const tb = r.tipo_riego === 'FERTIRRIEGO'
+                ? '<span class="bt-badge-ferti">🧪 Comida</span>'
+                : '<span class="bt-badge-agua">💧 Agua</span>';
+            const orig = r.origen === 'FORMULARIO_WEB' ? '<span class="badge bg-success">Web</span>' : '<span class="badge bg-secondary">Hist.</span>';
+            return `
+                <tr>
+                    <td><strong>${r.semana}</strong><br><small class="text-muted">${r.fecha || '-'} · ${(r.dia || '').slice(0,3)}</small></td>
+                    <td><strong>${r.bloque}</strong><br><small class="text-muted">${r.zona || '-'}</small></td>
+                    <td><span class="fw-semibold">${r.cultivo || '-'}</span></td>
+                    <td>${tb}</td>
+                    <td class="text-end fw-bold text-primary">${Number(r.min_goteo || 0).toFixed(1)}</td>
+                    <td class="text-end fw-bold text-success">${Number(r.veces_caminos || 0).toFixed(1)}</td>
+                    <td class="text-end">${Number(r.precipitacion_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-semibold" style="color:#7C3AED;">${Number(r.riego_goteo_mm || 0).toFixed(2)}</td>
+                    <td class="text-end text-success">${Number(r.riego_caminos_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-bold text-primary">${Number(r.aporte_total_mm || 0).toFixed(2)}</td>
+                    <td class="text-end fw-bold ${Number(r.balance_mm) >= 0 ? 'text-success' : 'text-danger'}">${Number(r.balance_mm || 0).toFixed(2)}</td>
+                    <td>${orig}</td>
+                    <td class="text-end text-nowrap">${acciones}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="14" class="text-center text-danger py-4">Error: ${e.message}</td></tr>`;
+    }
+}
+
+function abrirModalEditar(id) {
+    const r = btItemsCache.get(id);
+    if (!r) return;
+    editContext = { tipo: btTipo, id };
+    const titleEl = document.getElementById('edit-modal-title');
+    const bodyEl = document.getElementById('edit-modal-body');
+
+    if (btTipo === 'CONDUCTIVIDADES') {
+        const esGot = (r.tipo_muestra || '').toUpperCase() === 'GOTEROS';
+        titleEl.textContent = `✏️ Editar Conductividad #${id} — Bloque ${r.codigo_bloque}`;
+        bodyEl.innerHTML = `
+            <div class="row g-2">
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Fecha</label>
+                    <input type="date" class="form-control form-control-sm" id="ed-fecha" value="${r.fecha || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Bloque</label>
+                    <input type="text" class="form-control form-control-sm fw-bold" id="ed-bloque" value="${r.codigo_bloque || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Tipo Muestra</label>
+                    <select class="form-select form-select-sm" id="ed-muestra" onchange="toggleModalGoterosFields()">
+                        <option value="SONDA" ${r.tipo_muestra === 'SONDA' ? 'selected' : ''}>SONDA</option>
+                        <option value="GOTEROS" ${r.tipo_muestra === 'GOTEROS' ? 'selected' : ''}>GOTEROS</option>
+                        <option value="PRUEBA_BALDE" ${r.tipo_muestra === 'PRUEBA_BALDE' ? 'selected' : ''}>PRUEBA_BALDE</option>
+                    </select>
+                </div>
+
+                <!-- Bloque exclusivo Goteros -->
+                <div id="ed-goteros-box" class="col-12 ${esGot ? '' : 'd-none'}">
+                    <div class="p-2 rounded border border-primary-subtle bg-primary-subtle bg-opacity-10">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-primary mb-1">💧 Aforo (L/h)</label>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold" id="ed-aforo" value="${r.aforo ?? ''}">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-primary mb-1">🔧 Tipo de Gotero</label>
+                                <select class="form-select form-select-sm fw-bold" id="ed-tipo-gotero">
+                                    <option value="">— Seleccionar —</option>
+                                    <option value="KATIFH" ${r.tipo_gotero === 'KATIFH' ? 'selected' : ''}>Katifh</option>
+                                    <option value="HIDROGOLD" ${r.tipo_gotero === 'HIDROGOLD' ? 'selected' : ''}>Hidrogold</option>
+                                    <option value="DRIMED" ${r.tipo_gotero === 'DRIMED' ? 'selected' : ''}>Drimed</option>
+                                </select>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">CE Inicio</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" id="ed-ce-ini" value="${r.ce_inicio ?? ''}" oninput="recalcModalGoteros('ce')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">CE Medio</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" id="ed-ce-med" value="${r.ce_medio ?? ''}" oninput="recalcModalGoteros('ce')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">CE Final</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" id="ed-ce-fin" value="${r.ce_final ?? ''}" oninput="recalcModalGoteros('ce')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">pH Inicio</label>
+                                <input type="number" step="0.01" min="0" max="14" class="form-control form-control-sm" id="ed-ph-ini" value="${r.ph_inicio ?? ''}" oninput="recalcModalGoteros('ph')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">pH Medio</label>
+                                <input type="number" step="0.01" min="0" max="14" class="form-control form-control-sm" id="ed-ph-med" value="${r.ph_medio ?? ''}" oninput="recalcModalGoteros('ph')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold mb-1">pH Final</label>
+                                <input type="number" step="0.01" min="0" max="14" class="form-control form-control-sm" id="ed-ph-fin" value="${r.ph_final ?? ''}" oninput="recalcModalGoteros('ph')">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">CE (mS/cm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm fw-bold" id="ed-ce" value="${r.ce ?? ''}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">pH</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm" id="ed-ph" value="${r.ph ?? ''}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">NHO2 (ppm)</label>
+                    <input type="number" step="0.1" class="form-control form-control-sm" id="ed-nho2" value="${r.nho2 ?? ''}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">NHO3 (ppm)</label>
+                    <input type="number" step="0.1" class="form-control form-control-sm" id="ed-nho3" value="${r.nho3 ?? ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Cultivo</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-pm" value="${r.producto_maestro || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Variedad</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-var" value="${r.variedad || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Edad (semanas)</label>
+                    <input type="number" class="form-control form-control-sm" id="ed-edad" value="${r.edad_semanas ?? ''}">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold mb-1">Observación</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-obs" value="${(r.observaciones || '').replace(/"/g, '&quot;')}">
+                </div>
+            </div>
+        `;
+    } else if (btTipo === 'TENSIOMETROS') {
+        titleEl.textContent = `✏️ Editar Tensiometría #${id} — Bloque ${r.codigo_bloque}`;
+        bodyEl.innerHTML = `
+            <div class="row g-2">
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Fecha</label>
+                    <input type="date" class="form-control form-control-sm" id="ed-fecha" value="${r.fecha || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Bloque</label>
+                    <input type="text" class="form-control form-control-sm fw-bold" id="ed-bloque" value="${r.codigo_bloque || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Profundidad</label>
+                    <select class="form-select form-select-sm fw-bold" id="ed-prof">
+                        ${[15, 20, 40, 60].map(p => `<option value="${p}" ${Number(r.profundidad_cm) === p ? 'selected' : ''}>${p} cm</option>`).join('')}
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1 text-primary">Tensión Medida (cb / kPa)</label>
+                    <input type="number" step="0.1" min="0" class="form-control form-control-sm fw-bold border-primary" id="ed-tension" value="${r.tension_kpa ?? ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Cultivo</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-pm" value="${r.producto_maestro || ''}">
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-bold mb-1">Variedad</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-var" value="${r.variedad || ''}">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold mb-1">Observación</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-obs" value="${(r.observaciones || '').replace(/"/g, '&quot;')}">
+                </div>
+            </div>
+        `;
+    } else {
+        titleEl.textContent = `✏️ Editar Riego #${id} — Bloque ${r.bloque} (${r.semana} · ${r.dia} · ${r.fecha || ''})`;
+        bodyEl.innerHTML = `
+            <div class="alert alert-info py-2 small mb-3">
+                <strong>Bloque ${r.bloque}</strong> · ${r.zona} · ${r.cultivo} · Semana <strong>${r.semana}</strong> (${r.dia} ${r.fecha || ''})
+            </div>
+            <div class="row g-2">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1 text-primary">Minutos Goteo</label>
+                    <input type="number" step="0.5" min="0" class="form-control form-control-sm fw-bold border-primary" id="ed-min" value="${r.min_goteo ?? 0}" oninput="recalcModalRiego()">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1 text-success">Veces Caminos</label>
+                    <input type="number" step="0.5" min="0" class="form-control form-control-sm fw-bold border-success" id="ed-cam" value="${r.veces_caminos ?? 0}" oninput="recalcModalRiego()">
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label small fw-bold mb-1">Tipo de Riego</label>
+                    <select class="form-select form-select-sm fw-bold" id="ed-tipo-riego">
+                        <option value="SOLO_AGUA" ${r.tipo_riego === 'SOLO_AGUA' ? 'selected' : ''}>💧 Solo Agua</option>
+                        <option value="FERTIRRIEGO" ${r.tipo_riego === 'FERTIRRIEGO' ? 'selected' : ''}>🧪 Con Comida (Fertirriego)</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Lluvia Día (mm)</label>
+                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ed-lluvia" value="${r.precipitacion_mm ?? 0}" oninput="recalcModalRiego()">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Evap / ETo (mm)</label>
+                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ed-evap" value="${r.evaporacion_mm ?? 0}" oninput="recalcModalRiego()">
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label small fw-bold mb-1">Observaciones</label>
+                    <input type="text" class="form-control form-control-sm" id="ed-obs" value="${(r.observaciones || '').replace(/"/g, '&quot;')}">
+                </div>
+            </div>
+            <div class="mt-3 p-2 rounded bg-light border d-flex justify-content-around flex-wrap gap-2 small fw-bold" id="ed-riego-preview"></div>
+        `;
+        recalcModalRiego();
+    }
+
+    if (!modalEditInst) {
+        modalEditInst = new bootstrap.Modal(document.getElementById('modal-editar-bitacora'));
+    }
+    modalEditInst.show();
+}
+
+function toggleModalGoterosFields() {
+    const esGot = document.getElementById('ed-muestra')?.value === 'GOTEROS';
+    document.getElementById('ed-goteros-box')?.classList.toggle('d-none', !esGot);
+}
+
+function recalcModalGoteros(param) {
+    const vals = [`ed-${param}-ini`, `ed-${param}-med`, `ed-${param}-fin`]
+        .map(id => document.getElementById(id)?.value)
+        .filter(v => v !== '' && v != null)
+        .map(v => parseFloat(v))
+        .filter(n => !isNaN(n));
+    if (vals.length > 0) {
+        const prom = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const out = document.getElementById(`ed-${param}`);
+        if (out) out.value = prom.toFixed(2);
+    }
+}
+
+function recalcModalRiego() {
+    const m = Math.max(0, parseFloat(document.getElementById('ed-min')?.value) || 0);
+    const c = Math.max(0, parseFloat(document.getElementById('ed-cam')?.value) || 0);
+    const ll = Math.max(0, parseFloat(document.getElementById('ed-lluvia')?.value) || 0);
+    const ev = Math.max(0, parseFloat(document.getElementById('ed-evap')?.value) || 0);
+    const gmm = m * FACTOR_GOTEO;
+    const cmm = c * FACTOR_CAMINOS;
+    const amm = ll + gmm + cmm;
+    const bmm = amm - ev;
+    const box = document.getElementById('ed-riego-preview');
+    if (box) {
+        box.innerHTML = `
+            <span style="color:#7C3AED;">Goteros: ${gmm.toFixed(2)} mm</span>
+            <span class="text-success">Caminos: ${cmm.toFixed(2)} mm</span>
+            <span class="text-primary">Aporte Total: ${amm.toFixed(2)} mm</span>
+            <span class="${bmm >= 0 ? 'text-success' : 'text-danger'}">Balance: ${bmm >= 0 ? '+' : ''}${bmm.toFixed(2)} mm</span>
+        `;
+    }
+}
+
+async function guardarEdicionBitacora() {
+    if (!editContext) return;
+    const btn = document.getElementById('btn-guardar-edicion');
+    btn.disabled = true;
+
+    let payload = {};
+    if (editContext.tipo === 'CONDUCTIVIDADES') {
+        const tmVal = document.getElementById('ed-muestra').value;
+        payload = {
+            fecha: document.getElementById('ed-fecha').value,
+            codigo_bloque: document.getElementById('ed-bloque').value,
+            tipo_muestra: tmVal,
+            ce: document.getElementById('ed-ce').value,
+            ce_inicio: tmVal === 'GOTEROS' ? (document.getElementById('ed-ce-ini')?.value || '') : '',
+            ce_medio: tmVal === 'GOTEROS' ? (document.getElementById('ed-ce-med')?.value || '') : '',
+            ce_final: tmVal === 'GOTEROS' ? (document.getElementById('ed-ce-fin')?.value || '') : '',
+            ph: document.getElementById('ed-ph').value,
+            ph_inicio: tmVal === 'GOTEROS' ? (document.getElementById('ed-ph-ini')?.value || '') : '',
+            ph_medio: tmVal === 'GOTEROS' ? (document.getElementById('ed-ph-med')?.value || '') : '',
+            ph_final: tmVal === 'GOTEROS' ? (document.getElementById('ed-ph-fin')?.value || '') : '',
+            nho2: document.getElementById('ed-nho2').value,
+            nho3: document.getElementById('ed-nho3').value,
+            aforo: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo')?.value || '') : '',
+            tipo_gotero: tmVal === 'GOTEROS' ? (document.getElementById('ed-tipo-gotero')?.value || '') : '',
+            producto_maestro: document.getElementById('ed-pm').value,
+            variedad: document.getElementById('ed-var').value,
+            edad_semanas: document.getElementById('ed-edad').value,
+            observacion: document.getElementById('ed-obs').value,
+        };
+    } else if (editContext.tipo === 'TENSIOMETROS') {
+        payload = {
+            fecha: document.getElementById('ed-fecha').value,
+            codigo_bloque: document.getElementById('ed-bloque').value,
+            profundidad_cm: document.getElementById('ed-prof').value,
+            tension_kpa: document.getElementById('ed-tension').value,
+            producto_maestro: document.getElementById('ed-pm').value,
+            variedad: document.getElementById('ed-var').value,
+            observacion: document.getElementById('ed-obs').value,
+        };
+    } else {
+        payload = {
+            min_goteo: document.getElementById('ed-min').value,
+            veces_caminos: document.getElementById('ed-cam').value,
+            tipo_riego: document.getElementById('ed-tipo-riego').value,
+            precipitacion_mm: document.getElementById('ed-lluvia').value,
+            evaporacion_mm: document.getElementById('ed-evap').value,
+            observaciones: document.getElementById('ed-obs').value,
+        };
+    }
+
+    try {
+        const res = await fetch(`/suelo-riego/api/bitacora/${editContext.tipo}/${editContext.id}/editar`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        }).then(r => r.json());
+        if (!res.ok) {
+            showBtToast(res.error || 'No se pudo actualizar.', true);
+            return;
+        }
+        modalEditInst.hide();
+        showBtToast(`✅ Registro #${editContext.id} actualizado correctamente en PostgreSQL.`);
+        await cargarBitacora(btPage);
+    } catch (e) {
+        showBtToast('Error al guardar edición: ' + e.message, true);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function eliminarRegistroBt(id) {
+    const r = btItemsCache.get(id);
+    const desc = r
+        ? (btTipo === 'RIEGOS'
+            ? `Bloque ${r.bloque} · Sem ${r.semana} (${r.dia} ${r.fecha || ''}) · Goteo ${r.min_goteo} min`
+            : `Bloque ${r.codigo_bloque} · Sem ${r.semana} (${r.fecha || ''})`)
+        : `#${id}`;
+    if (!confirm(`¿Seguro que deseas ELIMINAR este registro?\n\n${desc}\n\nEsta acción no se puede deshacer.`)) return;
+
+    try {
+        const res = await fetch(`/suelo-riego/api/bitacora/${btTipo}/${id}/eliminar`, { method: 'POST' }).then(x => x.json());
+        if (!res.ok) {
+            showBtToast(res.error || 'No se pudo eliminar.', true);
+            return;
+        }
+        showBtToast(`🗑️ ${res.mensaje || 'Registro eliminado.'}`);
+        await Promise.all([cargarFiltrosBitacora(), cargarBitacora(btPage)]);
+    } catch (e) {
+        showBtToast('Error eliminando: ' + e.message, true);
+    }
+}
+
+function exportarBitacoraExcel() {
+    window.location.href = `/suelo-riego/exportar/bitacora.xlsx?${_buildBtParams(1)}`;
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    actualizarUIControlesTipo();
+    await cargarFiltrosBitacora();
+    await cargarBitacora(1);
+});
+</script>
+{% endblock %}

@@ -69,12 +69,53 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-florsani_prod_secure_2026}@db:5432/${POSTGRES_DB:-florsani}}
       FLASK_DEBUG: ${FLASK_DEBUG:-false}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Estación Meteorológica (WeatherLink v2 + Supabase)
+      FINCA1_API_KEY: ${FINCA1_API_KEY:-}
+      FINCA1_API_SECRET: ${FINCA1_API_SECRET:-}
+      FINCA1_STATION_ID: ${FINCA1_STATION_ID:-}
+      FINCA2_API_KEY: ${FINCA2_API_KEY:-}
+      FINCA2_API_SECRET: ${FINCA2_API_SECRET:-}
+      FINCA2_STATION_ID: ${FINCA2_STATION_ID:-}
+      FINCA3_API_KEY: ${FINCA3_API_KEY:-}
+      FINCA3_API_SECRET: ${FINCA3_API_SECRET:-}
+      FINCA3_STATION_ID: ${FINCA3_STATION_ID:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_KEY: ${SUPABASE_KEY:-}
     ports:
       # Expuesto ÚNICAMENTE a Nginx en localhost del VPS (sin conflicto con 80, 8080, 5000)
       - "127.0.0.1:${APP_PORT:-8095}:${APP_PORT:-8095}"
     volumes:
       # Volumen persistente para archivos Excel subidos (Estado de Cultivo, etc.)
       - dw_florsani_uploads:/app/uploads
+    networks:
+      - dw_florsani_network
+
+  # ----------------------------------------------------------------------------
+  # 3. RECOLECTOR METEOROLÓGICO DIRECTO (WeatherLink API v2 -> PostgreSQL cada 5 min)
+  # ----------------------------------------------------------------------------
+  weather_collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dw_florsani_weather_collector
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "scripts/recolector_clima_postgres.py", "--loop", "--interval", "300"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-florsani_prod_secure_2026}@db:5432/${POSTGRES_DB:-florsani}}
+      WEATHER_POLL_SECONDS: ${WEATHER_POLL_SECONDS:-300}
+      FINCA1_API_KEY: ${FINCA1_API_KEY:-}
+      FINCA1_API_SECRET: ${FINCA1_API_SECRET:-}
+      FINCA1_STATION_ID: ${FINCA1_STATION_ID:-}
+      FINCA2_API_KEY: ${FINCA2_API_KEY:-}
+      FINCA2_API_SECRET: ${FINCA2_API_SECRET:-}
+      FINCA2_STATION_ID: ${FINCA2_STATION_ID:-}
+      FINCA3_API_KEY: ${FINCA3_API_KEY:-}
+      FINCA3_API_SECRET: ${FINCA3_API_SECRET:-}
+      FINCA3_STATION_ID: ${FINCA3_STATION_ID:-}
     networks:
       - dw_florsani_network
 

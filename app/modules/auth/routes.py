@@ -113,7 +113,13 @@ def permission_required(*perm_names):
                     'cosechas': 'Módulo de Cosechas y Rendimientos',
                     'fenogramas': 'Módulo de Fenogramas',
                     'recepcion_planta': 'Recepción de Planta (Descargue)',
-                    'calidad_planta': 'Revisión Calidad de Planta'
+                    'calidad_planta': 'Revisión Calidad de Planta',
+                    'conductividades': 'Conductividades (CE / pH / N)',
+                    'tensiometros': 'Tensiómetros',
+                    'riegos': 'Registro y Cálculo de Riegos (mm)',
+                    'analisis_satelital': 'Análisis Satelital (NDVI)',
+                    'estacion_meteorologica': 'Estación Meteorológica',
+                    'logistica_transporte': 'Logística y Transporte (Carretas y Viajes)',
                 }
                 needed = ", ".join([labels.get(p, p) for p in perm_names])
                 if is_api_request():
@@ -171,6 +177,8 @@ def login():
                     next_url = url_for('cosechas.index')
                 elif user.role in ('EVALUADOR_FENOGRAMA', 'OPERARIO'):
                     next_url = url_for('fenogramas.index')
+                elif user.role == 'TRACTORISTA' or (user.role != 'ADMIN' and set(user.permissions or []) == {'logistica_transporte'}):
+                    next_url = url_for('logistica_transporte.index')
                 elif user.role in ('BODEGUERO', 'BODEGA'):
                     next_url = url_for('bodega.salidas')
                 elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta'}:
@@ -179,6 +187,12 @@ def login():
                     next_url = url_for('recepcion_planta.calidad')
                 elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta', 'calidad_planta'}:
                     next_url = url_for('recepcion_planta.recepcion')
+                elif user.role != 'ADMIN' and set(user.permissions or []) == {'conductividades'}:
+                    next_url = url_for('suelo_riego.conductividades')
+                elif user.role != 'ADMIN' and set(user.permissions or []) == {'tensiometros'}:
+                    next_url = url_for('suelo_riego.tensiometros')
+                elif user.role != 'ADMIN' and set(user.permissions or []) <= {'calidad_planta', 'conductividades', 'tensiometros'} and user.permissions:
+                    next_url = url_for('recepcion_planta.calidad') if 'calidad_planta' in user.permissions else url_for('suelo_riego.conductividades')
                 else:
                     next_url = url_for('dashboard')
             return redirect(next_url)
