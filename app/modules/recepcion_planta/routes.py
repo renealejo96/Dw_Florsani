@@ -1,0 +1,1415 @@
+"""
+Blueprint Flask: Módulo de Recepción y Calidad de Planta (/recepcion-planta)
+Migrado 1:1 desde el proyecto Django calidad_planta al ERP agrícola Dw_Florsani.
+"""
+
+import base64
+import datetime
+import json
+import os
+import uuid
+from pathlib import Path
+from flask import (
+    Blueprint,
+    Response,
+    current_app,
+    jsonify,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+)
+from sqlalchemy.orm import selectinload
+from werkzeug.utils import secure_filename
+
+from app.extensions import db
+from app.modules.auth.routes import login_required, permission_required
+from app.shared.audit import record_audit
+from app.shared.models import User
+from app.shared.utils import get_local_now
+
+from app.modules.recepcion_planta.models import (
+    RecepcionCalificacionParametro,
+    RecepcionEvaluacionVariedad,
+    RecepcionFotoEvidencia,
+    RecepcionGuia,
+    RecepcionParametroCatalogo,
+    RecepcionPerfilUsuario,
+    RecepcionProductoMaestro,
+    RecepcionVariedadCatalogo,
+    calcular_semana_comercial,
+    fecha_actual_local,
+    slugify_text,
+)
+from app.modules.recepcion_planta.services.catalog_service import (
+    asegurar_semilla_catalogos,
+    cargar_maestro_pros,
+    cargar_responsables,
+    guardar_en_csv_maestro,
+    obtener_parametros_activos,
+)
+from app.modules.recepcion_planta.services.excel_service import (
+    generar_csv_recepciones,
+    generar_excel_recepciones,
+)
+from app.modules.recepcion_planta.services.ocr_service import escanear_guia_manuscrita
+
+recepcion_planta_bp = Blueprint('recepcion_planta', __name__)
+
+
+# ==============================================================================
+# UTILIDADES INTERNAS
+# ==============================================================================
+def _get_media_root() -> Path:
+    root = Path(current_app.config['UPLOAD_FOLDER']) / 'recepcion_evidencias'
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _save_evidence_bytes(rel_dir: str, filename: str, content: bytes) -> str:
+    root = _get_media_root()
+    target_dir = root / rel_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = secure_filename(filename) or f'evidencia_{uuid.uuid4().hex[:8]}.jpg'
+    target_path = target_dir / safe_name
+    with open(target_path, 'wb') as f:
+        f.write(content)
+    return f'{rel_dir}/{safe_name}'.replace('\\', '/')
+
+
+def _delete_evidence_file(rel_path: str):
+    if not rel_path:
+        return
+    try:
+        clean = rel_path.lstrip('/')
+        if clean.startswith('recepcion-planta/media/'):
+            clean = clean[len('recepcion-planta/media/'):]
+        full_path = _get_media_root() / clean
+        if full_path.exists() and full_path.is_file():
+            full_path.unlink()
+    except OSError:
+        pass
+
+
+def _get_current_user():
+    uid = session.get('user_id')
+    if not uid:
+        return None
+    return db.session.get(User, uid)
+
+
+def obtener_nombre_responsable(user) -> str:
+    if not user:
+        return ''
+    return (user.full_name or user.username or '').strip()
+
+
+def obtener_rol_usuario(user) -> str:
+    """
+    Retorna el perfil operativo del módulo basado en los permisos granulares del ERP:
+    - ADMIN: Administrador General (todo + pestaña Admin)
+    - AMBOS: Usuario con acceso tanto a Recepción (Descargue) como a Revisión Calidad
+    - DESCARGUE: Usuario con permiso exclusivo 'recepcion_planta' (Facturas + Conteo Físico + Reportes)
+    - CALIDAD: Usuario con permiso exclusivo 'calidad_planta' (Revisión Calidad 1-2-3 + Reportes)
+    """
+    if not user:
+        return 'CALIDAD'
+    if user.role == 'ADMIN':
+        return 'ADMIN'
+
+    tiene_rec = user.has_permission('recepcion_planta')
+    tiene_cal = user.has_permission('calidad_planta')
+    if tiene_rec and tiene_cal:
+        return 'AMBOS'
+    if tiene_rec and not tiene_cal:
+        return 'DESCARGUE'
+    if tiene_cal and not tiene_rec:
+        return 'CALIDAD'
+
+    perfil = RecepcionPerfilUsuario.query.filter_by(user_id=user.id).first()
+    if perfil and perfil.rol in ('ADMIN', 'DESCARGUE', 'CALIDAD'):
+        return perfil.rol
+    return 'CALIDAD'
+
+
+def verificar_es_admin(user) -> bool:
+    if not user:
+        return False
+    if user.role == 'ADMIN':
+        return True
+    return obtener_rol_usuario(user) == 'ADMIN'
+
+
+def generar_siguiente_codigo_guia(fecha: datetime.date = None) -> str:
+    if not fecha:
+        fecha = fecha_actual_local()
+    semana = calcular_semana_comercial(fecha)
+    prefijo = f'REC-{semana}-'
+    ultimo = (
+        RecepcionGuia.query
+        .filter(RecepcionGuia.codigo_guia.like(f'{prefijo}%'))
+        .order_by(RecepcionGuia.id.desc())
+        .first()
+    )
+    if ultimo:
+        try:
+            secuencia = int(ultimo.codigo_guia.split('-')[-1]) + 1
+        except ValueError:
+            secuencia = RecepcionGuia.query.count() + 1
+    else:
+        secuencia = 1
+    return f'{prefijo}{secuencia:03d}'
+
+
+def parsear_fecha(fecha_str: str) -> datetime.date:
+    if fecha_str:
+        try:
+            return datetime.date.fromisoformat(fecha_str.strip())
+        except ValueError:
+            pass
+    return fecha_actual_local()
+
+
+def serializar_recepcion(guia: RecepcionGuia) -> dict:
+    variedades_list = []
+    for v in guia.variedades:
+        params_list = [
+            {
+                'codigo': p.codigo_parametro,
+                'nombre': p.nombre_parametro,
+                'puntaje': p.puntaje,
+                'observacion': p.observacion or '',
+                'plantas_afectadas': p.plantas_afectadas,
+                'porcentaje_afectacion': p.porcentaje_afectacion,
+                'foto_url': p.foto_url,
+            }
+            for p in v.parametros
+        ]
+        try:
+            lotes_parsed = json.loads(v.detalle_lotes_json or '[]')
+        except ValueError:
+            lotes_parsed = []
+
+        variedades_list.append({
+            'id': v.id,
+            'variedad': v.variedad,
+            'tipo_contenedor': v.tipo_contenedor,
+            'plantas_factura': v.plantas_factura or v.plantas_recibidas,
+            'plantas_recibidas': v.plantas_recibidas,
+            'diferencia_plantas': v.plantas_recibidas - (v.plantas_factura or v.plantas_recibidas),
+            'contenedores_factura': v.contenedores_factura or v.contenedores_recibidos,
+            'contenedores_recibidos': v.contenedores_recibidos,
+            'diferencia_contenedores': v.contenedores_recibidos - (v.contenedores_factura or v.contenedores_recibidos),
+            'lotes': lotes_parsed,
+            'plantas_por_contenedor': v.plantas_por_contenedor,
+            'muestreo_diez_porciento_exacto': v.muestreo_diez_porciento_exacto,
+            'contenedores_a_revisar': v.contenedores_a_revisar,
+            'plantas_por_contenedor_muestreo': v.plantas_por_contenedor_muestreo,
+            'plantas_inicio': v.plantas_inicio,
+            'plantas_medio': v.plantas_medio,
+            'plantas_final': v.plantas_final,
+            'total_plantas_a_revisar': v.total_plantas_a_revisar,
+            'suma_puntos': v.suma_puntos,
+            'maximo_puntos': v.maximo_puntos,
+            'calificacion_variedad': v.calificacion_variedad,
+            'porcentaje_calidad': v.porcentaje_calidad,
+            'estado_calidad': v.estado_calidad,
+            'alerta_empaque': bool(v.alerta_empaque),
+            'observacion_general_variedad': v.observacion_general_variedad or '',
+            'parametros': params_list,
+        })
+
+    fecha_val = guia.fecha_recepcion
+    if isinstance(fecha_val, datetime.datetime):
+        fecha_val = fecha_val.date()
+
+    fotos_list = [f.to_dict() for f in guia.fotos]
+
+    return {
+        'id': guia.id,
+        'codigo_guia': guia.codigo_guia,
+        'numero_factura': guia.numero_factura or '',
+        'fecha_factura': guia.fecha_factura or '',
+        'fecha_recepcion': fecha_val.strftime('%d/%m/%Y') if fecha_val else '',
+        'fecha_iso': fecha_val.isoformat() if fecha_val else '',
+        'semana': guia.semana or calcular_semana_comercial(fecha_val),
+        'responsable': guia.responsable,
+        'responsable_descargue': guia.responsable_descargue or '',
+        'tiene_novedades_descargue': bool(guia.tiene_novedades_descargue),
+        'observaciones_descargue': guia.observaciones_descargue or '',
+        'producto_maestro': guia.producto_maestro,
+        'estado_flujo': guia.estado_flujo,
+        'observaciones_generales': guia.observaciones_generales or '',
+        'total_variedades_evaluadas': guia.total_variedades_evaluadas,
+        'total_plantas_recibidas': guia.total_plantas_recibidas,
+        'total_contenedores_recibidos': guia.total_contenedores_recibidos,
+        'total_contenedores_muestreados': guia.total_contenedores_muestreados,
+        'total_plantas_muestreadas': guia.total_plantas_muestreadas,
+        'calificacion_producto_maestro': guia.calificacion_producto_maestro,
+        'calificacion_ponderada_maestro': guia.calificacion_ponderada_maestro,
+        'porcentaje_calidad_maestro': guia.porcentaje_calidad_maestro,
+        'estado_calidad_maestro': guia.estado_calidad_maestro,
+        'alerta_empaque_critica': bool(guia.alerta_empaque_critica),
+        'variedades': variedades_list,
+        'fotos': fotos_list,
+    }
+
+
+# ==============================================================================
+# VISTA PRINCIPAL Y SERVICIO DE MEDIA
+# ==============================================================================
+def _render_modulo_recepcion(vista_inicial: str = None):
+    asegurar_semilla_catalogos()
+    user = _get_current_user()
+
+    maestro_dict, _ = cargar_maestro_pros()
+    parametros_activos = obtener_parametros_activos()
+    todos_parametros = [
+        p.to_dict()
+        for p in RecepcionParametroCatalogo.query
+        .order_by(RecepcionParametroCatalogo.orden.asc(), RecepcionParametroCatalogo.id.asc())
+        .all()
+    ]
+
+    fecha_hoy = fecha_actual_local()
+    semana_actual = calcular_semana_comercial(fecha_hoy)
+
+    recepciones_qs = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .order_by(RecepcionGuia.fecha_recepcion.desc(), RecepcionGuia.id.desc())
+        .limit(200)
+        .all()
+    )
+    recepciones_serializadas = [serializar_recepcion(r) for r in recepciones_qs]
+
+    responsable_actual = obtener_nombre_responsable(user)
+    rol_usuario = obtener_rol_usuario(user)
+    es_admin = verificar_es_admin(user)
+
+    # Determinar vista inicial respetando el submódulo clickeado en el sidebar y los permisos
+    if vista_inicial == 'calidad' and rol_usuario != 'DESCARGUE':
+        vista_default = 'calidad'
+    elif vista_inicial == 'facturas' and rol_usuario != 'CALIDAD':
+        vista_default = 'facturas'
+    elif rol_usuario == 'CALIDAD':
+        vista_default = 'calidad'
+    else:
+        vista_default = 'facturas'
+
+    perfiles_map = {p.user_id: p.rol for p in RecepcionPerfilUsuario.query.all()}
+    usuarios_lista = []
+    for u in User.query.filter_by(is_active=True).order_by(User.id.asc()).all():
+        if u.role == 'ADMIN':
+            r_codigo = 'ADMIN'
+        elif u.has_permission('recepcion_planta') and not u.has_permission('calidad_planta'):
+            r_codigo = 'DESCARGUE'
+        elif u.has_permission('calidad_planta') and not u.has_permission('recepcion_planta'):
+            r_codigo = 'CALIDAD'
+        else:
+            r_codigo = perfiles_map.get(u.id, 'CALIDAD')
+        r_display = RecepcionPerfilUsuario.ROL_CHOICES.get(r_codigo, r_codigo)
+        usuarios_lista.append({
+            'id': u.id,
+            'username': u.username,
+            'nombre_completo': u.full_name or u.username,
+            'es_admin': bool(u.role == 'ADMIN' or r_codigo == 'ADMIN'),
+            'rol': r_codigo,
+            'rol_display': r_display,
+        })
+
+    puede_volver_erp = bool(
+        user and (
+            user.role in ('ADMIN', 'AGRONOMO')
+            or any(p not in ('recepcion_planta', 'calidad_planta') for p in (user.permissions or []))
+        )
+    )
+
+    puede_recepcion = bool(user and (user.role == 'ADMIN' or user.has_permission('recepcion_planta')))
+    puede_calidad = bool(user and (user.role == 'ADMIN' or user.has_permission('calidad_planta')))
+
+    return render_template(
+        'recepcion_planta/index.html',
+        productos_maestros=list(maestro_dict.keys()),
+        maestro_variedades_json=json.dumps(maestro_dict, ensure_ascii=False),
+        responsable_actual=responsable_actual,
+        rol_usuario=rol_usuario,
+        vista_inicial=vista_default,
+        es_admin=es_admin,
+        puede_recepcion=puede_recepcion,
+        puede_calidad=puede_calidad,
+        puede_volver_erp=puede_volver_erp,
+        usuarios_json=json.dumps(usuarios_lista, ensure_ascii=False),
+        parametros=parametros_activos,
+        parametros_json=json.dumps(parametros_activos, ensure_ascii=False),
+        todos_parametros_json=json.dumps(todos_parametros, ensure_ascii=False),
+        fecha_hoy_iso=fecha_hoy.isoformat(),
+        semana_actual=semana_actual,
+        siguiente_guia=generar_siguiente_codigo_guia(fecha_hoy),
+        recepciones=recepciones_qs,
+        recepciones_json=json.dumps(recepciones_serializadas, ensure_ascii=False),
+        total_guias=RecepcionGuia.query.count(),
+    )
+
+
+@recepcion_planta_bp.route('/', strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def index():
+    return _render_modulo_recepcion(vista_inicial=None)
+
+
+@recepcion_planta_bp.route('/recepcion', strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def recepcion():
+    return _render_modulo_recepcion(vista_inicial='facturas')
+
+
+@recepcion_planta_bp.route('/calidad', strict_slashes=False)
+@login_required
+@permission_required('calidad_planta')
+def calidad():
+    return _render_modulo_recepcion(vista_inicial='calidad')
+
+
+@recepcion_planta_bp.route('/media/<path:filename>')
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def servir_media(filename):
+    return send_from_directory(str(_get_media_root()), filename)
+
+
+# ==============================================================================
+# API CATÁLOGO Y RECEPCIONES
+# ==============================================================================
+@recepcion_planta_bp.route('/api/catalogo/', methods=['GET'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_catalogo():
+    maestro_dict, _ = cargar_maestro_pros()
+    producto_filtro = (request.args.get('producto_maestro') or '').strip()
+
+    if producto_filtro:
+        variedades = maestro_dict.get(producto_filtro, [])
+        return jsonify({
+            'producto_maestro': producto_filtro,
+            'total_variedades': len(variedades),
+            'variedades': variedades,
+        })
+
+    return jsonify({
+        'productos_maestros': maestro_dict,
+        'responsables': cargar_responsables(),
+        'parametros': obtener_parametros_activos(),
+    })
+
+
+@recepcion_planta_bp.route('/api/recepciones/guardar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_guardar_recepcion():
+    asegurar_semilla_catalogos()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({'ok': False, 'error': 'Formato JSON inválido.'}), 400
+
+    user = _get_current_user()
+    responsable_usuario = obtener_nombre_responsable(user)
+    responsable = (payload.get('responsable') or responsable_usuario or '').strip()
+    producto_maestro_fallback = (payload.get('producto_maestro') or '').strip().upper()
+    fecha_obj = parsear_fecha(payload.get('fecha_recepcion') or '')
+    semana_explicit = (payload.get('semana') or '').strip()
+    semana_calc = semana_explicit if (semana_explicit.isdigit() and len(semana_explicit) == 4) else calcular_semana_comercial(fecha_obj)
+    codigo_guia_base = (payload.get('codigo_guia') or '').strip() or generar_siguiente_codigo_guia(fecha_obj)
+    numero_factura = (payload.get('numero_factura') or '').strip()
+    fecha_factura = (payload.get('fecha_factura') or '').strip()
+    observaciones_generales = (payload.get('observaciones_generales') or '').strip()
+    responsable_descargue = (payload.get('responsable_descargue') or '').strip()
+    tiene_novedades_descargue = bool(payload.get('tiene_novedades_descargue', False))
+    observaciones_descargue = (payload.get('observaciones_descargue') or '').strip()
+    estado_flujo = (payload.get('estado_flujo') or 'COMPLETADA').upper()
+    if estado_flujo not in ('EN_CONTEO', 'VALIDADO_DESCARGUE', 'COMPLETADA', 'CERRADA'):
+        estado_flujo = 'COMPLETADA'
+    modo_edicion_admin = bool(payload.get('modo_edicion_admin', False))
+    semana_actual_hoy = calcular_semana_comercial(fecha_actual_local())
+    es_admin_req = verificar_es_admin(user)
+
+    # Separación estricta de permisos por módulo (Recepción vs Calidad)
+    if not es_admin_req:
+        if estado_flujo in ('COMPLETADA', 'CERRADA') and not user.has_permission('calidad_planta'):
+            return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para calificar o cerrar calidad de planta.'}), 403
+        if estado_flujo == 'EN_CONTEO' and not user.has_permission('recepcion_planta'):
+            return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para modificar conteos de recepción/furgón.'}), 403
+
+    recepcion_id = payload.get('recepcion_id')
+    recepcion_ids_por_pm = payload.get('recepcion_ids_por_pm') or {}
+    preservar_variedades_previas = bool(payload.get('preservar_variedades_previas', False))
+    variedades_data = payload.get('variedades') or []
+
+    if not responsable:
+        return jsonify({'ok': False, 'error': 'No se identificó el Asegurador / Responsable.'}), 400
+    if not variedades_data:
+        return jsonify({'ok': False, 'error': 'Debe agregar al menos una variedad recibida.'}), 400
+
+    maestro_dict, _ = cargar_maestro_pros()
+    mapa_var_a_pm = {}
+    for pm_k, lista_v in maestro_dict.items():
+        for v_nom in lista_v:
+            mapa_var_a_pm[v_nom.upper()] = pm_k.upper()
+
+    grupos_por_pm = {}
+    for item in variedades_data:
+        nombre_var = (item.get('variedad') or '').strip().upper()
+        if not nombre_var:
+            continue
+        pm_item = (
+            (item.get('producto_maestro') or '').strip().upper()
+            or mapa_var_a_pm.get(nombre_var, '')
+            or producto_maestro_fallback
+            or 'GENERAL'
+        )
+        grupos_por_pm.setdefault(pm_item, []).append(item)
+
+    if not grupos_por_pm:
+        return jsonify({'ok': False, 'error': 'Debe confirmar al menos una variedad válida.'}), 400
+
+    parametros_activos = obtener_parametros_activos()
+    mapa_nombres_param = {p['codigo']: p['nombre'] for p in parametros_activos}
+
+    guias_guardadas = []
+    nuevos_ids_por_pm = dict(recepcion_ids_por_pm)
+
+    try:
+        total_grupos = len(grupos_por_pm)
+        now_dt = get_local_now()
+
+        for pm_actual, lista_items_pm in grupos_por_pm.items():
+            dif_pl_pm = False
+            dif_cont_pm = False
+            for it in lista_items_pm:
+                lotes_it = it.get('lotes') or []
+                if lotes_it:
+                    pl_rec_it = sum(int(l.get('plantas') or 0) for l in lotes_it)
+                    cont_rec_it = sum(int(l.get('contenedores') or 0) for l in lotes_it)
+                else:
+                    pl_rec_it = int(it.get('plantas_recibidas') or it.get('plantas') or 0)
+                    cont_rec_it = int(it.get('contenedores_recibidos') or it.get('contenedores') or 0)
+                pl_fac_it = int(it.get('plantas_factura') or pl_rec_it)
+                cont_fac_it = int(it.get('contenedores_factura') or cont_rec_it)
+                if pl_rec_it != pl_fac_it:
+                    dif_pl_pm = True
+                if cont_rec_it != cont_fac_it:
+                    dif_cont_pm = True
+
+            tiene_discrepancia_pm = dif_pl_pm or dif_cont_pm
+            variedades_nombres_pm = [it.get('variedad', '').lower() for it in lista_items_pm if it.get('variedad')]
+            obs_lower = observaciones_descargue.lower() if observaciones_descargue else ''
+            obs_menciona_pm = (pm_actual.lower() in obs_lower) or any(
+                v_nom in obs_lower for v_nom in variedades_nombres_pm if len(v_nom) > 3
+            )
+
+            if total_grupos == 1:
+                nov_descargue_pm = tiene_novedades_descargue or tiene_discrepancia_pm
+                obs_descargue_pm = observaciones_descargue
+            else:
+                if tiene_discrepancia_pm or obs_menciona_pm:
+                    nov_descargue_pm = True
+                    obs_descargue_pm = observaciones_descargue
+                else:
+                    nov_descargue_pm = False
+                    obs_descargue_pm = ''
+
+            guia = None
+            id_existente = nuevos_ids_por_pm.get(pm_actual) or (recepcion_id if total_grupos == 1 else None)
+            if id_existente:
+                guia = db.session.get(RecepcionGuia, int(id_existente))
+
+            if guia:
+                # Blindaje de integridad: una guía CERRADA (factura finalizada) o de semana anterior
+                # no puede modificarse desde la vista normal de Calidad; requiere entrar explícitamente
+                # en modo corrección desde 'Reportes y Resumen' con permiso del módulo (o como Admin).
+                es_semana_pasada = bool(guia.semana and semana_actual_hoy and str(guia.semana) < str(semana_actual_hoy))
+                esta_cerrada = (guia.estado_flujo == 'CERRADA')
+                tiene_perm_modulo = es_admin_req or (
+                    user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA')
+                    else user.has_permission('recepcion_planta')
+                )
+                if (esta_cerrada or es_semana_pasada) and not (tiene_perm_modulo and modo_edicion_admin):
+                    db.session.rollback()
+                    return jsonify({
+                        'ok': False,
+                        'bloqueada': True,
+                        'error': (
+                            f"La factura/guía {guia.codigo_guia} (Sem {guia.semana}) ya está finalizada o pertenece a una semana anterior. "
+                            "Para corregirla, entra desde la pestaña 'Reportes y Resumen'."
+                        ),
+                    }), 403
+
+                guia.fecha_recepcion = fecha_obj
+                guia.semana = semana_calc
+                guia.responsable = responsable
+                guia.producto_maestro = pm_actual
+                if numero_factura:
+                    guia.numero_factura = numero_factura[:140]
+                if fecha_factura:
+                    guia.fecha_factura = fecha_factura[:120]
+                guia.observaciones_generales = observaciones_generales
+                if responsable_descargue:
+                    guia.responsable_descargue = responsable_descargue
+                guia.tiene_novedades_descargue = nov_descargue_pm
+                guia.observaciones_descargue = obs_descargue_pm
+                guia.estado_flujo = estado_flujo
+                if user:
+                    guia.usuario_id = user.id
+
+                if preservar_variedades_previas:
+                    nombres_entrantes = {
+                        (it.get('variedad') or '').strip().upper()
+                        for it in lista_items_pm
+                        if (it.get('variedad') or '').strip()
+                    }
+                    for v_old in list(guia.variedades):
+                        if v_old.variedad in nombres_entrantes:
+                            db.session.delete(v_old)
+                else:
+                    for v_old in list(guia.variedades):
+                        db.session.delete(v_old)
+                db.session.flush()
+            else:
+                sufijo_pm = f'-{pm_actual[:3]}' if total_grupos > 1 else ''
+                cod_candidato = f'{codigo_guia_base}{sufijo_pm}'
+                if RecepcionGuia.query.filter_by(codigo_guia=cod_candidato).first():
+                    cod_candidato = f'{cod_candidato}-{RecepcionGuia.query.count() + 1:02d}'
+                guia = RecepcionGuia(
+                    codigo_guia=cod_candidato,
+                    numero_factura=numero_factura[:140],
+                    fecha_factura=fecha_factura[:120],
+                    fecha_recepcion=fecha_obj,
+                    semana=semana_calc,
+                    usuario_id=user.id if user else None,
+                    responsable=responsable,
+                    responsable_descargue=responsable_descargue or responsable,
+                    producto_maestro=pm_actual,
+                    observaciones_generales=observaciones_generales,
+                    tiene_novedades_descargue=nov_descargue_pm,
+                    observaciones_descargue=obs_descargue_pm,
+                    estado_flujo=estado_flujo,
+                )
+                db.session.add(guia)
+                db.session.flush()
+
+            # Consolidar items que vengan con la MISMA variedad (ej. G5 escrita 2 veces en la misma factura
+            # por 2 proveedores distintos): sumar sus lotes, plantas y contenedores en lugar de duplicar o perder uno.
+            items_consolidados_pm = []
+            mapa_var_consol = {}
+            for raw_item in lista_items_pm:
+                nombre_var = (raw_item.get('variedad') or '').strip().upper()
+                if not nombre_var:
+                    continue
+                lotes_raw = raw_item.get('lotes') or []
+                if not lotes_raw:
+                    pl_tmp = int(raw_item.get('plantas_recibidas') or raw_item.get('plantas') or 0)
+                    ct_tmp = int(raw_item.get('contenedores_recibidos') or raw_item.get('contenedores') or 0)
+                    tc_tmp = (raw_item.get('tipo_contenedor') or 'BANDEJA').upper()
+                    lotes_raw = [{
+                        'guia_camion': numero_factura or codigo_guia_base,
+                        'fecha_factura': fecha_factura,
+                        'tipo_contenedor': tc_tmp if tc_tmp in ('BANDEJA', 'GAVETA') else 'BANDEJA',
+                        'plantas': pl_tmp,
+                        'contenedores': ct_tmp,
+                    }]
+                pl_fac_raw = int(raw_item.get('plantas_factura') or raw_item.get('plantas_guia') or sum(int(l.get('plantas') or 0) for l in lotes_raw) or 0)
+                ct_fac_raw = int(raw_item.get('contenedores_factura') or raw_item.get('contenedores_guia') or sum(int(l.get('contenedores') or 0) for l in lotes_raw) or 0)
+
+                if nombre_var in mapa_var_consol:
+                    target = mapa_var_consol[nombre_var]
+                    target['lotes'].extend(lotes_raw)
+                    target['plantas_factura'] = int(target.get('plantas_factura') or 0) + pl_fac_raw
+                    target['contenedores_factura'] = int(target.get('contenedores_factura') or 0) + ct_fac_raw
+                    obs_extra = (raw_item.get('observacion_general') or '').strip()
+                    if obs_extra and obs_extra not in (target.get('observacion_general') or ''):
+                        target['observacion_general'] = ' | '.join(filter(None, [target.get('observacion_general', ''), obs_extra]))
+                    if not target.get('parametros') and raw_item.get('parametros'):
+                        target['parametros'] = raw_item.get('parametros')
+                else:
+                    copia = dict(raw_item)
+                    copia['variedad'] = nombre_var
+                    copia['lotes'] = list(lotes_raw)
+                    copia['plantas_factura'] = pl_fac_raw
+                    copia['contenedores_factura'] = ct_fac_raw
+                    mapa_var_consol[nombre_var] = copia
+                    items_consolidados_pm.append(copia)
+
+            for item in items_consolidados_pm:
+                nombre_var = item['variedad']
+                lotes = item.get('lotes') or []
+                if lotes:
+                    plantas_recibidas = sum(int(l.get('plantas') or 0) for l in lotes)
+                    contenedores_recibidos = sum(int(l.get('contenedores') or 0) for l in lotes)
+                    tipos_lotes = {
+                        (l.get('tipo_contenedor') or 'BANDEJA').upper()
+                        for l in lotes
+                        if int(l.get('contenedores') or 0) > 0 or int(l.get('plantas') or 0) > 0
+                    }
+                    if len(tipos_lotes) > 1:
+                        tipo_contenedor = 'MIXTO'
+                    elif len(tipos_lotes) == 1:
+                        tipo_contenedor = next(iter(tipos_lotes))
+                    else:
+                        tipo_contenedor = (item.get('tipo_contenedor') or 'BANDEJA').upper()
+                else:
+                    plantas_recibidas = int(item.get('plantas_recibidas') or 0)
+                    contenedores_recibidos = int(item.get('contenedores_recibidos') or 0)
+                    tipo_contenedor = (item.get('tipo_contenedor') or 'BANDEJA').upper()
+
+                if tipo_contenedor not in ('BANDEJA', 'GAVETA', 'MIXTO'):
+                    tipo_contenedor = 'BANDEJA'
+
+                # En estado EN_CONTEO (carga inicial de factura) permitir guardar variedades aunque aún no se cuenten las bandejas/gavetas
+                if estado_flujo == 'EN_CONTEO':
+                    if plantas_recibidas <= 0 and contenedores_recibidos <= 0:
+                        continue
+                else:
+                    if plantas_recibidas <= 0 or contenedores_recibidos <= 0:
+                        continue
+
+                plantas_factura = int(item.get('plantas_factura') or item.get('plantas_guia') or plantas_recibidas or 0)
+                contenedores_factura = int(item.get('contenedores_factura') or item.get('contenedores_guia') or contenedores_recibidos or 0)
+
+                eval_var = RecepcionEvaluacionVariedad(
+                    recepcion_id=guia.id,
+                    variedad=nombre_var,
+                    tipo_contenedor=tipo_contenedor,
+                    plantas_factura=plantas_factura,
+                    plantas_recibidas=plantas_recibidas,
+                    contenedores_factura=contenedores_factura,
+                    contenedores_recibidos=contenedores_recibidos,
+                    detalle_lotes_json=json.dumps(lotes, ensure_ascii=False),
+                    observacion_general_variedad=(item.get('observacion_general') or '').strip(),
+                )
+                eval_var.calcular_muestreo()
+                db.session.add(eval_var)
+                db.session.flush()
+
+                parametros_ingresados = item.get('parametros') or {}
+                suma_puntos = 0
+                alerta_empaque = False
+
+                for param_def in parametros_activos:
+                    cod = param_def['codigo']
+                    datos_p = parametros_ingresados.get(cod) or {}
+                    try:
+                        puntaje = int(datos_p.get('puntaje', 3))
+                    except (ValueError, TypeError):
+                        puntaje = 3
+                    puntaje = max(1, min(3, puntaje))
+                    obs = (datos_p.get('observacion') or '').strip()
+
+                    try:
+                        plantas_afectadas = max(0, int(datos_p.get('plantas_afectadas') or 0))
+                    except (ValueError, TypeError):
+                        plantas_afectadas = 0
+
+                    try:
+                        porcentaje_afectacion = max(0.0, float(datos_p.get('porcentaje_afectacion') or 0.0))
+                    except (ValueError, TypeError):
+                        porcentaje_afectacion = 0.0
+
+                    if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
+                        porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
+
+                    suma_puntos += puntaje
+                    if cod == 'empaque' and puntaje == 1:
+                        alerta_empaque = True
+
+                    foto_path_rel = ''
+                    foto_b64 = datos_p.get('foto_base64')
+                    if foto_b64 and isinstance(foto_b64, str) and ';base64,' in foto_b64:
+                        try:
+                            formato, imgstr = foto_b64.split(';base64,', 1)
+                            ext = formato.split('/')[-1].lower() if '/' in formato else 'jpg'
+                            if ext not in ('jpg', 'jpeg', 'png', 'webp'):
+                                ext = 'jpg'
+                            rel_dir = f"parametros/{now_dt.strftime('%Y/%m')}"
+                            nombre_archivo = f"evid_{cod}_{eval_var.id}_{now_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}.{ext}"
+                            foto_path_rel = _save_evidence_bytes(rel_dir, nombre_archivo, base64.b64decode(imgstr))
+                        except Exception:
+                            foto_path_rel = ''
+                    else:
+                        existing_url = (datos_p.get('foto_url') or '').strip()
+                        if existing_url.startswith('/recepcion-planta/media/'):
+                            foto_path_rel = existing_url[len('/recepcion-planta/media/'):]
+
+                    cal_p = RecepcionCalificacionParametro(
+                        evaluacion_variedad_id=eval_var.id,
+                        codigo_parametro=cod,
+                        nombre_parametro=mapa_nombres_param.get(cod, cod),
+                        puntaje=puntaje,
+                        observacion=obs,
+                        plantas_afectadas=plantas_afectadas,
+                        porcentaje_afectacion=porcentaje_afectacion,
+                        foto_path=foto_path_rel,
+                    )
+                    db.session.add(cal_p)
+
+                total_params = max(1, len(parametros_activos))
+                calificacion_var = round(suma_puntos / total_params, 2)
+                porcentaje_var = round((calificacion_var / 3.0) * 100.0, 1)
+
+                if calificacion_var >= 2.60:
+                    estado_var = 'MUY_BUENO'
+                elif calificacion_var >= 1.85:
+                    estado_var = 'REGULAR'
+                else:
+                    estado_var = 'MUY_MALO'
+
+                eval_var.suma_puntos = suma_puntos
+                eval_var.maximo_puntos = total_params * 3
+                eval_var.calificacion_variedad = calificacion_var
+                eval_var.porcentaje_calidad = porcentaje_var
+                eval_var.estado_calidad = estado_var
+                eval_var.alerta_empaque = alerta_empaque
+
+            db.session.flush()
+            db.session.refresh(guia)
+            if not guia.variedades:
+                db.session.delete(guia)
+                continue
+
+            guia.recalcular_consolidado()
+            nuevos_ids_por_pm[pm_actual] = guia.id
+            guias_guardadas.append(guia)
+
+        if not guias_guardadas:
+            db.session.rollback()
+            return jsonify({
+                'ok': False,
+                'error': 'Las variedades deben tener cantidades mayores a 0 en plantas y gavetas/bandejas.',
+            }), 400
+
+        db.session.commit()
+    except Exception as ex:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': f'Error guardando recepción: {ex}'}), 500
+
+    # Refrescar relaciones para serialización limpia
+    guias_refrescadas = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter(RecepcionGuia.id.in_([g.id for g in guias_guardadas]))
+        .all()
+    )
+    mapa_ref = {g.id: g for g in guias_refrescadas}
+    guias_ordenadas = [mapa_ref[g.id] for g in guias_guardadas if g.id in mapa_ref]
+    guia_principal = guias_ordenadas[0]
+
+    record_audit(
+        'RECEPCION_PLANTA',
+        'SAVE_GUIA',
+        'RecepcionGuia',
+        guia_principal.id,
+        user=session.get('username', 'sistema'),
+        details={'ids': [g.id for g in guias_ordenadas], 'estado_flujo': guia_principal.estado_flujo},
+    )
+
+    resumen_pms = ', '.join(f'{g.producto_maestro} ({g.porcentaje_calidad_maestro:.1f}%)' for g in guias_ordenadas)
+    if estado_flujo == 'VALIDADO_DESCARGUE':
+        msg = f'Descargue validado y enviado a Calidad ({resumen_pms}).'
+    elif estado_flujo == 'EN_CONTEO':
+        msg = f'Conteo guardado en Descargue ({resumen_pms}).'
+    else:
+        msg = f'Recepción guardada: {resumen_pms}.'
+
+    return jsonify({
+        'ok': True,
+        'mensaje': msg,
+        'recepcion_id': guia_principal.id,
+        'recepcion_ids_por_pm': nuevos_ids_por_pm,
+        'ids_guardados': [g.id for g in guias_ordenadas],
+        'estado_flujo': guia_principal.estado_flujo,
+        'recepcion': serializar_recepcion(guia_principal),
+        'recepciones': [serializar_recepcion(g) for g in guias_ordenadas],
+        'siguiente_guia': generar_siguiente_codigo_guia(fecha_obj),
+    })
+
+
+@recepcion_planta_bp.route('/api/recepciones/<int:pk>/', methods=['GET'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_detalle_recepcion(pk):
+    guia = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter_by(id=pk)
+        .first_or_404()
+    )
+    return jsonify({'ok': True, 'recepcion': serializar_recepcion(guia)})
+
+
+@recepcion_planta_bp.route('/api/recepciones/<int:pk>/eliminar/', methods=['DELETE', 'POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_eliminar_recepcion(pk):
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede eliminar facturas o guías.'}), 403
+    guia = RecepcionGuia.query.filter_by(id=pk).first_or_404()
+    codigo = guia.codigo_guia
+    for f in guia.fotos:
+        _delete_evidence_file(f.imagen_path)
+    for v in guia.variedades:
+        for p in v.parametros:
+            _delete_evidence_file(p.foto_path)
+    db.session.delete(guia)
+    db.session.commit()
+    record_audit('RECEPCION_PLANTA', 'DELETE_GUIA', 'RecepcionGuia', pk, user=session.get('username', 'sistema'), details={'codigo': codigo})
+    return jsonify({'ok': True, 'mensaje': f'Guía {codigo} eliminada.'})
+
+
+@recepcion_planta_bp.route('/api/facturas/eliminar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_eliminar_factura_lote():
+    """
+    Permite al Admin eliminar una factura completa (todos sus Productos Maestros / guías asociadas)
+    directamente desde el menú principal de Cargar Facturas.
+    """
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede eliminar facturas.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    ids_raw = data.get('ids') or []
+    ids = [int(x) for x in ids_raw if str(x).isdigit()]
+    numero_factura = (data.get('numero_factura') or '').strip()
+
+    if not ids:
+        return jsonify({'ok': False, 'error': 'No se indicaron registros de factura para eliminar.'}), 400
+
+    guias = RecepcionGuia.query.filter(RecepcionGuia.id.in_(ids)).all()
+    if not guias:
+        return jsonify({'ok': False, 'error': 'La factura ya no existe en la base de datos.'}), 404
+
+    codigos = []
+    for guia in guias:
+        codigos.append(guia.codigo_guia)
+        for f in guia.fotos:
+            _delete_evidence_file(f.imagen_path)
+        for v in guia.variedades:
+            for p in v.parametros:
+                _delete_evidence_file(p.foto_path)
+        db.session.delete(guia)
+    db.session.commit()
+
+    record_audit(
+        'RECEPCION_PLANTA',
+        'DELETE_FACTURA',
+        'RecepcionGuia',
+        ids[0],
+        user=session.get('username', 'admin'),
+        details={'numero_factura': numero_factura, 'ids': ids, 'codigos': codigos},
+    )
+    return jsonify({
+        'ok': True,
+        'ids_eliminados': ids,
+        'mensaje': f"Factura #{numero_factura or codigos[0]} eliminada ({len(codigos)} registro(s)).",
+    })
+
+
+@recepcion_planta_bp.route('/api/facturas/finalizar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('calidad_planta')
+def api_finalizar_calificacion_factura():
+    """
+    Finaliza y cierra definitivamente la calificación de una factura completa (todos sus Productos Maestros).
+    Una vez cerrada (estado_flujo='CERRADA'), queda en Solo Lectura en Calidad y solo puede editarla el Admin.
+    """
+    data = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    numero_factura = (data.get('numero_factura') or '').strip()
+
+    if not ids:
+        return jsonify({'ok': False, 'error': 'No se indicaron guías de factura para finalizar.'}), 400
+
+    guias = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter(RecepcionGuia.id.in_(ids))
+        .all()
+    )
+    if not guias:
+        return jsonify({'ok': False, 'error': 'No se encontraron registros para esa factura.'}), 404
+
+    pendientes = [g.producto_maestro for g in guias if g.estado_flujo not in ('COMPLETADA', 'CERRADA')]
+    if pendientes:
+        return jsonify({
+            'ok': False,
+            'error': f"Aún faltan productos por guardar antes de finalizar la factura: {', '.join(pendientes)}.",
+        }), 400
+
+    for g in guias:
+        g.estado_flujo = 'CERRADA'
+    db.session.commit()
+
+    record_audit(
+        'RECEPCION_PLANTA',
+        'FINALIZAR_FACTURA',
+        'RecepcionGuia',
+        guias[0].id,
+        user=session.get('username', 'sistema'),
+        details={'numero_factura': numero_factura, 'ids': ids},
+    )
+    return jsonify({
+        'ok': True,
+        'mensaje': f"🔒 Calificación de Factura #{numero_factura or guias[0].numero_factura} finalizada y cerrada.",
+        'recepciones': [serializar_recepcion(g) for g in guias],
+    })
+
+
+@recepcion_planta_bp.route('/api/facturas/reabrir/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_reabrir_factura_admin():
+    """
+    Permite al Administrador reabrir una factura CERRADA para volverla editable.
+    """
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede reabrir una factura cerrada.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    numero_factura = (data.get('numero_factura') or '').strip()
+    if not ids:
+        return jsonify({'ok': False, 'error': 'No se indicaron registros para reabrir.'}), 400
+
+    guias = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter(RecepcionGuia.id.in_(ids))
+        .all()
+    )
+    for g in guias:
+        if g.estado_flujo == 'CERRADA':
+            g.estado_flujo = 'COMPLETADA'
+    db.session.commit()
+
+    record_audit(
+        'RECEPCION_PLANTA',
+        'REABRIR_FACTURA',
+        'RecepcionGuia',
+        guias[0].id if guias else None,
+        user=session.get('username', 'admin'),
+        details={'numero_factura': numero_factura, 'ids': ids},
+    )
+    return jsonify({
+        'ok': True,
+        'mensaje': f"🔓 Factura #{numero_factura} reabierta para edición.",
+        'recepciones': [serializar_recepcion(g) for g in guias],
+    })
+
+
+# ==============================================================================
+# ENDPOINTS EXCLUSIVOS DEL ADMINISTRADOR (USUARIOS, PARÁMETROS Y PRODUCTOS)
+# ==============================================================================
+@recepcion_planta_bp.route('/api/admin/usuarios/crear/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_crear_usuario():
+    user = _get_current_user()
+    if not verificar_es_admin(user):
+        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede gestionar usuarios.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    username = slugify_text((data.get('username') or '').strip()).replace('-', '')
+    nombre_completo = (data.get('nombre_completo') or '').strip()
+    password = (data.get('password') or '1234').strip()
+    rol = (data.get('rol') or '').strip().upper()
+    es_admin = bool(data.get('es_admin', False))
+    if rol not in ('ADMIN', 'DESCARGUE', 'CALIDAD'):
+        rol = 'ADMIN' if es_admin else 'CALIDAD'
+    es_admin = (rol == 'ADMIN')
+
+    if not username or not nombre_completo:
+        return jsonify({'ok': False, 'error': 'Ingrese usuario y nombre completo del responsable.'}), 400
+
+    if User.query.filter(db.func.lower(User.username) == username.lower()).first():
+        return jsonify({'ok': False, 'error': f"El usuario '{username}' ya existe."}), 400
+
+    erp_role = 'ADMIN' if es_admin else 'USUARIO'
+    if rol == 'ADMIN':
+        perms_iniciales = ['recepcion_planta', 'calidad_planta']
+    elif rol == 'DESCARGUE':
+        perms_iniciales = ['recepcion_planta']
+    else:
+        perms_iniciales = ['calidad_planta']
+
+    nuevo = User(
+        username=username,
+        full_name=nombre_completo,
+        role=erp_role,
+        finca_id=1,
+        fincas_permitidas_json='[1]',
+        permissions=perms_iniciales,
+        is_active=True,
+    )
+    nuevo.set_password(password)
+    db.session.add(nuevo)
+    db.session.flush()
+
+    db.session.add(RecepcionPerfilUsuario(user_id=nuevo.id, rol=rol))
+    db.session.commit()
+
+    rol_display = RecepcionPerfilUsuario.ROL_CHOICES.get(rol, rol)
+    record_audit('RECEPCION_PLANTA', 'CREATE_USER', 'User', nuevo.id, user=session.get('username', 'admin'), details={'username': username, 'rol': rol})
+    return jsonify({
+        'ok': True,
+        'mensaje': f"Usuario '{username}' ({nombre_completo}) creado con rol '{rol_display}'.",
+        'usuario': {
+            'id': nuevo.id,
+            'username': nuevo.username,
+            'nombre_completo': nuevo.full_name,
+            'es_admin': es_admin,
+            'rol': rol,
+            'rol_display': rol_display,
+        },
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/usuarios/<int:pk>/cambiar-rol/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_cambiar_rol_usuario(pk):
+    current = _get_current_user()
+    if not verificar_es_admin(current):
+        return jsonify({'ok': False, 'error': 'Permiso denegado.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    u = db.session.get(User, pk)
+    if not u:
+        return jsonify({'ok': False, 'error': 'Usuario no encontrado.'}), 404
+
+    rol = (data.get('rol') or '').strip().upper()
+    if rol not in ('ADMIN', 'DESCARGUE', 'CALIDAD'):
+        return jsonify({'ok': False, 'error': 'Rol no válido.'}), 400
+
+    perfil = RecepcionPerfilUsuario.query.filter_by(user_id=u.id).first()
+    if not perfil:
+        perfil = RecepcionPerfilUsuario(user_id=u.id, rol=rol)
+        db.session.add(perfil)
+    else:
+        perfil.rol = rol
+
+    # Sincronizar permisos ERP según el sub-rol elegido
+    perms = [p for p in (u.permissions or []) if p not in ('recepcion_planta', 'calidad_planta')]
+    if rol == 'ADMIN':
+        perms.extend(['recepcion_planta', 'calidad_planta'])
+    elif rol == 'DESCARGUE':
+        perms.append('recepcion_planta')
+    else:
+        perms.append('calidad_planta')
+    u.permissions = perms
+
+    db.session.commit()
+    rol_display = RecepcionPerfilUsuario.ROL_CHOICES.get(rol, rol)
+    return jsonify({
+        'ok': True,
+        'mensaje': f"Rol de @{u.username} actualizado a '{rol_display}'.",
+        'rol': rol,
+        'rol_display': rol_display,
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/usuarios/<int:pk>/eliminar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_eliminar_usuario(pk):
+    current = _get_current_user()
+    if not verificar_es_admin(current):
+        return jsonify({'ok': False, 'error': 'Permiso denegado.'}), 403
+
+    u = db.session.get(User, pk)
+    if not u:
+        return jsonify({'ok': False, 'error': 'Usuario no encontrado.'}), 404
+    if u.username == 'admin' or (current and u.id == current.id):
+        return jsonify({'ok': False, 'error': 'No puedes eliminar tu propio usuario Administrador.'}), 400
+
+    db.session.delete(u)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': 'Usuario eliminado.'})
+
+
+@recepcion_planta_bp.route('/api/admin/parametros/crear/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_crear_parametro():
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede crear parámetros.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    nombre = (data.get('nombre') or '').strip()
+    descripcion = (data.get('descripcion') or '').strip()
+    sugerencias_csv = (data.get('sugerencias_csv') or '').strip()
+    es_critico = bool(data.get('es_critico', False))
+
+    if not nombre:
+        return jsonify({'ok': False, 'error': 'Ingrese el nombre del nuevo parámetro de calidad.'}), 400
+
+    orden_sig = RecepcionParametroCatalogo.query.count() + 1
+    nuevo_p = RecepcionParametroCatalogo(
+        codigo=RecepcionParametroCatalogo.generar_codigo_unico(nombre),
+        nombre=nombre,
+        nombre_corto=nombre[:22],
+        descripcion=descripcion or 'Parámetro de control de calidad en recepción.',
+        sugerencias_csv=sugerencias_csv,
+        es_critico=es_critico,
+        orden=orden_sig,
+        activo=True,
+    )
+    db.session.add(nuevo_p)
+    db.session.commit()
+
+    return jsonify({
+        'ok': True,
+        'mensaje': f"Parámetro '{nuevo_p.nombre}' agregado correctamente.",
+        'parametro': nuevo_p.to_dict(),
+        'parametros_activos': obtener_parametros_activos(),
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/parametros/<int:pk>/toggle/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_toggle_parametro(pk):
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Permiso denegado.'}), 403
+
+    p = db.session.get(RecepcionParametroCatalogo, pk)
+    if not p:
+        return jsonify({'ok': False, 'error': 'Parámetro no encontrado.'}), 404
+    p.activo = not p.activo
+    db.session.commit()
+
+    return jsonify({
+        'ok': True,
+        'activo': p.activo,
+        'parametros_activos': obtener_parametros_activos(),
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/productos/crear/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_crear_producto_variedad():
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede gestionar productos y variedades.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    nombre_pm = (data.get('producto_maestro') or '').strip().upper()
+    variedades_raw = (data.get('variedades') or '').strip().upper()
+
+    if not nombre_pm:
+        return jsonify({'ok': False, 'error': 'Ingrese el nombre del Producto Maestro.'}), 400
+
+    pm_obj = RecepcionProductoMaestro.query.filter_by(nombre=nombre_pm).first()
+    if not pm_obj:
+        pm_obj = RecepcionProductoMaestro(nombre=nombre_pm, activo=True)
+        db.session.add(pm_obj)
+        db.session.flush()
+    else:
+        pm_obj.activo = True
+
+    variedades_creadas = []
+    if variedades_raw:
+        partes = [v.strip() for v in variedades_raw.replace(';', ',').split(',') if v.strip()]
+        for nombre_v in partes:
+            v_obj = RecepcionVariedadCatalogo.query.filter_by(
+                producto_maestro_id=pm_obj.id,
+                nombre=nombre_v,
+            ).first()
+            if not v_obj:
+                v_obj = RecepcionVariedadCatalogo(
+                    producto_maestro_id=pm_obj.id,
+                    nombre=nombre_v,
+                    activo=True,
+                )
+                db.session.add(v_obj)
+            else:
+                v_obj.activo = True
+            guardar_en_csv_maestro(nombre_pm, nombre_v)
+            variedades_creadas.append(nombre_v)
+
+    db.session.commit()
+    maestro_dict, _ = cargar_maestro_pros()
+
+    return jsonify({
+        'ok': True,
+        'mensaje': f"Producto Maestro '{nombre_pm}' actualizado con {len(variedades_creadas)} variedad(es).",
+        'maestro_variedades': maestro_dict,
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/limpiar-pruebas/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_admin_limpiar_recepciones_prueba():
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({
+            'ok': False,
+            'error': 'Permiso denegado. Solo el Administrador puede limpiar datos de prueba.',
+        }), 403
+
+    guias = RecepcionGuia.query.all()
+    total_borradas = len(guias)
+    for f in RecepcionFotoEvidencia.query.all():
+        _delete_evidence_file(f.imagen_path)
+    for p in RecepcionCalificacionParametro.query.all():
+        _delete_evidence_file(p.foto_path)
+    for g in guias:
+        db.session.delete(g)
+    db.session.commit()
+
+    siguiente = generar_siguiente_codigo_guia(fecha_actual_local())
+    return jsonify({
+        'ok': True,
+        'mensaje': (
+            f'Se eliminaron {total_borradas} recepción(es) y fotos de prueba. '
+            'Tus usuarios, parámetros y productos quedaron intactos.'
+        ),
+        'siguiente_guia': siguiente,
+    })
+
+
+# ==============================================================================
+# FOTOS DE EVIDENCIA Y ESCANEO DE GUÍAS FÍSICAS (OCR GEMINI VISION)
+# ==============================================================================
+@recepcion_planta_bp.route('/api/recepciones/<int:pk>/fotos/subir/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_subir_foto_evidencia(pk):
+    guia = RecepcionGuia.query.filter_by(id=pk).first_or_404()
+    archivos = request.files.getlist('fotos')
+    if not archivos and 'foto' in request.files:
+        archivos = [request.files['foto']]
+    archivos = [a for a in archivos if a and a.filename]
+
+    if not archivos:
+        return jsonify({'ok': False, 'error': 'Selecciona o toma al menos una foto.'}), 400
+
+    variedad = (request.form.get('variedad') or '').strip().upper()
+    tipo_foto = (request.form.get('tipo_foto') or 'CALIDAD').strip().upper()
+    if tipo_foto not in ('CALIDAD', 'GUIA_FISICA'):
+        tipo_foto = 'CALIDAD'
+    comentario = (request.form.get('comentario') or '').strip()[:240]
+
+    now_dt = get_local_now()
+    rel_dir = f"guias/{now_dt.strftime('%Y/%m')}"
+    creadas = []
+
+    for arch in archivos:
+        ext = os.path.splitext(arch.filename or '')[1].lower() or '.jpg'
+        if ext not in ('.jpg', '.jpeg', '.png', '.webp', '.gif'):
+            ext = '.jpg'
+        fname = f"guia_{guia.id}_{tipo_foto.lower()}_{now_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:5]}{ext}"
+        rel_path = _save_evidence_bytes(rel_dir, fname, arch.read())
+        f_obj = RecepcionFotoEvidencia(
+            recepcion_id=guia.id,
+            variedad=variedad,
+            tipo_foto=tipo_foto,
+            imagen_path=rel_path,
+            comentario=comentario,
+        )
+        db.session.add(f_obj)
+        db.session.flush()
+        creadas.append(f_obj.to_dict())
+
+    db.session.commit()
+    db.session.refresh(guia)
+    return jsonify({
+        'ok': True,
+        'mensaje': f'{len(creadas)} foto(s) guardada(s) correctamente.',
+        'fotos_nuevas': creadas,
+        'recepcion': serializar_recepcion(guia),
+    })
+
+
+@recepcion_planta_bp.route('/api/fotos/<int:foto_id>/eliminar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_eliminar_foto_evidencia(foto_id):
+    f = RecepcionFotoEvidencia.query.filter_by(id=foto_id).first_or_404()
+    recepcion_id = f.recepcion_id
+    _delete_evidence_file(f.imagen_path)
+    db.session.delete(f)
+    db.session.commit()
+
+    guia = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter_by(id=recepcion_id)
+        .first()
+    )
+    return jsonify({
+        'ok': True,
+        'mensaje': 'Foto eliminada.',
+        'recepcion': serializar_recepcion(guia) if guia else None,
+    })
+
+
+@recepcion_planta_bp.route('/api/guias/escanear/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta')
+def api_escanear_guia_manuscrita():
+    archivo = request.files.get('imagen')
+    if not archivo:
+        return jsonify({'ok': False, 'error': 'Sube o toma una foto de la guía física.'}), 400
+
+    pm_contexto = (request.form.get('producto_maestro') or '').strip().upper()
+    payload, status = escanear_guia_manuscrita(archivo, pm_contexto=pm_contexto)
+    return jsonify(payload), status
+
+
+# ==============================================================================
+# EXPORTACIONES CSV Y EXCEL (.XLSX)
+# ==============================================================================
+@recepcion_planta_bp.route('/exportar/csv/', methods=['GET'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def exportar_csv():
+    data_bytes, filename = generar_csv_recepciones()
+    return Response(
+        data_bytes,
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
+
+
+@recepcion_planta_bp.route('/exportar/excel/', methods=['GET'], strict_slashes=False)
+@recepcion_planta_bp.route('/exportar/excel/<int:pk>/', methods=['GET'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def exportar_excel(pk=None):
+    ids_param = (request.args.get('ids') or '').strip()
+    semana_param = (request.args.get('semana') or '').strip()
+    data_bytes, filename = generar_excel_recepciones(pk=pk, ids_param=ids_param, semana_param=semana_param)
+    return Response(
+        data_bytes,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )

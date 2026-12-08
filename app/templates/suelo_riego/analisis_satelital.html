@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Análisis Satelital (NDVI / Sentinel-2) · Suelo & Riego{% endblock %}
+
+{% block content %}
+<style>
+    .sat-shell {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 78px);
+        min-height: 680px;
+        margin: -8px -6px;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #090d16;
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    }
+    .sat-erp-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 14px;
+        background: linear-gradient(90deg, #0F172A 0%, #064E3B 100%);
+        color: #FFFFFF;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .sat-iframe {
+        flex: 1 1 auto;
+        width: 100%;
+        height: 100%;
+        border: none;
+        background: #090d16;
+    }
+    .sat-shell.sat-fs {
+        position: fixed;
+        inset: 0;
+        height: 100vh;
+        margin: 0;
+        border-radius: 0;
+        z-index: 2300;
+    }
+</style>
+
+<div class="sat-shell" id="sat-shell-wrap">
+    <div class="sat-erp-bar">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="badge bg-success">Suelo &amp; Riego</span>
+            <strong style="font-size: 0.96rem;">🛰️ Análisis Satelital · PyGan AgroSat (Sentinel-2 + Random Forest)</strong>
+        </div>
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            {% if puede_conductividades %}
+            <a href="{{ url_for('suelo_riego.conductividades') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">⚡ Conductividades</a>
+            {% endif %}
+            {% if puede_tensiometros %}
+            <a href="{{ url_for('suelo_riego.tensiometros') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">💧 Tensiometría</a>
+            {% endif %}
+            <a href="{{ url_for('suelo_riego.riegos') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">💦 Riegos (mm)</a>
+            <a href="{{ url_for('suelo_riego.dashboard') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">📈 Dashboard</a>
+            <a href="{{ url_for('suelo_riego.bitacora') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">📚 Bitácora</a>
+            <button type="button" class="btn btn-sm btn-success fw-bold py-0 px-2" id="btn-sat-fs" onclick="toggleSatFullscreen()">⛶ Pantalla Completa</button>
+            <a href="{{ url_for('suelo_riego.analisis_satelital_visor') }}" target="_blank" class="btn btn-sm btn-outline-info py-0 px-2 fw-semibold" title="Abrir en pestaña independiente">↗ Nueva Pestaña</a>
+        </div>
+    </div>
+    <iframe
+        id="sat-visor-iframe"
+        class="sat-iframe"
+        src="{{ url_for('suelo_riego.analisis_satelital_visor') }}"
+        title="Análisis Satelital PyGan AgroSat"
+        allowfullscreen
+    ></iframe>
+</div>
+
+<script>
+function toggleSatFullscreen() {
+    const el = document.getElementById('sat-shell-wrap');
+    const btn = document.getElementById('btn-sat-fs');
+    if (!el) return;
+    const isFs = el.classList.toggle('sat-fs');
+    if (btn) btn.textContent = isFs ? '✕ Salir Pantalla Completa' : '⛶ Pantalla Completa';
+    document.body.style.overflow = isFs ? 'hidden' : '';
+}
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const el = document.getElementById('sat-shell-wrap');
+        if (el && el.classList.contains('sat-fs')) toggleSatFullscreen();
+    }
+});
+</script>
+{% endblock %}

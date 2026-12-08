@@ -115,7 +115,8 @@
     background-color: #f8fafc !important;
     font-weight: 800;
     text-align: center;
-    width: 110px;
+    width: 148px;
+    min-width: 148px;
 }
 </style>
 {% endblock %}
@@ -407,47 +408,46 @@ function renderMatrixTable() {
             const tr = document.createElement('tr');
 
             const tdWeek = document.createElement('td');
-            tdWeek.className = 'sticky-col-week text-primary font-monospace';
-            tdWeek.textContent = weekVal;
-            tr.appendChild(tdWeek);
-
-            const tdCrop = document.createElement('td');
-            tdCrop.className = 'fw-bold text-dark crop-drag-cell';
-            tdCrop.dataset.cropIdx = cropIndex;
-            tdCrop.innerHTML = `
-                <div class="d-flex align-items-center justify-content-between">
-                    <span class="crop-drag-handle cursor-grab me-1.5 text-secondary" draggable="true" data-crop-idx="${cropIndex}" title="Arrastra para mover este cultivo y colocarlo al lado de otro">
+            tdWeek.className = 'sticky-col-week text-primary font-monospace crop-drag-cell';
+            tdWeek.dataset.cropIdx = cropIndex;
+            tdWeek.innerHTML = `
+                <div class="d-flex align-items-center justify-content-between gap-1">
+                    <span class="crop-drag-handle cursor-grab text-secondary px-1" draggable="true" data-crop-idx="${cropIndex}" title="Arrastra para subir o bajar el cultivo ${crop.name}">
                         <i class="fa-solid fa-grip-vertical"></i>
                     </span>
-                    <span class="flex-grow-1 text-truncate"><i class="fa-solid fa-seedling text-success me-1"></i> ${crop.name}</span>
-                    <div class="btn-group btn-group-xs ms-1">
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-move-crop-up" style="font-size: 0.62rem; height: 18px; line-height: 14px;" data-crop-idx="${cropIndex}" title="Subir cultivo"><i class="fa-solid fa-chevron-up"></i></button>
-                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-move-crop-down" style="font-size: 0.62rem; height: 18px; line-height: 14px;" data-crop-idx="${cropIndex}" title="Bajar cultivo"><i class="fa-solid fa-chevron-down"></i></button>
+                    <span class="flex-grow-1 text-center">${weekVal}</span>
+                    <div class="btn-group btn-group-xs">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-move-crop-up" style="font-size: 0.62rem; height: 18px; line-height: 14px;" data-crop-idx="${cropIndex}" title="Subir ${crop.name}"><i class="fa-solid fa-chevron-up"></i></button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1 btn-move-crop-down" style="font-size: 0.62rem; height: 18px; line-height: 14px;" data-crop-idx="${cropIndex}" title="Bajar ${crop.name}"><i class="fa-solid fa-chevron-down"></i></button>
                     </div>
                 </div>
             `;
-            // Drag and drop events on crop cell
-            tdCrop.addEventListener('dragover', function(e) {
-                if (draggedCropIdx !== null && draggedCropIdx !== cropIndex) {
-                    e.preventDefault();
-                    tdCrop.classList.add('drag-over-crop');
-                }
-            });
-            tdCrop.addEventListener('dragleave', function() {
-                tdCrop.classList.remove('drag-over-crop');
-            });
-            tdCrop.addEventListener('drop', function(e) {
-                tdCrop.classList.remove('drag-over-crop');
-                if (draggedCropIdx !== null && draggedCropIdx !== cropIndex) {
-                    e.preventDefault();
-                    const movedItem = ACTIVE_CROPS.splice(draggedCropIdx, 1)[0];
-                    ACTIVE_CROPS.splice(cropIndex, 0, movedItem);
-                    draggedCropIdx = null;
-                    try { localStorage.setItem('fumigacion_matrix_crops_order', JSON.stringify(ACTIVE_CROPS.map(c => c.name))); } catch (err) {}
-                    renderMatrixTable();
-                }
-            });
-            const handle = tdCrop.querySelector('.crop-drag-handle');
+
+            const bindCropDropEvents = (cellEl) => {
+                cellEl.addEventListener('dragover', function(e) {
+                    if (draggedCropIdx !== null && draggedCropIdx !== cropIndex) {
+                        e.preventDefault();
+                        cellEl.classList.add('drag-over-crop');
+                    }
+                });
+                cellEl.addEventListener('dragleave', function() {
+                    cellEl.classList.remove('drag-over-crop');
+                });
+                cellEl.addEventListener('drop', function(e) {
+                    cellEl.classList.remove('drag-over-crop');
+                    if (draggedCropIdx !== null && draggedCropIdx !== cropIndex) {
+                        e.preventDefault();
+                        const movedItem = ACTIVE_CROPS.splice(draggedCropIdx, 1)[0];
+                        ACTIVE_CROPS.splice(cropIndex, 0, movedItem);
+                        draggedCropIdx = null;
+                        try { localStorage.setItem('fumigacion_matrix_crops_order', JSON.stringify(ACTIVE_CROPS.map(c => c.name))); } catch (err) {}
+                        renderMatrixTable();
+                    }
+                });
+            };
+            bindCropDropEvents(tdWeek);
+
+            const handle = tdWeek.querySelector('.crop-drag-handle');
             if (handle) {
                 handle.addEventListener('dragstart', function(e) {
                     draggedCropIdx = cropIndex;
@@ -459,6 +459,17 @@ function renderMatrixTable() {
                     document.querySelectorAll('.crop-drag-cell').forEach(c => c.classList.remove('drag-over-crop'));
                 });
             }
+            tr.appendChild(tdWeek);
+
+            const tdCrop = document.createElement('td');
+            tdCrop.className = 'fw-bold text-dark crop-drag-cell';
+            tdCrop.dataset.cropIdx = cropIndex;
+            tdCrop.innerHTML = `
+                <div class="d-flex align-items-center">
+                    <span class="flex-grow-1 text-truncate"><i class="fa-solid fa-seedling text-success me-1"></i> ${crop.name}</span>
+                </div>
+            `;
+            bindCropDropEvents(tdCrop);
             tr.appendChild(tdCrop);
 
             const tdStage = document.createElement('td');

@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WeatherLink Dashboard</title>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js & Plugins -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@3.0.0/cdn.min.js"></script>
+
+    <!-- Custom Stylesheet & Chart Theme -->
+    <link rel="stylesheet" href="/static/css/weatherlink_theme.css">
+    <script src="/static/js/weatherlink_chart_theme.js?v=3.2"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-custom mb-5">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="/estacion-meteorologica/">
+                <i class="fas fa-cloud-sun me-2 text-primary"></i> <strong>Florsani</strong>
+            </a>
+            <button class="navbar-toggler bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link active" href="/estacion-meteorologica/"><i class="fas fa-chart-pie me-1"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/rain/events"><i class="fas fa-tint me-1"></i> Lluvia</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/compare"><i class="fas fa-balance-scale me-1"></i> Comparativa</a></li>
+                    <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li><li class="nav-item"><a class="nav-link text-info fw-semibold" href="/"><i class="fas fa-arrow-left me-1"></i> Volver al ERP</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+{% if config_status is defined and not config_status.any_weatherlink and not config_status.supabase_enabled %}
+<div class="container mt-3">
+  <div class="alert alert-warning border-warning shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-2 mb-0" role="alert">
+    <div>
+      <strong><i class="fas fa-plug me-1"></i> Estación Meteorológica lista — Pendiente credenciales en <code>.env</code>:</strong>
+      Agrega <code>FINCA1_API_KEY</code>, <code>FINCA1_API_SECRET</code>, <code>FINCA1_STATION_ID</code> (y opcionalmente <code>FINCA2_*</code>, <code>FINCA3_*</code>, <code>SUPABASE_URL</code>, <code>SUPABASE_KEY</code>) en tu <code>.env</code> y reinicia el servidor para recibir telemetría en tiempo real.
+    </div>
+    <a href="/suelo-riego/dashboard" class="btn btn-sm btn-dark fw-bold">Ir a Conductividades →</a>
+  </div>
+</div>
+{% endif %}
+
+
+    <div class="container px-4">
+        <div class="text-center mb-5">
+            <h1 class="display-4 fw-bold text-white mb-2"><i class="fas fa-broadcast-tower text-info"></i> Estaciones Meteorológicas</h1>
+            <p class="lead text-light opacity-75">Monitoreo en tiempo real de las 3 estaciones &bull; <span class="text-primary fw-semibold"><i class="fas fa-mouse-pointer me-1"></i>Haz clic en cualquier métrica para ver su gráfica</span></p>
+        </div>
+
+        <!-- Eventos de Lluvia Activos -->
+        <div id="rain-alerts-container"></div>
+
+        <div class="row g-4 mt-2">
+            {% for key, station in stations.items() %}
+            <div class="col-md-6 col-lg-4">
+                <div class="glass-card h-100 d-flex flex-column p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom border-secondary border-opacity-10">
+                        <h3 class="m-0 fw-bold fs-4"><i class="fas fa-map-marker-alt text-primary me-2"></i> {{ station.name }}</h3>
+                        <span class="badge bg-secondary rounded-pill bg-opacity-25 text-white">ID: {{ station.station_id }}</span>
+                    </div>
+                    
+                    <div id="current-{{ key }}" class="current-data flex-grow-1">
+                        <div class="loading py-5 text-center">
+                            <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 pt-3 border-top border-secondary border-opacity-10 text-center">
+                        <a href="/estacion-meteorologica/station/{{ key }}" class="btn-custom w-100">
+                            <i class="fas fa-chart-line me-1"></i> Ver Todos los Gráficos
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Modal Interactivo de Métricas con Gráficos Instantáneos -->
+    <div class="modal fade glass-modal" id="metricModal" tabindex="-1" aria-labelledby="metricModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-3">
+                        <div id="modalMetricIconBox" class="p-2.5 rounded-3 d-flex align-items-center justify-content-center" style="width: 46px; height: 46px; background: rgba(255,255,255,0.06);">
+                            <i id="modalMetricIcon" class="fas fa-chart-line fs-4 text-primary"></i>
+                        </div>
+                        <div>
+                            <h4 class="modal-title fw-bold text-white fs-5 mb-0" id="metricModalLabel">Métrica</h4>
+                            <small class="text-white-50" id="modalStationSubtitle">Estación</small>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2.5 text-white-50" style="font-size: 0.8rem; border-color: rgba(255,255,255,0.15);" onclick="resetChartZoom(modalChartInstance)" title="Arrastra para hacer zoom o haz clic aquí para restablecer">
+                            <i class="fas fa-search-minus me-1"></i> Reset Zoom
+                        </button>
+                        <span class="badge bg-primary bg-opacity-20 border border-primary border-opacity-30 text-white px-3 py-2 fs-6" id="modalCurrentBadge">-</span>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+
+                <div class="modal-body p-4">
+                    <!-- Selector de Rangos Rápidos -->
+                    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                        <span class="text-white-50 fw-semibold" style="font-size: 0.85rem;"><i class="fas fa-history me-1"></i> Rango Temporal:</span>
+                        <div class="d-flex gap-2">
+                            <button class="range-pill-btn" onclick="changeModalRange(1)" id="pill-1">24 Horas</button>
+                            <button class="range-pill-btn active" onclick="changeModalRange(7)" id="pill-7">7 Días</button>
+                            <button class="range-pill-btn" onclick="changeModalRange(15)" id="pill-15">15 Días</button>
+                            <button class="range-pill-btn" onclick="changeModalRange(30)" id="pill-30">30 Días</button>
+                        </div>
+                    </div>
+
+                    <!-- Mini Tarjetas de Estadísticas -->
+                    <div class="row g-3 mb-4" id="modalStatChips">
+                        <div class="col-6 col-md-3">
+                            <div class="stat-chip">
+                                <div class="stat-chip-label"><i class="fas fa-arrow-up text-danger me-1"></i> Máximo</div>
+                                <div class="stat-chip-value" id="statMax">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="stat-chip">
+                                <div class="stat-chip-label"><i class="fas fa-arrow-down text-info me-1"></i> Mínimo</div>
+                                <div class="stat-chip-value" id="statMin">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="stat-chip">
+                                <div class="stat-chip-label"><i class="fas fa-calculator text-warning me-1"></i> Promedio</div>
+                                <div class="stat-chip-value" id="statAvg">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="stat-chip">
+                                <div class="stat-chip-label"><i class="fas fa-database text-success me-1"></i> Lecturas</div>
+                                <div class="stat-chip-value" id="statCount">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Canvas del Gráfico & Loading & Empty State -->
+                    <div style="position: relative; height: 320px; width: 100%;">
+                        <div id="modalLoading" class="position-absolute top-50 start-50 translate-middle text-center" style="display: none; z-index: 10;">
+                            <div class="spinner-border text-primary" role="status"></div>
+                            <p class="text-white-50 mt-2 small">Cargando datos históricos...</p>
+                        </div>
+                        <div id="modalEmptyState" class="position-absolute top-50 start-50 translate-middle text-center" style="display: none; z-index: 5;">
+                            <div class="p-3 rounded-circle mb-3 d-inline-flex align-items-center justify-content-center" style="background: rgba(245, 158, 11, 0.1); width: 64px; height: 64px;">
+                                <i class="fas fa-sun fs-2 text-warning"></i>
+                            </div>
+                            <h5 class="fw-bold text-white mb-1">Sin Precipitaciones</h5>
+                            <p class="text-white-50 small mb-0">No se registraron lluvias para esta estación en el período seleccionado.</p>
+                        </div>
+                        <canvas id="modalChartCanvas"></canvas>
+                    </div>
+                </div>
+
+                <div class="modal-footer d-flex justify-content-between align-items-center">
+                    <a id="modalFullStationLink" href="#" class="btn-outline-custom btn-sm">
+                        <i class="fas fa-external-link-alt me-1"></i> Ver Resumen Completo de la Estación
+                    </a>
+                    <button type="button" class="btn btn-secondary btn-sm px-3 rounded-pill" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap Bundle JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const stationsMeta = {{ stations | tojson }};
+        const stationKeys = Object.keys(stationsMeta);
+
+        // Fallback defensivo ante caché local del navegador
+        if (typeof formatLevel1Label === 'undefined') {
+            window.formatLevel1Label = function(dateInput, isDaily = false) {
+                const d = new Date(typeof dateInput === 'number' ? (dateInput < 1e11 ? dateInput * 1000 : dateInput) : dateInput);
+                if (isNaN(d.getTime())) return String(dateInput);
+                if (isDaily) return d.toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short' });
+                return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            };
+        }
+
+        // Estado del Modal de Gráficas
+        let currentModalStation = null;
+        let currentModalMetric = null;
+        let currentModalDays = 7;
+        let modalChartInstance = null;
+        const bsModal = new bootstrap.Modal(document.getElementById('metricModal'));
+
+        // Configuración de métricas
+        const METRIC_CONFIG = {
+            temperature: {
+                title: 'Temperatura',
+                unit: '°C',
+                icon: 'fas fa-thermometer-half',
+                color: '#f97316',
+                calc: r => r.temperature ? ((r.temperature - 32) * 5 / 9) : null,
+                decimals: 1,
+                isBar: false
+            },
+            humidity: {
+                title: 'Humedad Relativa',
+                unit: '%',
+                icon: 'fas fa-tint',
+                color: '#06b6d4',
+                calc: r => (r.humidity !== null && r.humidity !== undefined) ? r.humidity : null,
+                decimals: 1,
+                isBar: false
+            },
+            wind_speed: {
+                title: 'Velocidad del Viento',
+                unit: 'km/h',
+                icon: 'fas fa-wind',
+                color: '#3b82f6',
+                calc: r => r.wind_speed ? (r.wind_speed * 1.60934) : 0,
+                decimals: 1,
+                isBar: false
+            },
+            rain: {
+                title: 'Precipitación',
+                unit: 'mm',
+                icon: 'fas fa-cloud-rain',
+                color: '#8b5cf6',
+                calc: r => (r.rain_mm !== null && r.rain_mm !== undefined) ? r.rain_mm : (r.rain || 0),
+                decimals: 2,
+                isBar: true
+            },
+            solar_radiation: {
+                title: 'Radiación Solar',
+                unit: 'W/m²',
+                icon: 'fas fa-sun',
+                color: '#f59e0b',
+                calc: r => (r.solar_radiation !== null && r.solar_radiation !== undefined) ? r.solar_radiation : null,
+                decimals: 0,
+                isBar: false
+            },
+            vpd: {
+                title: 'Déficit de Presión de Vapor (DPV)',
+                unit: 'kPa',
+                icon: 'fas fa-chart-line',
+                color: '#10b981',
+                calc: r => {
+                    if (r.temperature && r.humidity) {
+                        const tc = (r.temperature - 32) * 5 / 9;
+                        const vpsat = 0.6108 * Math.exp((17.27 * tc) / (tc + 237.3));
+                        const vpactual = (r.humidity / 100) * vpsat;
+                        return Math.max(0, vpsat - vpactual);
+                    }
+                    return null;
+                },
+                decimals: 3,
+                isBar: false
+            },
+            eto: {
+                title: 'Evapotranspiración (ETo)',
+                unit: 'mm/día',
+                icon: 'fas fa-water',
+                color: '#14b8a6',
+                calc: r => (r.et_mm !== null && r.et_mm !== undefined) ? Number(r.et_mm) : null,
+                decimals: 2,
+                isBar: true
+            }
+        };
+
+        // Abrir Modal de Métrica al hacer clic
+        function openMetricModal(stationKey, metricType, currentValueFormatted) {
+            currentModalStation = stationKey;
+            currentModalMetric = metricType;
+            currentModalDays = 7;
+
+            const config = METRIC_CONFIG[metricType] || METRIC_CONFIG.temperature;
+            const stationName = stationsMeta[stationKey] ? stationsMeta[stationKey].name : stationKey;
+
+            // Actualizar textos e iconos del modal
+            document.getElementById('metricModalLabel').textContent = `${stationName} - ${config.title}`;
+            document.getElementById('modalStationSubtitle').innerHTML = `<i class="fas fa-map-marker-alt text-primary me-1"></i>${stationName} &bull; Historial detallado`;
+            
+            const iconEl = document.getElementById('modalMetricIcon');
+            iconEl.className = `${config.icon} fs-4`;
+            iconEl.style.color = config.color;
+
+            const currentBadge = document.getElementById('modalCurrentBadge');
+            currentBadge.textContent = currentValueFormatted || '-';
+            currentBadge.style.borderColor = config.color;
+
+            document.getElementById('modalFullStationLink').href = `/estacion-meteorologica/station/${stationKey}`;
+
+            // Resetear botones de rango
+            document.querySelectorAll('.range-pill-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`pill-${currentModalDays}`).classList.add('active');
+
+            // Abrir modal y cargar gráfico
+            bsModal.show();
+            loadModalChartData(currentModalDays);
+        }
+
+        // Cambiar rango de tiempo dentro del modal
+        function changeModalRange(days) {
+            currentModalDays = days;
+            document.querySelectorAll('.range-pill-btn').forEach(btn => btn.classList.remove('active'));
+            const activeBtn = document.getElementById(`pill-${days}`);
+            if (activeBtn) activeBtn.classList.add('active');
+            loadModalChartData(days);
+        }
+
+        // Cargar datos históricos para el gráfico del modal
+        async function loadModalChartData(days) {
+            if (!currentModalStation || !currentModalMetric) return;
+
+            const loadingEl = document.getElementById('modalLoading');
+            loadingEl.style.display = 'block';
+
+            try {
+                if (currentModalMetric === 'eto') {
+                    const etoDays = Math.max(7, days);
+                    const response = await fetch(`/estacion-meteorologica/api/eto/${currentModalStation}?days=${etoDays}`);
+                    const data = await response.json();
+                    loadingEl.style.display = 'none';
+                    if (data.error) {
+                        alert('Error cargando historial de ETo: ' + data.error);
+                        return;
+                    }
+                    renderModalChart(data.records || [], 'eto');
+                    return;
+                }
+
+                const response = await fetch(`/estacion-meteorologica/api/historical/${currentModalStation}?days=${days}`);
+                const data = await response.json();
+                loadingEl.style.display = 'none';
+
+                if (data.error) {
+                    alert('Error cargando historial: ' + data.error);
+                    return;
+                }
+
+                renderModalChart(data.records || [], currentModalMetric);
+            } catch (err) {
+                loadingEl.style.display = 'none';
+                console.error(err);
+            }
+        }
+
+        // Renderizar el gráfico con Chart.js dentro del Modal
+        function renderModalChart(records, metricType) {
+            const config = METRIC_CONFIG[metricType] || METRIC_CONFIG.temperature;
+            const canvas = document.getElementById('modalChartCanvas');
+            const emptyState = document.getElementById('modalEmptyState');
+            const ctx = canvas.getContext('2d');
+
+            // Destruir gráfico anterior si existe
+            if (modalChartInstance) {
+                modalChartInstance.destroy();
+                modalChartInstance = null;
+            }
+
+            let labels = [];
+            let datasetValues = [];
+            let rawDates = [];
+            let etoSources = [];
+
+            // Manejo especial para Evapotranspiración diaria (ETo)
+            if (metricType === 'eto') {
+                const validEto = (records || []).filter(r => r.et_mm !== null && r.et_mm !== undefined && !isNaN(Number(r.et_mm)));
+                if (validEto.length === 0) {
+                    canvas.style.display = 'none';
+                    if (emptyState) emptyState.style.display = 'block';
+                    document.getElementById('statMax').textContent = '-';
+                    document.getElementById('statMin').textContent = '-';
+                    document.getElementById('statAvg').textContent = '-';
+                    document.getElementById('statCount').textContent = '0';
+                    return;
+                }
+                canvas.style.display = 'block';
+                if (emptyState) emptyState.style.display = 'none';
+
+                rawDates = validEto.map(r => `${r.date}T12:00:00`);
+                labels = rawDates.map(dt => formatLevel1Label(dt, true));
+                datasetValues = validEto.map(r => Number(r.et_mm));
+                etoSources = validEto.map(r => r.source || 'FAO-56');
+
+                const maxVal = Math.max(...datasetValues);
+                const minVal = Math.min(...datasetValues);
+                const avgVal = datasetValues.reduce((a, b) => a + b, 0) / datasetValues.length;
+                document.getElementById('statMax').textContent = `${maxVal.toFixed(2)} mm/día`;
+                document.getElementById('statMin').textContent = `${minVal.toFixed(2)} mm/día`;
+                document.getElementById('statAvg').textContent = `${avgVal.toFixed(2)} mm/día`;
+                document.getElementById('statCount').textContent = `${validEto.length} días`;
+            } else if (metricType === 'rain') {
+                if (currentModalDays > 1) {
+                    // Agrupar lluvia por día calendario, considerando solo días con precipitación efectiva
+                    const dayMap = {};
+                    records.forEach(r => {
+                        const val = config.calc(r) || 0;
+                        if (val > 0) {
+                            const d = new Date(r.timestamp * 1000);
+                            const dayKey = d.toISOString().split('T')[0];
+                            if (!dayMap[dayKey]) {
+                                dayMap[dayKey] = { total: 0, ts: r.timestamp };
+                            }
+                            dayMap[dayKey].total += val;
+                        }
+                    });
+
+                    const sortedDayKeys = Object.keys(dayMap).sort();
+                    rawDates = sortedDayKeys.map(k => dayMap[k].ts);
+                    labels = rawDates.map(ts => formatLevel1Label(ts, true));
+                    datasetValues = sortedDayKeys.map(k => Math.round(dayMap[k].total * 100) / 100);
+                } else {
+                    // 24 horas: mostrar únicamente los intervalos donde efectivamente hubo lluvia
+                    const rainRecords = records
+                        .map(r => ({
+                            timestamp: r.timestamp,
+                            value: config.calc(r) || 0
+                        }))
+                        .filter(d => d.value > 0);
+
+                    rawDates = rainRecords.map(d => d.timestamp);
+                    labels = rawDates.map(ts => formatLevel1Label(ts, false));
+                    datasetValues = rainRecords.map(d => Math.round(d.value * 100) / 100);
+                }
+
+                const totalRain = datasetValues.reduce((a, b) => a + b, 0);
+
+                if (datasetValues.length === 0 || totalRain <= 0) {
+                    canvas.style.display = 'none';
+                    if (emptyState) emptyState.style.display = 'block';
+                    document.getElementById('statMax').textContent = '0.0 mm';
+                    document.getElementById('statMin').textContent = '0.0 mm';
+                    document.getElementById('statAvg').textContent = '0.0 mm';
+                    document.getElementById('statCount').textContent = '0';
+                    return;
+                } else {
+                    canvas.style.display = 'block';
+                    if (emptyState) emptyState.style.display = 'none';
+
+                    const maxRain = Math.max(...datasetValues);
+                    const minRain = Math.min(...datasetValues);
+                    document.getElementById('statMax').textContent = `${maxRain.toFixed(1)} mm`;
+                    document.getElementById('statMin').textContent = `${minRain.toFixed(1)} mm`;
+                    document.getElementById('statAvg').textContent = `${totalRain.toFixed(1)} mm (Total)`;
+                    document.getElementById('statCount').textContent = `${datasetValues.length} ${currentModalDays > 1 ? 'días' : 'lecturas'}`;
+                }
+            } else {
+                // Resto de métricas continuas (temperatura, humedad, etc.)
+                if (emptyState) emptyState.style.display = 'none';
+                canvas.style.display = 'block';
+
+                const validRecords = [];
+                records.forEach(r => {
+                    const val = config.calc(r);
+                    if (val !== null && val !== undefined && !isNaN(val)) {
+                        validRecords.push({
+                            timestamp: r.timestamp,
+                            value: val
+                        });
+                    }
+                });
+
+                if (validRecords.length > 0) {
+                    const values = validRecords.map(d => d.value);
+                    const maxVal = Math.max(...values);
+                    const minVal = Math.min(...values);
+                    const avgVal = values.reduce((a, b) => a + b, 0) / values.length;
+
+                    document.getElementById('statMax').textContent = `${maxVal.toFixed(config.decimals)} ${config.unit}`;
+                    document.getElementById('statMin').textContent = `${minVal.toFixed(config.decimals)} ${config.unit}`;
+                    document.getElementById('statAvg').textContent = `${avgVal.toFixed(config.decimals)} ${config.unit}`;
+                    document.getElementById('statCount').textContent = validRecords.length.toLocaleString('es-ES');
+                } else {
+                    document.getElementById('statMax').textContent = '-';
+                    document.getElementById('statMin').textContent = '-';
+                    document.getElementById('statAvg').textContent = '-';
+                    document.getElementById('statCount').textContent = '0';
+                }
+
+                // Generar etiquetas de Nivel 1 (rotadas 90°) y pasar fechas para Nivel 2 (Semanas)
+                rawDates = validRecords.map(r => r.timestamp);
+                labels = rawDates.map(ts => formatLevel1Label(ts, false));
+                datasetValues = validRecords.map(r => r.value);
+            }
+
+            // Crear gradiente elegante
+            const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, config.color + '44');
+            gradient.addColorStop(0.7, config.color + '0a');
+            gradient.addColorStop(1, config.color + '00');
+
+            const isBar = config.isBar;
+
+            modalChartInstance = new Chart(ctx, {
+                type: isBar ? 'bar' : 'line',
+                data: {
+                    labels: labels,
+                    _dates: rawDates,
+                    datasets: [{
+                        label: `${config.title} (${config.unit})`,
+                        data: datasetValues,
+                        borderColor: config.color,
+                        backgroundColor: isBar ? config.color + 'cc' : gradient,
+                        borderWidth: isBar ? 1.5 : 2.5,
+                        fill: !isBar,
+                        tension: 0.35,
+                        pointRadius: datasetValues.length > 80 ? 0 : 2.5,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: config.color,
+                        pointBorderColor: '#0b0f19',
+                        pointBorderWidth: 2,
+                        borderRadius: isBar ? 6 : 0,
+                        maxBarThickness: isBar ? 38 : undefined
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        zoom: ChartTheme.getZoomConfig(),
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    const raw = context[0].label;
+                                    return Array.isArray(raw) ? raw.join(' • ') : raw;
+                                },
+                                label: function(context) {
+                                    const srcTag = (metricType === 'eto' && etoSources[context.dataIndex]) ? ` [${etoSources[context.dataIndex]}]` : '';
+                                    return ` ${config.title}: ${context.parsed.y.toFixed(config.decimals)} ${config.unit}${srcTag}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: ChartTheme.getAxisConfig(
+                            metricType === 'eto'
+                                ? 'Día (Evapotranspiración diaria ETo)'
+                                : (metricType === 'rain' && currentModalDays > 1 ? 'Días con Lluvia' : 'Fecha y Hora (con Semana ISO)')
+                        ),
+                        y: ChartTheme.getAxisConfig(`${config.title} (${config.unit})`, isBar)
+                    }
+                }
+            });
+
+            // Habilitar restablecer zoom con doble clic en el lienzo
+            ChartTheme.enableCanvasReset(canvas, () => modalChartInstance);
+        }
+
+        // Cargar datos actuales de cada estación
+        async function loadCurrentData(stationKey) {
+            try {
+                const response = await fetch(`/estacion-meteorologica/api/current/${stationKey}`);
+                const data = await response.json();
+                
+                if (data.error) {
+                    document.getElementById(`current-${stationKey}`).innerHTML = 
+                        `<div class="alert alert-danger border-0 bg-danger bg-opacity-10 text-danger rounded-3 m-0">Error: ${data.error}</div>`;
+                    return;
+                }
+                
+                const tempC = data.temperature ? ((data.temperature - 32) * 5 / 9).toFixed(1) : null;
+                const windKmh = data.wind_speed ? (data.wind_speed * 1.60934).toFixed(1) : null;
+                const isRaining = data.is_raining === true || (data.rain_rate_mm_h && data.rain_rate_mm_h > 0);
+                const rainDaily = (data.rain_daily_mm !== null && data.rain_daily_mm !== undefined) ? data.rain_daily_mm : (data.rain_rate || 0);
+                const rainRateH = (data.rain_rate_mm_h !== null && data.rain_rate_mm_h !== undefined) ? data.rain_rate_mm_h : 0;
+                
+                const tempStr = tempC ? `${tempC}°C` : 'N/A';
+                const humStr = (data.humidity !== null && data.humidity !== undefined) ? `${data.humidity.toFixed(1)}%` : 'N/A';
+                const windStr = windKmh ? `${windKmh} km/h` : 'N/A';
+                const rainStr = `${rainDaily ? rainDaily.toFixed(2) : '0.00'} mm`;
+                const solarStr = (data.solar_radiation !== null && data.solar_radiation !== undefined) ? `${data.solar_radiation} W/m²` : 'N/A';
+                const dpvStr = (data.vpd !== null && data.vpd !== undefined) ? `${data.vpd.toFixed(3)} kPa` : 'N/A';
+                const hasEto = data.et_day_mm !== null && data.et_day_mm !== undefined;
+                const etoStr = hasEto ? `${Number(data.et_day_mm).toFixed(2)} mm` : 'N/A';
+                const etoSrcBadge = data.et_source
+                    ? `<span class="badge bg-info bg-opacity-25 text-info ms-1" style="font-size:0.65rem;">${data.et_source}</span>`
+                    : '';
+
+                const html = `
+                    <div class="metric-grid">
+                        <div class="metric-tile tile-temp clickable" onclick="openMetricModal('${stationKey}', 'temperature', '${tempStr}')" title="Haz clic para ver gráfico de Temperatura">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-thermometer-half metric-icon"></i>
+                            <span class="metric-value">${tempStr}</span>
+                            <span class="metric-label">Temperatura</span>
+                        </div>
+                        <div class="metric-tile tile-humidity clickable" onclick="openMetricModal('${stationKey}', 'humidity', '${humStr}')" title="Haz clic para ver gráfico de Humedad">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-tint metric-icon"></i>
+                            <span class="metric-value">${humStr}</span>
+                            <span class="metric-label">Humedad</span>
+                        </div>
+                        <div class="metric-tile tile-wind clickable" onclick="openMetricModal('${stationKey}', 'wind_speed', '${windStr}')" title="Haz clic para ver gráfico de Viento">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-wind metric-icon"></i>
+                            <span class="metric-value">${windStr}</span>
+                            <span class="metric-label">Viento</span>
+                        </div>
+                        <div class="metric-tile tile-rain clickable ${isRaining ? 'border border-primary bg-primary bg-opacity-20 shadow' : (rainDaily > 0 ? 'bg-primary bg-opacity-10' : '')}" onclick="openMetricModal('${stationKey}', 'rain', '${rainStr}')" title="Haz clic para ver gráfico de Lluvia">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-cloud-rain metric-icon ${isRaining ? 'text-info' : ''}"></i>
+                            <span class="metric-value">${rainStr}</span>
+                            <span class="metric-label">
+                                Lluvia Hoy ${isRaining ? `<span class="badge bg-danger ms-1">🌧️ ${rainRateH.toFixed(1)} mm/h</span>` : ''}
+                            </span>
+                        </div>
+                        <div class="metric-tile tile-solar clickable" onclick="openMetricModal('${stationKey}', 'solar_radiation', '${solarStr}')" title="Haz clic para ver gráfico de Radiación Solar">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-sun metric-icon"></i>
+                            <span class="metric-value">${solarStr}</span>
+                            <span class="metric-label">Rad. Solar</span>
+                        </div>
+                        <div class="metric-tile tile-dpv clickable" onclick="openMetricModal('${stationKey}', 'vpd', '${dpvStr}')" title="Haz clic para ver gráfico de DPV">
+                            <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>
+                            <i class="fas fa-chart-line metric-icon"></i>
+                            <span class="metric-value">${dpvStr}</span>
+                            <span class="metric-label">DPV</span>
+                        </div>
+                        <div class="metric-tile tile-eto clickable" style="grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 18px; border-color: rgba(20, 184, 166, 0.35); background: rgba(20, 184, 166, 0.08);" onclick="openMetricModal('${stationKey}', 'eto', '${etoStr}')" title="Haz clic para ver historial diario de Evapotranspiración (ETo)">
+                            <div class="d-flex align-items-center gap-3 text-start">
+                                <i class="fas fa-water metric-icon mb-0" style="color: #14b8a6; font-size: 1.5rem;"></i>
+                                <div>
+                                    <span class="metric-label d-block" style="font-size: 0.78rem; color: #cbd5e1;">Evapotranspiración (ETo)${etoSrcBadge}</span>
+                                    <span class="text-white-50" style="font-size: 0.68rem;">Demanda hídrica diaria &bull; Clic para gráfica</span>
+                                </div>
+                            </div>
+                            <span class="metric-value" style="color: #2dd4bf; font-size: 1.35rem;">${etoStr}</span>
+                        </div>
+                    </div>
+                    <div class="text-muted mt-3 text-center" style="font-size: 0.8em; opacity: 0.7;">
+                        <i class="fas fa-sync-alt me-1"></i> Actualizado: ${data.timestamp ? new Date(data.timestamp * 1000).toLocaleString('es-ES') : 'N/A'}
+                    </div>
+                `;
+                
+                document.getElementById(`current-${stationKey}`).innerHTML = html;
+            } catch (error) {
+                document.getElementById(`current-${stationKey}`).innerHTML = 
+                    `<div class="alert alert-danger border-0 bg-danger bg-opacity-10 text-danger rounded-3 m-0">Error al cargar datos: ${error.message}</div>`;
+            }
+        }
+        
+        stationKeys.forEach(station => loadCurrentData(station));
+        setInterval(() => stationKeys.forEach(station => loadCurrentData(station)), 60000);
+
+        async function loadActiveRainEvents() {
+            try {
+                const response = await fetch('/estacion-meteorologica/api/rain/events/active');
+                const data = await response.json();
+                const container = document.getElementById('rain-alerts-container');
+                
+                if (data.success && data.data.length > 0) {
+                    let html = '';
+                    data.data.forEach(event => {
+                        const duration = Math.floor(event.duration_minutes || 0);
+                        const timeStr = duration >= 60 ? `${Math.floor(duration/60)}h ${duration%60}m` : `${duration}m`;
+                        const acc = (event.rain_accumulated !== null && event.rain_accumulated !== undefined) ? event.rain_accumulated.toFixed(2) : '0.00';
+                        
+                        html += `
+                            <div class="active-rain-card mb-4">
+                                <div class="row align-items-center">
+                                    <div class="col-md-8">
+                                        <h3 class="fw-bold text-white mb-2">
+                                            <i class="fas fa-cloud-showers-heavy text-primary me-2"></i> ¡Lluvia Detectada!
+                                        </h3>
+                                        <h4 class="mb-3 fs-5 text-light opacity-90">${event.station_name}</h4>
+                                        <div class="d-flex gap-4">
+                                            <div>
+                                                <small class="text-white-50 d-block text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Acumulado</small>
+                                                <span class="fs-4 fw-bold" style="color: var(--color-rain);">${acc} mm</span>
+                                            </div>
+                                            <div>
+                                                <small class="text-white-50 d-block text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Duración</small>
+                                                <span class="fs-4 fw-bold text-light">${timeStr}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 text-end d-none d-md-block">
+                                        <i class="fas fa-cloud-rain text-primary opacity-50" style="font-size: 5.5rem;"></i>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = '';
+                }
+            } catch (error) { console.error(error); }
+        }
+
+        loadActiveRainEvents();
+        setInterval(loadActiveRainEvents, 30000);
+    </script>
+</body>
+</html>

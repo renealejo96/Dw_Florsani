@@ -328,6 +328,7 @@ class CostService:
             """)).scalar()
             return float(val) if val and float(val) > 0 else 19.99
         except Exception:
+            db.session.rollback()
             return 19.99
 
     @classmethod
@@ -388,6 +389,7 @@ class CostService:
 
             return areas
         except Exception:
+            db.session.rollback()
             return {
                 'SOLIDAGO': 4.60,
                 'SOLIDAGOS': 4.60,
@@ -435,7 +437,7 @@ class CostService:
             if row:
                 return dict(row._mapping)
         except Exception:
-            pass
+            db.session.rollback()
         return None
 
     @classmethod
@@ -844,7 +846,7 @@ class CostService:
                             'orders_count': 2
                         }
         except Exception:
-            pass
+            db.session.rollback()
 
         # Incorporar costos de Fertilización (Trichos, Sólidos, Moshe, Alcaplant, Presiembras)
         try:
@@ -947,6 +949,7 @@ class CostService:
                         crop_totals[c_nom]['total_cost'] += it_cost
                         crop_totals[c_nom]['ha'] += b_ha
         except Exception as e_ferti_cost:
+            db.session.rollback()
             print(f"[WARN] Error sumando costos fertilizacion: {e_ferti_cost}")
 
         # Área cultivada de la finca oficial de la semana (19.99 ha) y áreas por cultivo
@@ -1100,7 +1103,7 @@ class CostService:
             if week and str(week).strip().upper() != 'ALL' and total_cost_all > 0 and (y_q < curr_y or (y_q == curr_y and w_q < curr_w)):
                 cls.archive_closed_week(str(week).strip(), summary_data)
         except Exception:
-            pass
+            db.session.rollback()
 
         cls._summary_cache[cache_key] = summary_data
         cls._summary_cache_time[cache_key] = now_ts

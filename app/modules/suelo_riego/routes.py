@@ -1,0 +1,2167 @@
+import io
+import os
+from collections import defaultdict
+from datetime import date, timedelta
+
+from flask import (
+    abort,
+    current_app,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+    session,
+    url_for,
+)
+
+from sqlalchemy import func, or_
+from app.extensions import db
+from app.modules.auth.routes import login_required, permission_required
+from app.modules.estacion_meteorologica.services.weather_service import obtener_precipitacion_semanal
+from app.shared.models import User
+from app.modules.suelo_riego import suelo_riego_bp
+from app.modules.suelo_riego.models import (
+    SueloIdealConductividad,
+    SueloIdealTensiometro,
+    SueloLecturaConductividad,
+    SueloLecturaTensiometro,
+)
+from app.modules.suelo_riego.services.suelo_service import (
+    calcular_promedio_tres_puntos,
+    enriquecer_lectura_con_ideal,
+    evaluar_estado_tensiometro,
+    generar_excel_conductividades,
+    generar_excel_tensiometros,
+    generar_plantilla_csv_conductividades,
+    generar_plantilla_csv_ideales,
+    guardar_foto_evidencia,
+    importar_csv_conductividades,
+    importar_csv_ideales,
+    importar_excel_historico_conductividades,
+    importar_excel_historico_tensiometros,
+    normalizar_codigo_bloque,
+    normalizar_tipo_gotero,
+    normalizar_tipo_muestra,
+    obtener_camas_por_bloque,
+    obtener_catalogo_bloques,
+    obtener_mapa_clima_diario,
+    obtener_productos_maestros,
+    obtener_semana_por_fecha,
+    obtener_zonas,
+    parse_fecha,
+    parse_float,
+    parse_int,
+    buscar_ideal_aplicable,
+)
+
+
+def _user_has_perm(perm):
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    user = db.session.get(User, uid)
+    if not user or not user.is_active:
+        return False
+    if user.role == 'ADMIN':
+        return True
+    return user.has_permission(perm)
+
+
+def _finca_activa():
+    try:
+        fid = int(session.get('finca_id') or 1)
+    except (ValueError, TypeError):
+        fid = 1
+    return fid if fid > 0 else 1
+
+
+def _render_modulo(vista_inicial='conductividades'):
+    hoy = date.today()
+    semana_actual, _, _, _ = obtener_semana_por_fecha(hoy)
+    return render_template(
+        'suelo_riego/index.html',
+        vista_inicial=vista_inicial,
+        fecha_hoy=hoy.isoformat(),
+        semana_actual=semana_actual,
+        puede_conductividades=_user_has_perm('conductividades'),
+        puede_tensiometros=_user_has_perm('tensiometros'),
+        es_admin=(session.get('role') == 'ADMIN'),
+        responsable_sesion=(session.get('full_name') or session.get('username') or 'Técnico'),
+        finca_activa=_finca_activa(),
+        finca_nombre=session.get('finca_nombre') or 'Pyganflor',
+    )
+
+
+@suelo_riego_bp.route('/')
+@login_required
+def index():
+    if _user_has_perm('conductividades'):
+        return redirect(url_for('suelo_riego.conductividades'))
+    if _user_has_perm('tensiometros'):
+        return redirect(url_for('suelo_riego.tensiometros'))
+    return redirect(url_for('dashboard'))
+
+
+@suelo_riego_bp.route('/conductividades')
+@login_required
+@permission_required('conductividades')
+def conductividades():
+    return _render_modulo('conductividades')
+
+
+@suelo_riego_bp.route('/tensiometros')
+@login_required
+@permission_required('tensiometros')
+def tensiometros():
+    return _render_modulo('tensiometros')
+
+
+@suelo_riego_bp.route('/dashboard')
+@login_required
+def dashboard():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return redirect(url_for('dashboard'))
+    return _render_modulo('dashboard')
+
+
+@suelo_riego_bp.route('/media/<path:filename>')
+@login_required
+def media(filename):
+    base_dir = os.path.abspath(os.path.join(current_app.root_path, '..', 'uploads', 'suelo_riego'))
+    return send_from_directory(base_dir, filename)
+
+
+# =============================================================================
+# API: CATÁLOGO (BLOQUES, ZONAS, PRODUCTOS, EDADES EN VIVO, SEMANAS, IDEALES)
+# =============================================================================
+@suelo_riego_bp.route('/api/catalogo')
+@login_required
+def api_catalogo():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos para Suelo & Riego.'}), 403
+
+    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    finca_param = parse_int(request.args.get('id_finca'))
+    if finca_param is None:
+        finca_param = 0 if session.get('role') == 'ADMIN' else _finca_activa()
+
+    semana_actual, anio_actual, sem_num, sem_abs = obtener_semana_por_fecha(fecha_param)
+    bloques = obtener_catalogo_bloques(finca_id=finca_param, fecha_ref=fecha_param)
+    productos = obtener_productos_maestros()
+    zonas = obtener_zonas(finca_id=finca_param)
+
+    sems_cond = [
+        r[0]
+        for r in db.session.query(SueloLecturaConductividad.semana).distinct().all()
+        if r[0]
+    ]
+    sems_tens = [
+        r[0]
+        for r in db.session.query(SueloLecturaTensiometro.semana).distinct().all()
+        if r[0]
+    ]
+    semanas = sorted(set(sems_cond + sems_tens + [semana_actual]), reverse=True)
+    semanas_tens = sorted(set(sems_tens + [semana_actual]), reverse=True)
+
+    import re as _re
+
+    def _nat_blq(s):
+        m = _re.match(r'^(\d+)(.*)$', str(s or ''))
+        return (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(s or ''))
+
+    bloques_tens = sorted(
+        {
+            r[0]
+            for r in db.session.query(SueloLecturaTensiometro.codigo_bloque)
+            .filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+            .distinct()
+            .all()
+            if r[0]
+        },
+        key=_nat_blq,
+    )
+    profs_tens = [15, 20, 40, 60]
+
+    prods_cond = sorted(
+        {
+            r[0]
+            for r in db.session.query(SueloLecturaConductividad.producto_maestro).distinct().all()
+            if r[0]
+        }
+    )
+    prods_tens = sorted(
+        {
+            r[0]
+            for r in db.session.query(SueloLecturaTensiometro.producto_maestro)
+            .filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+            .distinct()
+            .all()
+            if r[0]
+        }
+    )
+    fechas_tens = [
+        r[0].isoformat()
+        for r in db.session.query(SueloLecturaTensiometro.fecha)
+        .filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        .distinct()
+        .order_by(SueloLecturaTensiometro.fecha.desc())
+        .limit(120)
+        .all()
+        if r[0]
+    ]
+
+    # Relaciones reales (producto_maestro, codigo_bloque, zona) para filtros en cascada sin combinaciones vacías
+    rel_tens = [
+        {'pm': r[0] or '', 'bloque': r[1] or '', 'zona': r[2] or ''}
+        for r in db.session.query(
+            SueloLecturaTensiometro.producto_maestro,
+            SueloLecturaTensiometro.codigo_bloque,
+            SueloLecturaTensiometro.zona,
+        )
+        .filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        .distinct()
+        .all()
+    ]
+    rel_cond = [
+        {'pm': r[0] or '', 'bloque': r[1] or '', 'zona': r[2] or ''}
+        for r in db.session.query(
+            SueloLecturaConductividad.producto_maestro,
+            SueloLecturaConductividad.codigo_bloque,
+            SueloLecturaConductividad.zona,
+        )
+        .distinct()
+        .all()
+    ]
+
+    ideales = [
+        i.to_dict()
+        for i in SueloIdealConductividad.query.filter_by(activo=True)
+        .order_by(
+            SueloIdealConductividad.producto_maestro,
+            SueloIdealConductividad.variedad.asc().nullsfirst(),
+            SueloIdealConductividad.edad_min,
+        )
+        .all()
+    ]
+    ideales_tensiometro = [
+        t.to_dict()
+        for t in SueloIdealTensiometro.query.filter_by(activo=True)
+        .filter(SueloIdealTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        .order_by(SueloIdealTensiometro.profundidad_cm.asc())
+        .all()
+    ]
+
+    return jsonify({
+        'ok': True,
+        'semana_actual': semana_actual,
+        'anio_actual': anio_actual,
+        'semana_num': sem_num,
+        'semana_abs': sem_abs,
+        'semanas': semanas,
+        'semanas_tensiometro': semanas_tens,
+        'bloques_tensiometro': bloques_tens,
+        'profundidades_tensiometro': profs_tens,
+        'fechas_tensiometro': fechas_tens,
+        'relaciones_tensiometro': rel_tens,
+        'relaciones_conductividad': rel_cond,
+        'bloques': bloques,
+        'productos_maestros': productos,
+        'productos_conductividad': prods_cond,
+        'productos_tensiometro': prods_tens,
+        'zonas': zonas,
+        'ideales': ideales,
+        'ideales_tensiometro': ideales_tensiometro,
+    })
+
+
+@suelo_riego_bp.route('/api/semana-por-fecha')
+@login_required
+def api_semana_por_fecha():
+    f = parse_fecha(request.args.get('fecha')) or date.today()
+    sem, anio, snum, sem_abs = obtener_semana_por_fecha(f)
+    return jsonify({'ok': True, 'semana': sem, 'anio': anio, 'semana_num': snum, 'semana_abs': sem_abs})
+
+
+@suelo_riego_bp.route('/api/bloque-camas')
+@login_required
+def api_bloque_camas():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+    blq = (request.args.get('bloque') or '').strip()
+    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    finca_param = 0 if session.get('role') == 'ADMIN' else _finca_activa()
+    camas = obtener_camas_por_bloque(blq, finca_id=finca_param, fecha_ref=fecha_param)
+    return jsonify({'ok': True, 'bloque': normalizar_codigo_bloque(blq), 'camas': camas})
+
+
+# =============================================================================
+# API: CONDUCTIVIDADES (CRUD + FILTRO SEMANAL)
+# =============================================================================
+@suelo_riego_bp.route('/api/conductividades')
+@login_required
+def api_listar_conductividades():
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+
+    q = SueloLecturaConductividad.query
+    semana = (request.args.get('semana') or '').strip()
+    if semana and semana != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.semana == semana)
+
+    pm = (request.args.get('producto_maestro') or '').strip().upper()
+    if pm and pm != 'TODOS':
+        q = q.filter(SueloLecturaConductividad.producto_maestro == pm)
+
+    tm = (request.args.get('tipo_muestra') or '').strip().upper()
+    if tm and tm != 'TODOS':
+        q = q.filter(SueloLecturaConductividad.tipo_muestra == tm)
+
+    zona = (request.args.get('zona') or '').strip()
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.zona == zona)
+
+    emin = parse_int(request.args.get('edad_min'))
+    emax = parse_int(request.args.get('edad_max'))
+    if emin is not None:
+        q = q.filter(SueloLecturaConductividad.edad_semanas >= emin)
+    if emax is not None:
+        q = q.filter(SueloLecturaConductividad.edad_semanas <= emax)
+
+    rows = q.order_by(
+        SueloLecturaConductividad.fecha.desc(),
+        SueloLecturaConductividad.id.desc(),
+    ).limit(500).all()
+
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+    items = [enriquecer_lectura_con_ideal(r.to_dict(), ideales) for r in rows]
+    return jsonify({'ok': True, 'items': items, 'total': len(items)})
+
+
+@suelo_riego_bp.route('/api/conductividades/guardar', methods=['POST'])
+@login_required
+def api_guardar_conductividad():
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+
+    if request.content_type and 'multipart/form-data' in request.content_type:
+        data = request.form.to_dict()
+        foto_file = request.files.get('foto')
+    else:
+        data = request.get_json(silent=True) or {}
+        foto_file = None
+
+    rec_id = parse_int(data.get('id'))
+    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
+
+    bloque = normalizar_codigo_bloque(data.get('codigo_bloque'))
+    zona = str(data.get('zona') or '').strip().upper()
+    pm = str(data.get('producto_maestro') or '').strip().upper()
+    variedad = str(data.get('variedad') or '').strip().upper()
+    edad = parse_int(data.get('edad_semanas'))
+    tipo_muestra = normalizar_tipo_muestra(data.get('tipo_muestra'))
+    punto = str(data.get('punto_muestreo') or '').strip() or None
+
+    ce = parse_float(data.get('ce'))
+    ce_inicio = parse_float(data.get('ce_inicio'))
+    ce_medio = parse_float(data.get('ce_medio'))
+    ce_final = parse_float(data.get('ce_final'))
+
+    ph = parse_float(data.get('ph'))
+    ph_inicio = parse_float(data.get('ph_inicio'))
+    ph_medio = parse_float(data.get('ph_medio'))
+    ph_final = parse_float(data.get('ph_final'))
+
+    nho2 = parse_float(data.get('nho2'))
+    nho3 = parse_float(data.get('nho3'))
+    aforo = parse_float(data.get('aforo'))
+    tipo_gotero = normalizar_tipo_gotero(data.get('tipo_gotero'))
+    obs = str(data.get('observaciones') or '').strip() or None
+
+    if tipo_muestra == 'GOTEROS':
+        ce_prom = calcular_promedio_tres_puntos(ce_inicio, ce_medio, ce_final)
+        if ce_prom is not None:
+            ce = ce_prom
+        ph_prom = calcular_promedio_tres_puntos(ph_inicio, ph_medio, ph_final)
+        if ph_prom is not None:
+            ph = ph_prom
+    else:
+        ce_inicio = ce_medio = ce_final = None
+        ph_inicio = ph_medio = ph_final = None
+        aforo = None
+        tipo_gotero = None
+
+    if not bloque:
+        return jsonify({'ok': False, 'error': 'Debes seleccionar o escribir un Bloque.'}), 400
+    if not pm:
+        return jsonify({'ok': False, 'error': 'Debes indicar el Producto Maestro.'}), 400
+    if ce is None and ph is None and nho2 is None and nho3 is None and aforo is None:
+        return jsonify({'ok': False, 'error': 'Ingresa al menos un parámetro (CE, pH, NHO2, NHO3 o Aforo).'}), 400
+    for ph_v in (ph, ph_inicio, ph_medio, ph_final):
+        if ph_v is not None and not (0.0 <= ph_v <= 14.0):
+            return jsonify({'ok': False, 'error': 'El pH debe estar entre 0.0 y 14.0.'}), 400
+    if aforo is not None and aforo < 0:
+        return jsonify({'ok': False, 'error': 'El Aforo no puede ser negativo.'}), 400
+
+    if rec_id:
+        reg = SueloLecturaConductividad.query.get(rec_id)
+        if not reg:
+            return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
+    else:
+        reg = SueloLecturaConductividad(
+            id_finca=_finca_activa(),
+            responsable=session.get('full_name') or session.get('username') or 'Técnico',
+            user_id=session.get('user_id'),
+            origen='CAMPO',
+        )
+        db.session.add(reg)
+
+    reg.fecha = fecha_obj
+    reg.semana = sem_calc
+    reg.anio = anio_calc
+    reg.semana_num = sem_num_calc
+    reg.codigo_bloque = bloque
+    reg.zona = zona
+    reg.producto_maestro = pm
+    reg.variedad = variedad
+    reg.edad_semanas = edad
+    reg.tipo_muestra = tipo_muestra
+    reg.punto_muestreo = punto
+    reg.ce = ce
+    reg.ce_inicio = ce_inicio
+    reg.ce_medio = ce_medio
+    reg.ce_final = ce_final
+    reg.ph = ph
+    reg.ph_inicio = ph_inicio
+    reg.ph_medio = ph_medio
+    reg.ph_final = ph_final
+    reg.nho2 = nho2
+    reg.nho3 = nho3
+    reg.aforo = aforo
+    reg.tipo_gotero = tipo_gotero
+    reg.observaciones = obs
+
+    foto_b64 = data.get('foto_base64')
+    if foto_file or foto_b64:
+        nueva_foto = guardar_foto_evidencia(
+            file_storage=foto_file,
+            foto_base64=foto_b64,
+            subcarpeta='conductividades',
+            prefijo=f'cond_{bloque}',
+        )
+        if nueva_foto:
+            reg.foto_path = nueva_foto
+    elif str(data.get('eliminar_foto') or '').lower() in ('1', 'true', 'yes'):
+        reg.foto_path = None
+
+    db.session.commit()
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+    item = enriquecer_lectura_con_ideal(reg.to_dict(), ideales)
+    return jsonify({'ok': True, 'item': item, 'mensaje': f'Lectura guardada (Bloque {bloque} · Sem {sem_calc}).'})
+
+
+@suelo_riego_bp.route('/api/conductividades/<int:rec_id>/eliminar', methods=['POST'])
+@login_required
+def api_eliminar_conductividad(rec_id):
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+    reg = SueloLecturaConductividad.query.get(rec_id)
+    if not reg:
+        return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
+    db.session.delete(reg)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': 'Registro eliminado.'})
+
+
+# =============================================================================
+# API: TENSIOMETRÍA (BASE FUNCIONAL LISTA PARA EXTENDER MAÑANA)
+# =============================================================================
+@suelo_riego_bp.route('/api/tensiometros')
+@login_required
+def api_listar_tensiometros():
+    if not _user_has_perm('tensiometros'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Tensiometría.'}), 403
+
+    q = SueloLecturaTensiometro.query
+    semana = (request.args.get('semana') or '').strip()
+    if semana and semana != 'TODAS':
+        q = q.filter(SueloLecturaTensiometro.semana == semana)
+
+    pm = (request.args.get('producto_maestro') or '').strip().upper()
+    if pm and pm != 'TODOS':
+        q = q.filter(SueloLecturaTensiometro.producto_maestro == pm)
+
+    zona = (request.args.get('zona') or '').strip()
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaTensiometro.zona == zona)
+
+    rows = q.order_by(
+        SueloLecturaTensiometro.fecha.desc(),
+        SueloLecturaTensiometro.id.desc(),
+    ).limit(500).all()
+    return jsonify({'ok': True, 'items': [r.to_dict() for r in rows], 'total': len(rows)})
+
+
+@suelo_riego_bp.route('/api/tensiometros/guardar', methods=['POST'])
+@login_required
+def api_guardar_tensiometro():
+    if not _user_has_perm('tensiometros'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Tensiometría.'}), 403
+
+    if request.content_type and 'multipart/form-data' in request.content_type:
+        data = request.form.to_dict()
+        foto_file = request.files.get('foto')
+    else:
+        data = request.get_json(silent=True) or {}
+        foto_file = None
+
+    rec_id = parse_int(data.get('id'))
+    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
+
+    bloque = normalizar_codigo_bloque(data.get('codigo_bloque'))
+    zona = str(data.get('zona') or '').strip().upper()
+    pm = str(data.get('producto_maestro') or '').strip().upper()
+    variedad = str(data.get('variedad') or '').strip().upper()
+    edad = parse_int(data.get('edad_semanas'))
+    prof = parse_int(data.get('profundidad_cm')) or 15
+    ubic = str(data.get('ubicacion_punto') or '').strip() or None
+    tension = parse_float(data.get('tension_kpa'))
+    obs = str(data.get('observaciones') or '').strip() or None
+
+    if not bloque or not pm:
+        return jsonify({'ok': False, 'error': 'Debes indicar Bloque y Producto Maestro.'}), 400
+    if tension is None:
+        return jsonify({'ok': False, 'error': 'Ingresa la lectura del tensiómetro (kPa / cb).'}), 400
+
+    ideales_tens = SueloIdealTensiometro.query.filter_by(activo=True).all()
+    estado_h, _, _ = evaluar_estado_tensiometro(tension, prof, ideales_tens)
+
+    if rec_id:
+        reg = SueloLecturaTensiometro.query.get(rec_id)
+        if not reg:
+            return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
+    else:
+        reg = SueloLecturaTensiometro(
+            id_finca=_finca_activa(),
+            responsable=session.get('full_name') or session.get('username') or 'Técnico',
+            user_id=session.get('user_id'),
+            origen='CAMPO',
+        )
+        db.session.add(reg)
+
+    reg.fecha = fecha_obj
+    reg.semana = sem_calc
+    reg.anio = anio_calc
+    reg.semana_num = sem_num_calc
+    reg.codigo_bloque = bloque
+    reg.zona = zona
+    reg.producto_maestro = pm
+    reg.variedad = variedad
+    reg.edad_semanas = edad
+    reg.profundidad_cm = prof
+    reg.ubicacion_punto = ubic
+    reg.tension_kpa = tension
+    reg.estado_humedad = estado_h
+    reg.observaciones = obs
+
+    # Enriquecer con DPV promedio del día y precipitación desde Estación Meteorológica local
+    finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
+    clima_dia = obtener_mapa_clima_diario(finca_st_map.get(reg.id_finca or 1, 'finca1')).get(fecha_obj)
+    if clima_dia:
+        if clima_dia.get('dpv_kpa') is not None:
+            reg.dpv_kpa = clima_dia['dpv_kpa']
+        if clima_dia.get('precipitacion_mm') is not None:
+            reg.precipitacion_mm = clima_dia['precipitacion_mm']
+
+    foto_b64 = data.get('foto_base64')
+    if foto_file or foto_b64:
+        nueva_foto = guardar_foto_evidencia(
+            file_storage=foto_file,
+            foto_base64=foto_b64,
+            subcarpeta='tensiometros',
+            prefijo=f'tens_{bloque}',
+        )
+        if nueva_foto:
+            reg.foto_path = nueva_foto
+
+    db.session.commit()
+    return jsonify({'ok': True, 'item': reg.to_dict(), 'mensaje': f'Lectura de tensiómetro guardada (Bloque {bloque}).'})
+
+
+@suelo_riego_bp.route('/api/tensiometros/<int:rec_id>/eliminar', methods=['POST'])
+@login_required
+def api_eliminar_tensiometro(rec_id):
+    if not _user_has_perm('tensiometros'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Tensiometría.'}), 403
+    reg = SueloLecturaTensiometro.query.get(rec_id)
+    if not reg:
+        return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
+    db.session.delete(reg)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': 'Lectura eliminada.'})
+
+
+# =============================================================================
+# API: DASHBOARD UNIFICADO (CONDUCTIVIDADES | TENSIOMETRÍA)
+# =============================================================================
+@suelo_riego_bp.route('/api/dashboard')
+@login_required
+def api_dashboard():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    modo = (request.args.get('modo') or 'CONDUCTIVIDADES').strip().upper()
+    pm = (request.args.get('producto_maestro') or 'TODOS').strip().upper()
+    pms_sel = [
+        t.strip().upper()
+        for t in pm.split(',')
+        if t.strip() and t.strip().upper() != 'TODOS'
+    ]
+    param = (request.args.get('parametro') or ('tension_kpa' if modo == 'TENSIOMETROS' else 'ce')).strip().lower()
+    tipo_muestra = (request.args.get('tipo_muestra') or 'TODOS').strip().upper()
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    edad_min = parse_int(request.args.get('edad_min'))
+    edad_max = parse_int(request.args.get('edad_max'))
+    ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
+
+    if modo == 'TENSIOMETROS':
+        bloque_f = (request.args.get('codigo_bloque') or 'TODOS').strip().upper()
+        prof_raw = (request.args.get('profundidad_cm') or '').strip()
+        profs_sel = [
+            parse_int(t)
+            for t in prof_raw.split(',')
+            if parse_int(t) in (15, 20, 40, 60)
+        ]
+        sem_raw = (request.args.get('semana') or '').strip()
+        sems_sel = [
+            t.strip()
+            for t in sem_raw.split(',')
+            if t.strip() and t.strip().upper() != 'TODAS'
+        ]
+        gran_req = (request.args.get('granularidad') or 'DIA').strip().upper()
+        if gran_req not in ('DIA', 'SEMANA'):
+            gran_req = 'DIA'
+
+        q = SueloLecturaTensiometro.query.filter(
+            SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60])
+        )
+        if pms_sel:
+            q = q.filter(SueloLecturaTensiometro.producto_maestro.in_(pms_sel))
+        if bloque_f and bloque_f != 'TODOS':
+            q = q.filter(func.upper(SueloLecturaTensiometro.codigo_bloque) == bloque_f)
+        if profs_sel:
+            q = q.filter(SueloLecturaTensiometro.profundidad_cm.in_(profs_sel))
+        if sems_sel:
+            q = q.filter(SueloLecturaTensiometro.semana.in_(sems_sel))
+        if zona and zona != 'TODAS':
+            q = q.filter(SueloLecturaTensiometro.zona == zona)
+        if edad_min is not None:
+            q = q.filter(SueloLecturaTensiometro.edad_semanas >= edad_min)
+        if edad_max is not None:
+            q = q.filter(SueloLecturaTensiometro.edad_semanas <= edad_max)
+
+        rows = q.order_by(
+            SueloLecturaTensiometro.fecha.asc(),
+            SueloLecturaTensiometro.id.asc(),
+        ).all()
+        ideales_tens = SueloIdealTensiometro.query.filter_by(activo=True).order_by(SueloIdealTensiometro.profundidad_cm.asc()).all()
+
+        # En Tensiometría la vista por defecto es DIARIA (el usuario puede cambiar a SEMANAL o hacer zoom libre)
+        por_dia = (gran_req == 'DIA') or (len(sems_sel) == 1)
+
+        # Recorte de ventana de semanas si no eligieron semanas específicas
+        sems_todas = sorted({r.semana for r in rows if r.semana})
+        sems_ventana = set(sems_todas[-ultimas:]) if (not sems_sel and ultimas > 0 and len(sems_todas) > ultimas) else set(sems_todas)
+
+        por_bucket = defaultdict(list)
+        por_prof = defaultdict(lambda: defaultdict(list))
+        por_edad = defaultdict(list)
+        dpv_por_bucket = defaultdict(list)
+        lluvia_hist_dia = defaultdict(dict)  # bucket -> {fecha: max_prec}
+        vals = []
+        dpv_vals = []
+        bloques_set = set()
+        en_rango_t = 0
+        profs_vistas = set()
+
+        for r in rows:
+            if sems_ventana and r.semana not in sems_ventana:
+                continue
+            v = r.tension_kpa
+            if v is None:
+                continue
+            vals.append(v)
+            bloques_set.add(r.codigo_bloque)
+            profs_vistas.add(int(r.profundidad_cm or 20))
+            st_t, _, _ = evaluar_estado_tensiometro(v, r.profundidad_cm, ideales_tens)
+            if st_t == 'OPTIMO':
+                en_rango_t += 1
+
+            b_key = r.fecha.isoformat() if por_dia else r.semana
+            por_bucket[b_key].append(v)
+            por_prof[f'{r.profundidad_cm} cm'][b_key].append(v)
+            if r.edad_semanas is not None:
+                por_edad[int(r.edad_semanas)].append(v)
+            if r.dpv_kpa is not None:
+                dpv_vals.append(float(r.dpv_kpa))
+                dpv_por_bucket[b_key].append(float(r.dpv_kpa))
+            if r.precipitacion_mm is not None and r.fecha is not None:
+                prev_p = lluvia_hist_dia[b_key].get(r.fecha, 0.0)
+                lluvia_hist_dia[b_key][r.fecha] = max(prev_p, float(r.precipitacion_mm))
+
+        buckets_sorted = sorted(por_bucket.keys())
+
+        # Precipitación: WeatherLink Postgres como prioridad + respaldo histórico (2025) de `precipitacion_mm`
+        finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
+        st_key = finca_st_map.get(_finca_activa(), 'finca1')
+        lluvia_vals = []
+        lluvia_fuente = 'POSTGRES_LOCAL'
+        if por_dia:
+            clima_diario = obtener_mapa_clima_diario(st_key)
+            for d_str in buckets_sorted:
+                d_obj = parse_fecha(d_str)
+                c_day = clima_diario.get(d_obj) if d_obj else None
+                if c_day and c_day.get('precipitacion_mm') is not None:
+                    lluvia_vals.append(round(float(c_day['precipitacion_mm']), 2))
+                else:
+                    lluvia_vals.append(round(sum(lluvia_hist_dia[d_str].values()), 2))
+            lluvia_total = round(sum(lluvia_vals), 2)
+        else:
+            rain_info = obtener_precipitacion_semanal(buckets_sorted, id_finca=_finca_activa())
+            lluvia_fuente = rain_info['fuente']
+            for idx_s, s_k in enumerate(buckets_sorted):
+                wl_mm = float(rain_info['valores_ordenados'][idx_s] or 0.0)
+                hist_mm = round(sum(lluvia_hist_dia[s_k].values()), 2)
+                if wl_mm > 0 or (s_k >= '2606'):
+                    lluvia_vals.append(round(wl_mm, 2))
+                else:
+                    lluvia_vals.append(hist_mm)
+            lluvia_total = round(sum(lluvia_vals), 2)
+
+        # Cruce de Conductividad CE solo de SONDA (barra más gruesa en el gráfico combinado)
+        q_ce = SueloLecturaConductividad.query.filter(
+            SueloLecturaConductividad.ce.isnot(None),
+            func.upper(func.trim(SueloLecturaConductividad.tipo_muestra)) == 'SONDA',
+        )
+        if pms_sel:
+            q_ce = q_ce.filter(SueloLecturaConductividad.producto_maestro.in_(pms_sel))
+        if bloque_f and bloque_f != 'TODOS':
+            q_ce = q_ce.filter(func.upper(SueloLecturaConductividad.codigo_bloque) == bloque_f)
+        if zona and zona != 'TODAS':
+            q_ce = q_ce.filter(SueloLecturaConductividad.zona == zona)
+        if edad_min is not None:
+            q_ce = q_ce.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
+        if edad_max is not None:
+            q_ce = q_ce.filter(SueloLecturaConductividad.edad_semanas <= edad_max)
+        if sems_ventana:
+            q_ce = q_ce.filter(SueloLecturaConductividad.semana.in_(list(sems_ventana)))
+
+        ce_por_bucket = defaultdict(list)
+        ce_all = []
+        for rc in q_ce.all():
+            if rc.ce is None:
+                continue
+            ce_all.append(float(rc.ce))
+            ck = rc.fecha.isoformat() if por_dia else rc.semana
+            ce_por_bucket[ck].append(float(rc.ce))
+
+        ce_serie = [
+            round(sum(ce_por_bucket[b]) / len(ce_por_bucket[b]), 2) if ce_por_bucket[b] else None
+            for b in buckets_sorted
+        ]
+        dpv_serie = [
+            round(sum(dpv_por_bucket[b]) / len(dpv_por_bucket[b]), 3) if dpv_por_bucket[b] else None
+            for b in buckets_sorted
+        ]
+
+        # Cruce de Riegos en mm (Aporte Goteros y Aporte Riegos Caminos; diario o suma semanal)
+        from app.modules.suelo_riego.riegos.service import (
+            obtener_balance_ultimo_dia,
+            obtener_series_riego_para_tensiometria,
+        )
+        riego_series = obtener_series_riego_para_tensiometria(
+            buckets_sorted,
+            por_dia=por_dia,
+            pm=pm,
+            bloque_f=bloque_f,
+            zona=zona,
+        )
+        if por_dia:
+            if sems_sel and buckets_sorted:
+                f_ult = str(buckets_sorted[-1])
+                ll_u = round(float(lluvia_vals[-1] or 0.0), 2)
+                got_u = round(float(riego_series['riego_goteo_mm'][-1] or 0.0), 2)
+                cam_u = round(float(riego_series['riego_caminos_mm'][-1] or 0.0), 2)
+                eto_u = round(float(riego_series['eto_mm'][-1] or 0.0), 2)
+                ap_u = round(ll_u + got_u + cam_u, 2)
+                bal_u = round(ap_u - eto_u, 2)
+                pct_u = round((ap_u / eto_u) * 100.0, 1) if eto_u > 0 else (100.0 if ap_u > 0 else 0.0)
+                ultimo_dia_bal = {
+                    'periodo_tipo': 'DIA',
+                    'periodo_lbl': f'Último día del filtro: {f_ult}',
+                    'fecha': f_ult,
+                    'lluvia_mm': ll_u,
+                    'goteros_mm': got_u,
+                    'caminos_mm': cam_u,
+                    'riego_mm': round(got_u + cam_u, 2),
+                    'aporte_total_mm': ap_u,
+                    'eto_mm': eto_u,
+                    'balance_mm': bal_u,
+                    'cumplimiento_pct': pct_u,
+                }
+            else:
+                ultimo_dia_bal = obtener_balance_ultimo_dia(pm=pm, bloque_f=bloque_f, zona=zona)
+                if ultimo_dia_bal:
+                    ultimo_dia_bal['periodo_tipo'] = 'DIA'
+                    ultimo_dia_bal['periodo_lbl'] = f"Último día: {ultimo_dia_bal['fecha']}"
+        else:
+            ultimo_dia_bal = None
+            if buckets_sorted:
+                sem_ult = str(buckets_sorted[-1])
+                ll_u = round(float(lluvia_vals[-1] or 0.0), 2)
+                got_u = round(float(riego_series['riego_goteo_mm'][-1] or 0.0), 2)
+                cam_u = round(float(riego_series['riego_caminos_mm'][-1] or 0.0), 2)
+                eto_u = round(float(riego_series['eto_mm'][-1] or 0.0), 2)
+                ap_u = round(ll_u + got_u + cam_u, 2)
+                bal_u = round(ap_u - eto_u, 2)
+                pct_u = round((ap_u / eto_u) * 100.0, 1) if eto_u > 0 else (100.0 if ap_u > 0 else 0.0)
+                ultimo_dia_bal = {
+                    'periodo_tipo': 'SEMANA',
+                    'periodo_lbl': f'Semana {sem_ult} (acumulado)',
+                    'semana': sem_ult,
+                    'fecha': f'Sem {sem_ult}',
+                    'lluvia_mm': ll_u,
+                    'goteros_mm': got_u,
+                    'caminos_mm': cam_u,
+                    'riego_mm': round(got_u + cam_u, 2),
+                    'aporte_total_mm': ap_u,
+                    'eto_mm': eto_u,
+                    'balance_mm': bal_u,
+                    'cumplimiento_pct': pct_u,
+                }
+
+        # Rango ideal de referencia según profundidad(es) seleccionada(s)
+        profs_eval = profs_sel if profs_sel else (list(profs_vistas) if profs_vistas else [15])
+        rangos_eval = [evaluar_estado_tensiometro(0, p, ideales_tens)[1:] for p in profs_eval]
+        tmin_ref = min(r[0] for r in rangos_eval)
+        tmax_ref = max(r[1] for r in rangos_eval)
+
+        edades_sorted = sorted(por_edad.keys())
+
+        def _ord_prof(lbl):
+            try:
+                return int(lbl.split()[0])
+            except Exception:
+                return 99
+
+        return jsonify({
+            'ok': True,
+            'modo': 'TENSIOMETROS',
+            'parametro': 'tension_kpa',
+            'granularity': 'DIA' if por_dia else 'SEMANA',
+            'kpis': {
+                'promedio': round(sum(vals) / len(vals), 2) if vals else None,
+                'minimo': round(min(vals), 2) if vals else None,
+                'maximo': round(max(vals), 2) if vals else None,
+                'total_lecturas': len(vals),
+                'total_bloques': len(bloques_set),
+                'pct_en_rango': round(100.0 * en_rango_t / len(vals), 1) if vals else None,
+                'ideal_min': tmin_ref,
+                'ideal_max': tmax_ref,
+                'lluvia_total_mm': lluvia_total,
+                'lluvia_fuente': lluvia_fuente,
+                'riego_goteo_total_mm': riego_series['goteo_total_mm'],
+                'riego_caminos_total_mm': riego_series['caminos_total_mm'],
+                'riego_total_mm': riego_series['riego_total_periodo_mm'],
+                'eto_total_mm': riego_series['eto_total_mm'],
+                'ce_promedio': round(sum(ce_all) / len(ce_all), 2) if ce_all else None,
+                'dpv_promedio': round(sum(dpv_vals) / len(dpv_vals), 3) if dpv_vals else None,
+            },
+            'serie_semanal': {
+                'labels': buckets_sorted,
+                'granularity': 'DIA' if por_dia else 'SEMANA',
+                'promedio': [round(sum(por_bucket[b]) / len(por_bucket[b]), 2) for b in buckets_sorted],
+                'lluvia_mm': lluvia_vals,
+                'lluvia_total_mm': lluvia_total,
+                'lluvia_fuente': lluvia_fuente,
+                'riego_goteo_mm': riego_series['riego_goteo_mm'],
+                'riego_caminos_mm': riego_series['riego_caminos_mm'],
+                'riego_total_mm': riego_series['riego_total_mm'],
+                'eto_mm': riego_series['eto_mm'],
+                'conductividad_ce': ce_serie,
+                'dpv_kpa': dpv_serie,
+                'conteos': [len(por_bucket[b]) for b in buckets_sorted],
+                'por_grupo': {
+                    g: [round(sum(por_prof[g][b]) / len(por_prof[g][b]), 2) if por_prof[g][b] else None for b in buckets_sorted]
+                    for g in sorted(por_prof.keys(), key=_ord_prof)
+                },
+            },
+            'serie_por_edad': {
+                'labels': [f'Sem {e}' for e in edades_sorted],
+                'edades': edades_sorted,
+                'promedio': [round(sum(por_edad[e]) / len(por_edad[e]), 2) for e in edades_sorted],
+                'conteos': [len(por_edad[e]) for e in edades_sorted],
+            },
+            'ultimo_dia_balance': ultimo_dia_bal,
+            'tabla_detalle': [r.to_dict() for r in rows[-60:][::-1]],
+        })
+
+    # MODO CONDUCTIVIDADES
+    if param not in ('ce', 'ph', 'nho2', 'nho3'):
+        param = 'ce'
+
+    tms_sel = [
+        t.strip().upper()
+        for t in tipo_muestra.split(',')
+        if t.strip() and t.strip().upper() != 'TODOS'
+    ]
+
+    q = SueloLecturaConductividad.query
+    if pms_sel:
+        q = q.filter(SueloLecturaConductividad.producto_maestro.in_(pms_sel))
+    if tms_sel:
+        q = q.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.zona == zona)
+    if edad_min is not None:
+        q = q.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
+    if edad_max is not None:
+        q = q.filter(SueloLecturaConductividad.edad_semanas <= edad_max)
+
+    rows = q.order_by(SueloLecturaConductividad.anio.asc(), SueloLecturaConductividad.semana_num.asc()).all()
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+
+    ideal_ref = None
+    if len(pms_sel) == 1:
+        edad_mid = None
+        if edad_min is not None and edad_max is not None:
+            edad_mid = (edad_min + edad_max) // 2
+        elif edad_min is not None:
+            edad_mid = edad_min
+        elif edad_max is not None:
+            edad_mid = edad_max
+        ideal_ref = buscar_ideal_aplicable(
+            pms_sel[0],
+            tms_sel[0] if len(tms_sel) == 1 else 'SONDA',
+            edad_mid,
+            ideales,
+        )
+
+    ideal_min = getattr(ideal_ref, f'{param}_min', None) if ideal_ref else None
+    ideal_max = getattr(ideal_ref, f'{param}_max', None) if ideal_ref else None
+
+    por_semana = defaultdict(list)
+    por_muestra = defaultdict(lambda: defaultdict(list))
+    por_edad = defaultdict(list)
+    vals = []
+    bloques_set = set()
+    en_rango = 0
+    evaluables = 0
+
+    for r in rows:
+        v = getattr(r, param, None)
+        if v is None:
+            continue
+        vals.append(v)
+        bloques_set.add(r.codigo_bloque)
+        por_semana[r.semana].append(v)
+        por_muestra[r.tipo_muestra][r.semana].append(v)
+        if r.edad_semanas is not None:
+            por_edad[int(r.edad_semanas)].append(v)
+
+        id_row = buscar_ideal_aplicable(r.producto_maestro, r.tipo_muestra, r.edad_semanas, ideales, variedad=r.variedad)
+        if id_row:
+            rmin = getattr(id_row, f'{param}_min', None)
+            rmax = getattr(id_row, f'{param}_max', None)
+            if rmin is not None or rmax is not None:
+                evaluables += 1
+                ok_min = True if rmin is None else (v >= rmin)
+                ok_max = True if rmax is None else (v <= rmax)
+                if ok_min and ok_max:
+                    en_rango += 1
+
+    sems_sorted = sorted(por_semana.keys())
+    if ultimas > 0 and len(sems_sorted) > ultimas:
+        sems_sorted = sems_sorted[-ultimas:]
+
+    rain_info = obtener_precipitacion_semanal(sems_sorted, id_finca=_finca_activa())
+    edades_sorted = sorted(por_edad.keys())
+    detalle = [enriquecer_lectura_con_ideal(r.to_dict(), ideales) for r in rows[-80:][::-1]]
+
+    return jsonify({
+        'ok': True,
+        'modo': 'CONDUCTIVIDADES',
+        'parametro': param,
+        'kpis': {
+            'promedio': round(sum(vals) / len(vals), 2) if vals else None,
+            'minimo': round(min(vals), 2) if vals else None,
+            'maximo': round(max(vals), 2) if vals else None,
+            'total_lecturas': len(vals),
+            'total_bloques': len(bloques_set),
+            'pct_en_rango': round(100.0 * en_rango / evaluables, 1) if evaluables else None,
+            'ideal_min': ideal_min,
+            'ideal_max': ideal_max,
+            'lluvia_total_mm': rain_info['total_mm'],
+            'lluvia_fuente': rain_info['fuente'],
+        },
+        'serie_semanal': {
+            'labels': sems_sorted,
+            'promedio': [round(sum(por_semana[s]) / len(por_semana[s]), 2) for s in sems_sorted],
+            'lluvia_mm': rain_info['valores_ordenados'],
+            'lluvia_total_mm': rain_info['total_mm'],
+            'lluvia_fuente': rain_info['fuente'],
+            'conteos': [len(por_semana[s]) for s in sems_sorted],
+            'por_grupo': {
+                tm_k: [
+                    round(sum(por_muestra[tm_k][s]) / len(por_muestra[tm_k][s]), 2)
+                    if por_muestra[tm_k][s]
+                    else None
+                    for s in sems_sorted
+                ]
+                for tm_k in ('SONDA', 'GOTEROS', 'PRUEBA_BALDE')
+                if any(por_muestra[tm_k][s] for s in sems_sorted)
+            },
+        },
+        'serie_por_edad': {
+            'labels': [f'Edad {e}' for e in edades_sorted],
+            'edades': edades_sorted,
+            'promedio': [round(sum(por_edad[e]) / len(por_edad[e]), 2) for e in edades_sorted],
+            'conteos': [len(por_edad[e]) for e in edades_sorted],
+        },
+        'tabla_detalle': detalle,
+    })
+
+
+def _aplicar_filtro_num(q, col, op, val_raw, val2_raw=None, as_int=False):
+    val = parse_int(val_raw) if as_int else parse_float(val_raw)
+    val2 = parse_int(val2_raw) if as_int else parse_float(val2_raw)
+    if val is None and val2 is None:
+        return q
+    op_n = str(op or 'gte').strip().lower()
+    if op_n == 'between':
+        if val is not None:
+            q = q.filter(col >= val)
+        if val2 is not None:
+            q = q.filter(col <= val2)
+        return q
+    if val is None:
+        return q
+    if op_n in ('>', 'gt'):
+        return q.filter(col > val)
+    if op_n in ('>=', 'gte'):
+        return q.filter(col >= val)
+    if op_n in ('<', 'lt'):
+        return q.filter(col < val)
+    if op_n in ('<=', 'lte'):
+        return q.filter(col <= val)
+    if op_n in ('=', '==', 'eq'):
+        return q.filter(col == val)
+    return q.filter(col >= val)
+
+
+def _construir_query_detalle_dashboard(args):
+    """Construye la consulta filtrada estilo Excel para el Detalle del Dashboard (Conductividades o Tensiometría)."""
+    modo = (args.get('modo') or 'CONDUCTIVIDADES').strip().upper()
+    pm = (args.get('producto_maestro') or 'TODOS').strip().upper()
+    tipo_muestra = (args.get('tipo_muestra') or 'TODOS').strip().upper()
+    zona = (args.get('zona') or 'TODAS').strip()
+    edad_min = parse_int(args.get('edad_min'))
+    edad_max = parse_int(args.get('edad_max'))
+
+    f_semana = (args.get('f_semana') or '').strip()
+    f_bloque = (args.get('f_bloque') or '').strip()
+    f_cultivo = (args.get('f_cultivo') or '').strip()
+    f_muestra = (args.get('f_muestra') or '').strip().upper()
+    f_prof_raw = (args.get('f_prof') or '').strip()
+    f_estado = (args.get('f_estado') or '').strip().upper()
+
+    sort_by = (args.get('sort_by') or 'fecha').strip().lower()
+    sort_dir = (args.get('sort_dir') or 'desc').strip().lower()
+    asc_order = sort_dir == 'asc'
+
+    Model = SueloLecturaTensiometro if modo == 'TENSIOMETROS' else SueloLecturaConductividad
+    q = Model.query
+
+    # 1. Filtros globales del Dashboard
+    bloque_g = (args.get('codigo_bloque') or 'TODOS').strip().upper()
+    prof_g_raw = (args.get('profundidad_cm') or '').strip()
+    profs_g = [parse_int(t) for t in prof_g_raw.split(',') if parse_int(t) is not None]
+    semana_g_raw = (args.get('semana') or '').strip()
+    sems_g = [t.strip() for t in semana_g_raw.split(',') if t.strip() and t.strip().upper() != 'TODAS']
+
+    if pm and pm != 'TODOS':
+        q = q.filter(Model.producto_maestro == pm)
+    if bloque_g and bloque_g != 'TODOS':
+        q = q.filter(func.upper(Model.codigo_bloque) == bloque_g)
+    if sems_g:
+        q = q.filter(Model.semana.in_(sems_g))
+    if zona and zona != 'TODAS':
+        q = q.filter(Model.zona == zona)
+    if edad_min is not None:
+        q = q.filter(Model.edad_semanas >= edad_min)
+    if edad_max is not None:
+        q = q.filter(Model.edad_semanas <= edad_max)
+    if modo == 'TENSIOMETROS':
+        q = q.filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        if profs_g:
+            q = q.filter(SueloLecturaTensiometro.profundidad_cm.in_(profs_g))
+    if modo != 'TENSIOMETROS' and tipo_muestra and tipo_muestra != 'TODOS':
+        tms_g = [t.strip().upper() for t in tipo_muestra.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+        if tms_g:
+            q = q.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_g))
+
+    # 2. Filtros tipo Excel por columna
+    if f_semana and f_semana.upper() != 'TODAS':
+        tokens = [t.strip() for t in f_semana.split(',') if t.strip()]
+        conds = []
+        for t in tokens:
+            if '-' in t:
+                partes = [p.strip() for p in t.split('-', 1)]
+                if len(partes) == 2 and partes[0].isdigit() and partes[1].isdigit():
+                    conds.append((Model.semana >= partes[0]) & (Model.semana <= partes[1]))
+                    continue
+            conds.append(Model.semana == t)
+        if conds:
+            q = q.filter(or_(*conds))
+
+    if f_bloque and f_bloque.upper() != 'TODOS':
+        tokens = [t.strip().upper() for t in f_bloque.split(',') if t.strip()]
+        if tokens:
+            q = q.filter(func.upper(Model.codigo_bloque).in_(tokens))
+
+    if f_cultivo and f_cultivo.upper() != 'TODOS':
+        tokens = [t.strip().upper() for t in f_cultivo.split(',') if t.strip()]
+        if tokens:
+            q = q.filter(
+                or_(
+                    func.upper(Model.producto_maestro).in_(tokens),
+                    func.upper(Model.variedad).in_(tokens),
+                )
+            )
+
+    q = _aplicar_filtro_num(q, Model.edad_semanas, args.get('f_edad_op'), args.get('f_edad_val'), args.get('f_edad_val2'), as_int=True)
+
+    if modo == 'TENSIOMETROS':
+        if f_prof_raw:
+            profs_list = [parse_int(t) for t in f_prof_raw.split(',') if parse_int(t) is not None]
+            if profs_list:
+                q = q.filter(SueloLecturaTensiometro.profundidad_cm.in_(profs_list))
+        if f_estado and f_estado != 'TODOS':
+            est_list = [t.strip().upper() for t in f_estado.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+            if est_list:
+                q = q.filter(SueloLecturaTensiometro.estado_humedad.in_(est_list))
+        q = _aplicar_filtro_num(q, SueloLecturaTensiometro.tension_kpa, args.get('f_tension_op'), args.get('f_tension_val'), args.get('f_tension_val2'))
+
+        sort_map = {
+            'fecha': SueloLecturaTensiometro.fecha,
+            'semana': SueloLecturaTensiometro.semana,
+            'bloque': SueloLecturaTensiometro.codigo_bloque,
+            'cultivo': SueloLecturaTensiometro.producto_maestro,
+            'edad': SueloLecturaTensiometro.edad_semanas,
+            'prof': SueloLecturaTensiometro.profundidad_cm,
+            'tension': SueloLecturaTensiometro.tension_kpa,
+            'estado': SueloLecturaTensiometro.estado_humedad,
+        }
+    else:
+        if f_muestra and f_muestra != 'TODOS':
+            m_list = [t.strip().upper() for t in f_muestra.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+            if m_list:
+                q = q.filter(SueloLecturaConductividad.tipo_muestra.in_(m_list))
+        q = _aplicar_filtro_num(q, SueloLecturaConductividad.ce, args.get('f_ce_op'), args.get('f_ce_val'), args.get('f_ce_val2'))
+        q = _aplicar_filtro_num(q, SueloLecturaConductividad.ph, args.get('f_ph_op'), args.get('f_ph_val'), args.get('f_ph_val2'))
+        q = _aplicar_filtro_num(q, SueloLecturaConductividad.nho2, args.get('f_nho2_op'), args.get('f_nho2_val'), args.get('f_nho2_val2'))
+        q = _aplicar_filtro_num(q, SueloLecturaConductividad.nho3, args.get('f_nho3_op'), args.get('f_nho3_val'), args.get('f_nho3_val2'))
+
+        sort_map = {
+            'fecha': SueloLecturaConductividad.fecha,
+            'semana': SueloLecturaConductividad.semana,
+            'bloque': SueloLecturaConductividad.codigo_bloque,
+            'cultivo': SueloLecturaConductividad.producto_maestro,
+            'edad': SueloLecturaConductividad.edad_semanas,
+            'muestra': SueloLecturaConductividad.tipo_muestra,
+            'ce': SueloLecturaConductividad.ce,
+            'ph': SueloLecturaConductividad.ph,
+            'nho2': SueloLecturaConductividad.nho2,
+            'nho3': SueloLecturaConductividad.nho3,
+        }
+
+    col_sort = sort_map.get(sort_by, Model.fecha)
+    if asc_order:
+        q = q.order_by(col_sort.asc().nullslast(), Model.id.asc())
+    else:
+        q = q.order_by(col_sort.desc().nullslast(), Model.id.desc())
+
+    return modo, q
+
+
+@suelo_riego_bp.route('/api/dashboard/detalle')
+@login_required
+def api_dashboard_detalle():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    modo, q = _construir_query_detalle_dashboard(request.args)
+    page = max(1, parse_int(request.args.get('page')) or 1)
+    per_page = min(500, max(10, parse_int(request.args.get('per_page')) or 100))
+    f_estado_ce = (request.args.get('f_estado_ce') or 'TODOS').strip().upper()
+
+    # Opciones disponibles para los desplegables (Semana, Bloque, Cultivo/Variedad) según el filtro global
+    Model = SueloLecturaTensiometro if modo == 'TENSIOMETROS' else SueloLecturaConductividad
+    q_base = Model.query
+    pm_g = (request.args.get('producto_maestro') or 'TODOS').strip().upper()
+    bloque_g = (request.args.get('codigo_bloque') or 'TODOS').strip().upper()
+    prof_g_raw = (request.args.get('profundidad_cm') or '').strip()
+    profs_g = [parse_int(t) for t in prof_g_raw.split(',') if parse_int(t) is not None]
+    semana_g_raw = (request.args.get('semana') or '').strip()
+    sems_g = [t.strip() for t in semana_g_raw.split(',') if t.strip() and t.strip().upper() != 'TODAS']
+    zona_g = (request.args.get('zona') or 'TODAS').strip()
+    tm_g = (request.args.get('tipo_muestra') or 'TODOS').strip().upper()
+    emin_g = parse_int(request.args.get('edad_min'))
+    emax_g = parse_int(request.args.get('edad_max'))
+    if pm_g and pm_g != 'TODOS':
+        q_base = q_base.filter(Model.producto_maestro == pm_g)
+    if bloque_g and bloque_g != 'TODOS':
+        q_base = q_base.filter(func.upper(Model.codigo_bloque) == bloque_g)
+    if sems_g:
+        q_base = q_base.filter(Model.semana.in_(sems_g))
+    if zona_g and zona_g != 'TODAS':
+        q_base = q_base.filter(Model.zona == zona_g)
+    if emin_g is not None:
+        q_base = q_base.filter(Model.edad_semanas >= emin_g)
+    if emax_g is not None:
+        q_base = q_base.filter(Model.edad_semanas <= emax_g)
+    if modo == 'TENSIOMETROS':
+        q_base = q_base.filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        if profs_g:
+            q_base = q_base.filter(SueloLecturaTensiometro.profundidad_cm.in_(profs_g))
+    if modo != 'TENSIOMETROS' and tm_g and tm_g != 'TODOS':
+        tms_base = [t.strip().upper() for t in tm_g.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+        if tms_base:
+            q_base = q_base.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_base))
+
+    semanas_disp = sorted(
+        {r[0] for r in q_base.with_entities(Model.semana).distinct().all() if r[0]},
+        reverse=True,
+    )
+    bloques_raw = {r[0] for r in q_base.with_entities(Model.codigo_bloque).distinct().all() if r[0]}
+
+    def _nat_blq(s):
+        import re as _re
+        m = _re.match(r'^(\d+)(.*)$', str(s or ''))
+        return (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(s or ''))
+
+    bloques_disp = sorted(bloques_raw, key=_nat_blq)
+    productos_disp = sorted(
+        {r[0] for r in q_base.with_entities(Model.producto_maestro).distinct().all() if r[0]}
+    )
+    variedades_disp = sorted(
+        {
+            r[0]
+            for r in q_base.with_entities(Model.variedad).distinct().all()
+            if r[0] and r[0] not in productos_disp
+        }
+    )
+
+    if modo == 'TENSIOMETROS':
+        total = q.count()
+        rows = q.offset((page - 1) * per_page).limit(per_page).all()
+        items = [r.to_dict() for r in rows]
+    else:
+        ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+        if f_estado_ce and f_estado_ce != 'TODOS':
+            all_rows = q.all()
+            filtrados = []
+            for r in all_rows:
+                d = enriquecer_lectura_con_ideal(r.to_dict(), ideales)
+                if d.get('estado_ideal', {}).get('ce') == f_estado_ce:
+                    filtrados.append(d)
+            total = len(filtrados)
+            ini = (page - 1) * per_page
+            items = filtrados[ini:ini + per_page]
+        else:
+            total = q.count()
+            rows = q.offset((page - 1) * per_page).limit(per_page).all()
+            items = [enriquecer_lectura_con_ideal(r.to_dict(), ideales) for r in rows]
+
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    return jsonify({
+        'ok': True,
+        'modo': modo,
+        'items': items,
+        'total_filtrado': total,
+        'page': page,
+        'per_page': per_page,
+        'total_pages': total_pages,
+        'opciones': {
+            'semanas': semanas_disp,
+            'bloques': bloques_disp,
+            'productos': productos_disp,
+            'variedades': variedades_disp,
+        },
+    })
+
+
+@suelo_riego_bp.route('/exportar/dashboard-detalle.xlsx')
+@login_required
+def exportar_dashboard_detalle():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return redirect(url_for('dashboard'))
+
+    modo, q = _construir_query_detalle_dashboard(request.args)
+    f_estado_ce = (request.args.get('f_estado_ce') or 'TODOS').strip().upper()
+
+    if modo == 'TENSIOMETROS':
+        rows = q.all()
+        buf = generar_excel_tensiometros(rows)
+        fname = 'dashboard_tensiometros_filtrado.xlsx'
+    else:
+        rows = q.all()
+        ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+        if f_estado_ce and f_estado_ce != 'TODOS':
+            rows = [
+                r for r in rows
+                if enriquecer_lectura_con_ideal(r.to_dict(), ideales).get('estado_ideal', {}).get('ce') == f_estado_ce
+            ]
+        buf = generar_excel_conductividades(rows, ideales)
+        fname = 'dashboard_conductividades_filtrado.xlsx'
+
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=fname,
+    )
+
+
+# =============================================================================
+# API: TABLA DE IDEALES POR PRODUCTO MAESTRO + IMPORTACIÓN CSV + EXPORTACIÓN
+# =============================================================================
+@suelo_riego_bp.route('/api/ideales')
+@login_required
+def api_listar_ideales():
+    items = [
+        i.to_dict()
+        for i in SueloIdealConductividad.query.filter_by(activo=True)
+        .order_by(SueloIdealConductividad.producto_maestro, SueloIdealConductividad.edad_min)
+        .all()
+    ]
+    return jsonify({'ok': True, 'items': items})
+
+
+@suelo_riego_bp.route('/api/ideales/guardar', methods=['POST'])
+@login_required
+def api_guardar_ideal():
+    if not (_user_has_perm('conductividades') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    ideal_id = parse_int(data.get('id'))
+    pm = str(data.get('producto_maestro') or '').strip().upper()
+    if not pm:
+        return jsonify({'ok': False, 'error': 'Debes seleccionar un Producto Maestro.'}), 400
+
+    variedad = str(data.get('variedad') or '').strip().upper() or None
+    tm = normalizar_tipo_muestra(data.get('tipo_muestra') or 'TODOS', permitir_todos=True)
+    emin = parse_int(data.get('edad_min'))
+    emax = parse_int(data.get('edad_max'))
+
+    if ideal_id:
+        obj = SueloIdealConductividad.query.get(ideal_id)
+        if not obj:
+            return jsonify({'ok': False, 'error': 'Ideal no encontrado.'}), 404
+    else:
+        obj = SueloIdealConductividad.query.filter_by(
+            producto_maestro=pm,
+            variedad=variedad,
+            tipo_muestra=tm,
+            edad_min=emin,
+            edad_max=emax,
+        ).first()
+        if not obj:
+            obj = SueloIdealConductividad()
+            db.session.add(obj)
+
+    obj.producto_maestro = pm
+    obj.variedad = variedad
+    obj.tipo_muestra = tm
+    obj.edad_min = emin
+    obj.edad_max = emax
+    obj.ce_min = parse_float(data.get('ce_min'))
+    obj.ce_max = parse_float(data.get('ce_max'))
+    obj.ph_min = parse_float(data.get('ph_min'))
+    obj.ph_max = parse_float(data.get('ph_max'))
+    obj.nho2_min = parse_float(data.get('nho2_min'))
+    obj.nho2_max = parse_float(data.get('nho2_max'))
+    obj.nho3_min = parse_float(data.get('nho3_min'))
+    obj.nho3_max = parse_float(data.get('nho3_max'))
+    obj.observaciones = str(data.get('observaciones') or '').strip() or None
+    obj.activo = True
+
+    db.session.commit()
+    return jsonify({'ok': True, 'item': obj.to_dict(), 'mensaje': f'Ideal guardado para {pm}.'})
+
+
+@suelo_riego_bp.route('/api/ideales/<int:ideal_id>/eliminar', methods=['POST'])
+@login_required
+def api_eliminar_ideal(ideal_id):
+    if not (_user_has_perm('conductividades') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+    obj = SueloIdealConductividad.query.get(ideal_id)
+    if not obj:
+        return jsonify({'ok': False, 'error': 'Ideal no encontrado.'}), 404
+    db.session.delete(obj)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': 'Ideal eliminado.'})
+
+
+@suelo_riego_bp.route('/api/importar/conductividades-csv', methods=['POST'])
+@login_required
+def api_importar_conductividades_csv():
+    if not (_user_has_perm('conductividades') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos para importar.'}), 403
+    f = request.files.get('archivo')
+    if not f or not f.filename:
+        return jsonify({'ok': False, 'error': 'Adjunta un archivo CSV.'}), 400
+    res = importar_csv_conductividades(
+        f.read(),
+        default_finca_id=_finca_activa(),
+        responsable=session.get('full_name') or session.get('username') or 'Importación CSV',
+        user_id=session.get('user_id'),
+    )
+    return jsonify({'ok': True, **res})
+
+
+@suelo_riego_bp.route('/api/importar/ideales-csv', methods=['POST'])
+@login_required
+def api_importar_ideales_csv():
+    if not (_user_has_perm('conductividades') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos para importar ideales.'}), 403
+    f = request.files.get('archivo')
+    if not f or not f.filename:
+        return jsonify({'ok': False, 'error': 'Adjunta un archivo CSV.'}), 400
+    res = importar_csv_ideales(f.read())
+    return jsonify({'ok': True, **res})
+
+
+@suelo_riego_bp.route('/api/importar/excel-historico', methods=['POST'])
+@login_required
+def api_importar_excel_historico():
+    if not (_user_has_perm('conductividades') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos para importar histórico Excel.'}), 403
+    f = request.files.get('archivo')
+    if not f or not f.filename:
+        return jsonify({'ok': False, 'error': 'Adjunta un archivo Excel (.xlsx).'}), 400
+    res = importar_excel_historico_conductividades(
+        f.read(),
+        default_finca_id=_finca_activa(),
+        responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
+        user_id=session.get('user_id'),
+    )
+    return jsonify({'ok': True, **res})
+
+
+@suelo_riego_bp.route('/api/tensiometros/revision-diaria')
+@login_required
+def api_tensiometros_revision_diaria():
+    """
+    Comparativo lado a lado de Tensiometría: PASE EJECUTADO (fecha_izq, por defecto ayer)
+    vs PLANIFICACIÓN DÍA (fecha_der, por defecto hoy / última fecha con datos),
+    con semáforo exacto por profundidad:
+      - ROJO: >= max (pasado de ideal)
+      - AMARILLO: [max - 2, max) (cerca del límite superior)
+      - VERDE: [min, max - 2) (dentro de rango ideal)
+      - AZUL: < min (saturado / por debajo del mínimo)
+    """
+    if not (_user_has_perm('tensiometros') or _user_has_perm('conductividades')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    fechas_db = [
+        r[0]
+        for r in db.session.query(SueloLecturaTensiometro.fecha)
+        .filter(SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]))
+        .distinct()
+        .order_by(SueloLecturaTensiometro.fecha.desc())
+        .limit(120)
+        .all()
+        if r[0]
+    ]
+    f_der = parse_fecha(request.args.get('fecha_der')) or (fechas_db[0] if fechas_db else date.today())
+    f_izq = parse_fecha(request.args.get('fecha_izq')) or (
+        fechas_db[1] if len(fechas_db) > 1 else (f_der - timedelta(days=1))
+    )
+
+    zona_f = (request.args.get('zona') or 'TODAS').strip()
+    pm_f = (request.args.get('producto_maestro') or 'TODOS').strip().upper()
+    blq_f = (request.args.get('codigo_bloque') or 'TODOS').strip().upper()
+
+    ideales_tens = SueloIdealTensiometro.query.filter_by(activo=True).all()
+    ideales_map = {15: (8.0, 15.0), 20: (8.0, 15.0), 40: (15.0, 25.0), 60: (15.0, 25.0)}
+    for it in ideales_tens:
+        if it.profundidad_cm in ideales_map:
+            ideales_map[int(it.profundidad_cm)] = (float(it.tension_min), float(it.tension_max))
+
+    def _semaforo(val, prof):
+        if val is None:
+            return None
+        vmin, vmax = ideales_map.get(int(prof), (8.0, 15.0))
+        v = float(val)
+        if v >= vmax:
+            return 'ROJO'
+        if v >= (vmax - 2.0):
+            return 'AMARILLO'
+        if v < vmin:
+            return 'AZUL'
+        return 'VERDE'
+
+    q = SueloLecturaTensiometro.query.filter(
+        SueloLecturaTensiometro.fecha.in_([f_izq, f_der]),
+        SueloLecturaTensiometro.profundidad_cm.in_([15, 20, 40, 60]),
+    )
+    if zona_f and zona_f != 'TODAS':
+        q = q.filter(SueloLecturaTensiometro.zona == zona_f)
+    pms_rev = [t.strip().upper() for t in pm_f.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+    if pms_rev:
+        q = q.filter(SueloLecturaTensiometro.producto_maestro.in_(pms_rev))
+    if blq_f and blq_f != 'TODOS':
+        q = q.filter(func.upper(SueloLecturaTensiometro.codigo_bloque) == blq_f)
+
+    rows = q.order_by(SueloLecturaTensiometro.id.asc()).all()
+
+    bloques_data = {}
+    rain_fallback = {f_izq: [], f_der: []}
+    dpv_fallback = {f_izq: [], f_der: []}
+
+    for r in rows:
+        b = r.codigo_bloque
+        if b not in bloques_data:
+            bloques_data[b] = {
+                'zona': r.zona or '',
+                'codigo_bloque': b,
+                'producto_maestro': r.producto_maestro or '',
+                'edad_izq': None,
+                'edad_der': None,
+                'izq': {15: [], 20: [], 40: [], 60: []},
+                'der': {15: [], 20: [], 40: [], 60: []},
+            }
+        entry = bloques_data[b]
+        if not entry['zona'] and r.zona:
+            entry['zona'] = r.zona
+        if not entry['producto_maestro'] and r.producto_maestro:
+            entry['producto_maestro'] = r.producto_maestro
+
+        lado = 'izq' if r.fecha == f_izq else 'der'
+        if r.edad_semanas is not None:
+            entry[f'edad_{lado}'] = int(r.edad_semanas)
+        p = int(r.profundidad_cm)
+        if p in (15, 20, 40, 60) and r.tension_kpa is not None:
+            entry[lado][p].append(float(r.tension_kpa))
+        if r.precipitacion_mm is not None:
+            rain_fallback[r.fecha].append(float(r.precipitacion_mm))
+        if r.dpv_kpa is not None:
+            dpv_fallback[r.fecha].append(float(r.dpv_kpa))
+
+    import re as _re
+
+    def _sort_row(item):
+        m = _re.match(r'^(\d+)(.*)$', str(item['codigo_bloque'] or ''))
+        b_ord = (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(item['codigo_bloque'] or ''))
+        return (item['zona'] or 'ZZZ', b_ord)
+
+    filas = []
+    profs_con_datos = set()
+    for item in sorted(bloques_data.values(), key=_sort_row):
+        izq_out = {}
+        der_out = {}
+        for p in (15, 20, 40, 60):
+            vl = item['izq'][p]
+            vr = item['der'][p]
+            if vl:
+                avg_l = round(sum(vl) / len(vl), 1)
+                izq_out[str(p)] = {'val': avg_l, 'semaforo': _semaforo(avg_l, p)}
+                profs_con_datos.add(p)
+            else:
+                izq_out[str(p)] = None
+            if vr:
+                avg_r = round(sum(vr) / len(vr), 1)
+                der_out[str(p)] = {'val': avg_r, 'semaforo': _semaforo(avg_r, p)}
+                profs_con_datos.add(p)
+            else:
+                der_out[str(p)] = None
+        filas.append({
+            'zona': item['zona'],
+            'codigo_bloque': item['codigo_bloque'],
+            'producto_maestro': item['producto_maestro'],
+            'edad_izq': item['edad_izq'] if item['edad_izq'] is not None else item['edad_der'],
+            'edad_der': item['edad_der'] if item['edad_der'] is not None else item['edad_izq'],
+            'izq': izq_out,
+            'der': der_out,
+        })
+
+    # Clima diario real (lluvia mm + DPV promedio del día)
+    finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
+    clima_map = obtener_mapa_clima_diario(finca_st_map.get(_finca_activa(), 'finca1'))
+
+    def _clima_para(f_obj):
+        cm = clima_map.get(f_obj) or {}
+        lluvia = cm.get('precipitacion_mm')
+        if lluvia is None and rain_fallback[f_obj]:
+            lluvia = round(max(rain_fallback[f_obj]), 2)
+        dpv = cm.get('dpv_kpa')
+        if dpv is None and dpv_fallback[f_obj]:
+            dpv = round(sum(dpv_fallback[f_obj]) / len(dpv_fallback[f_obj]), 3)
+        return {
+            'lluvia_mm': round(float(lluvia), 2) if lluvia is not None else 0.0,
+            'dpv_kpa': round(float(dpv), 3) if dpv is not None else None,
+        }
+
+    return jsonify({
+        'ok': True,
+        'fecha_izq': f_izq.isoformat(),
+        'fecha_der': f_der.isoformat(),
+        'fechas_disponibles': [f.isoformat() for f in fechas_db],
+        'ideales': {str(k): {'min': v[0], 'max': v[1]} for k, v in ideales_map.items()},
+        'profundidades_activas': sorted(profs_con_datos) if profs_con_datos else [20, 40, 60],
+        'clima_izq': _clima_para(f_izq),
+        'clima_der': _clima_para(f_der),
+        'filas': filas,
+    })
+
+
+@suelo_riego_bp.route('/api/importar/tensiometros-excel', methods=['POST'])
+@login_required
+def api_importar_tensiometros_excel():
+    if not (_user_has_perm('tensiometros') or session.get('role') == 'ADMIN'):
+        return jsonify({'ok': False, 'error': 'Sin permisos para importar histórico de tensiómetros.'}), 403
+    f = request.files.get('archivo')
+    if not f or not f.filename:
+        return jsonify({'ok': False, 'error': 'Adjunta un archivo Excel (.xlsx).'}), 400
+    res = importar_excel_historico_tensiometros(
+        f.read(),
+        default_finca_id=_finca_activa(),
+        responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
+        user_id=session.get('user_id'),
+    )
+    return jsonify({'ok': True, **res})
+
+
+@suelo_riego_bp.route('/plantilla/conductividades.csv')
+@login_required
+def descargar_plantilla_conductividades():
+    raw = generar_plantilla_csv_conductividades()
+    return send_file(
+        io.BytesIO(raw),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name='plantilla_historico_conductividades.csv',
+    )
+
+
+@suelo_riego_bp.route('/plantilla/ideales.csv')
+@login_required
+def descargar_plantilla_ideales():
+    raw = generar_plantilla_csv_ideales()
+    return send_file(
+        io.BytesIO(raw),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name='plantilla_ideales_conductividades.csv',
+    )
+
+
+@suelo_riego_bp.route('/exportar/conductividades.xlsx')
+@login_required
+def exportar_conductividades_excel():
+    if not _user_has_perm('conductividades'):
+        return redirect(url_for('dashboard'))
+    q = SueloLecturaConductividad.query
+    semana = (request.args.get('semana') or '').strip()
+    if semana and semana != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.semana == semana)
+    pm = (request.args.get('producto_maestro') or '').strip().upper()
+    if pm and pm != 'TODOS':
+        q = q.filter(SueloLecturaConductividad.producto_maestro == pm)
+    tm = (request.args.get('tipo_muestra') or '').strip().upper()
+    if tm and tm != 'TODOS':
+        q = q.filter(SueloLecturaConductividad.tipo_muestra == tm)
+    zona = (request.args.get('zona') or '').strip()
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.zona == zona)
+    rows = q.order_by(SueloLecturaConductividad.fecha.desc(), SueloLecturaConductividad.id.desc()).all()
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+    buf = generar_excel_conductividades(rows, ideales)
+    fname = f"conductividades_{semana or 'historico'}.xlsx"
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=fname,
+    )
+
+
+@suelo_riego_bp.route('/exportar/tensiometros.xlsx')
+@login_required
+def exportar_tensiometros_excel():
+    if not _user_has_perm('tensiometros'):
+        return redirect(url_for('dashboard'))
+    q = SueloLecturaTensiometro.query
+    semana = (request.args.get('semana') or '').strip()
+    if semana and semana != 'TODAS':
+        q = q.filter(SueloLecturaTensiometro.semana == semana)
+    pm = (request.args.get('producto_maestro') or '').strip().upper()
+    if pm and pm != 'TODOS':
+        q = q.filter(SueloLecturaTensiometro.producto_maestro == pm)
+    zona = (request.args.get('zona') or '').strip()
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaTensiometro.zona == zona)
+    rows = q.order_by(SueloLecturaTensiometro.fecha.desc(), SueloLecturaTensiometro.id.desc()).all()
+    buf = generar_excel_tensiometros(rows)
+    fname = f"tensiometros_{semana or 'historico'}.xlsx"
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=fname,
+    )
+
+
+# =============================================================================
+# ANÁLISIS SATELITAL (PyGan AgroSat · Sentinel-2 L2A + Random Forest)
+# =============================================================================
+def _puede_analisis_satelital():
+    return (
+        _user_has_perm('analisis_satelital')
+        or _user_has_perm('conductividades')
+        or _user_has_perm('tensiometros')
+    )
+
+
+@suelo_riego_bp.route('/analisis-satelital')
+@login_required
+def analisis_satelital():
+    if not _puede_analisis_satelital():
+        return redirect(url_for('dashboard'))
+    return render_template(
+        'suelo_riego/analisis_satelital.html',
+        puede_conductividades=_user_has_perm('conductividades'),
+        puede_tensiometros=_user_has_perm('tensiometros'),
+    )
+
+
+@suelo_riego_bp.route('/analisis-satelital/visor')
+@login_required
+def analisis_satelital_visor():
+    if not _puede_analisis_satelital():
+        abort(403)
+    resp = make_response(render_template('suelo_riego/analisis_satelital_visor.html'))
+    resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
+    return resp
+
+
+@suelo_riego_bp.route('/api/satelital/datos')
+@login_required
+def api_satelital_datos():
+    if not _puede_analisis_satelital():
+        return jsonify({'status': 'error', 'message': 'Sin permisos para Análisis Satelital.'}), 403
+    from app.modules.suelo_riego.satelital.satelital_service import cargar_datos_satelitales
+
+    data = cargar_datos_satelitales()
+    if data is None:
+        return jsonify({'status': 'error', 'message': 'No se encontró datos_procesados.json.'}), 404
+    resp = make_response(jsonify(data))
+    resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
+    return resp
+
+
+@suelo_riego_bp.route('/api/satelital/pasadas-recientes')
+@login_required
+def api_satelital_pasadas_recientes():
+    if not _puede_analisis_satelital():
+        return jsonify({'status': 'error', 'message': 'Sin permisos para Análisis Satelital.'}), 403
+    from app.modules.suelo_riego.satelital.satelital_service import obtener_pasadas_satelitales_recientes
+
+    try:
+        return jsonify(obtener_pasadas_satelitales_recientes())
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@suelo_riego_bp.route('/api/satelital/procesar-fecha', methods=['POST'])
+@login_required
+def api_satelital_procesar_fecha():
+    if not _puede_analisis_satelital():
+        return jsonify({'status': 'error', 'message': 'Sin permisos para Análisis Satelital.'}), 403
+    from datetime import datetime as _dt
+    from app.modules.suelo_riego.satelital.satelital_service import procesar_nueva_fecha_satelital
+
+    payload = request.get_json(silent=True) or {}
+    fecha = payload.get('fecha')
+    if not fecha:
+        return jsonify({'status': 'error', 'message': "Parámetro 'fecha' requerido (formato YYYY-MM-DD)"}), 400
+    try:
+        _dt.strptime(fecha, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Formato de fecha inválido. Debe ser YYYY-MM-DD'}), 400
+
+    try:
+        res = procesar_nueva_fecha_satelital(fecha)
+        if not res.get('ok'):
+            return jsonify({'status': 'error', 'message': res.get('message')}), res.get('code', 404)
+        return jsonify({
+            'status': 'success',
+            'message': res['message'],
+            'fecha': res['fecha'],
+            'rf_info': res['rf_info'],
+        })
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+# =============================================================================
+# REGISTRO Y CÁLCULO DE RIEGOS EN MM (L/m²) — POSTGRESQL NATIVO
+# =============================================================================
+def _puede_riegos():
+    return (
+        _user_has_perm('riegos')
+        or _user_has_perm('tensiometros')
+        or _user_has_perm('conductividades')
+    )
+
+
+@suelo_riego_bp.route('/riegos')
+@login_required
+def riegos():
+    if not _puede_riegos():
+        return redirect(url_for('dashboard'))
+    from app.modules.suelo_riego.riegos.calculos import (
+        DIAS_SEMANA,
+        dia_actual_es,
+        parametros_tecnicos,
+        yyww_actual,
+    )
+    return render_template(
+        'suelo_riego/riegos.html',
+        dias=DIAS_SEMANA,
+        semana_actual=yyww_actual(),
+        dia_actual=dia_actual_es(),
+        parametros=parametros_tecnicos(),
+        puede_conductividades=_user_has_perm('conductividades'),
+        puede_tensiometros=_user_has_perm('tensiometros'),
+        puede_satelital=_puede_analisis_satelital(),
+    )
+
+
+@suelo_riego_bp.route('/api/riegos/resumen')
+@login_required
+def api_riegos_resumen():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import obtener_resumen
+    return jsonify({'ok': True, **obtener_resumen()})
+
+
+@suelo_riego_bp.route('/api/riegos/bloques')
+@login_required
+def api_riegos_bloques():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import listar_bloques_activos
+    cultivo = request.args.get('cultivo')
+    zona = request.args.get('zona')
+    return jsonify({
+        'ok': True,
+        'bloques': listar_bloques_activos(cultivo=cultivo, zona=zona, id_finca=_finca_activa()),
+    })
+
+
+@suelo_riego_bp.route('/api/riegos/clima')
+@login_required
+def api_riegos_clima():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.calculos import dia_actual_es, yyww_actual
+    from app.modules.suelo_riego.riegos.service import obtener_clima_fecha
+    semana = request.args.get('semana', type=int) or yyww_actual()
+    dia = request.args.get('dia') or dia_actual_es()
+    return jsonify({'ok': True, **obtener_clima_fecha(semana, dia)})
+
+
+@suelo_riego_bp.route('/api/riegos/planilla')
+@login_required
+def api_riegos_planilla():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.calculos import dia_actual_es, yyww_actual
+    from app.modules.suelo_riego.riegos.service import obtener_estado_zonas_semana, obtener_planilla_dia
+    semana = request.args.get('semana', type=int) or yyww_actual()
+    dia = request.args.get('dia') or dia_actual_es()
+    zona = request.args.get('zona')
+    cultivo = request.args.get('cultivo')
+    estado = obtener_estado_zonas_semana(semana, dia, zona_activa=zona)
+    zona_eff = zona if (zona and zona.upper() != 'TODAS') else estado.get('zona_activa')
+    planilla = obtener_planilla_dia(semana, dia, zona=zona_eff, cultivo=cultivo)
+    return jsonify({'ok': True, **planilla, 'estado_semana': estado})
+
+
+@suelo_riego_bp.route('/api/riegos/zonas-estado')
+@login_required
+def api_riegos_zonas_estado():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.calculos import dia_actual_es, yyww_actual
+    from app.modules.suelo_riego.riegos.service import obtener_estado_zonas_semana
+    semana = request.args.get('semana', type=int) or yyww_actual()
+    dia = request.args.get('dia') or dia_actual_es()
+    zona = request.args.get('zona')
+    return jsonify({'ok': True, **obtener_estado_zonas_semana(semana, dia, zona_activa=zona)})
+
+
+@suelo_riego_bp.route('/api/riegos/guardar', methods=['POST'])
+@login_required
+def api_riegos_guardar():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.calculos import parsear_numero_campo
+    from app.modules.suelo_riego.riegos.service import guardar_riego_diario
+    data = request.get_json(silent=True) or {}
+    semana = data.get('semana')
+    bloque = (data.get('bloque') or '').strip()
+    dia = (data.get('dia') or '').strip()
+    if not semana or not bloque or not dia:
+        return jsonify({'ok': False, 'error': 'Indica semana, bloque y día.'}), 400
+    try:
+        prec = data.get('precipitacion_mm')
+        evap = data.get('evaporacion_mm')
+        reg = guardar_riego_diario(
+            semana=int(semana),
+            bloque=bloque,
+            dia=dia,
+            veces_caminos=parsear_numero_campo(data.get('veces_caminos'), 0.0),
+            min_goteo=parsear_numero_campo(data.get('min_goteo'), 0.0),
+            tipo_riego=data.get('tipo_riego') or 'SOLO_AGUA',
+            precipitacion_mm=parsear_numero_campo(prec, 0.0) if prec not in (None, '') else None,
+            evaporacion_mm=parsear_numero_campo(evap, 0.0) if evap not in (None, '') else None,
+            observaciones=data.get('observaciones'),
+            usuario=session.get('username') or 'operario',
+        )
+        return jsonify({'ok': True, 'registro': reg}), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 400
+
+
+@suelo_riego_bp.route('/api/riegos/guardar-lote', methods=['POST'])
+@login_required
+def api_riegos_guardar_lote():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.calculos import parsear_numero_campo
+    from app.modules.suelo_riego.riegos.service import guardar_lote_riegos
+    data = request.get_json(silent=True) or {}
+    semana = data.get('semana')
+    dia = (data.get('dia') or '').strip()
+    items = data.get('items') or []
+    if not semana or not dia or not isinstance(items, list) or not items:
+        return jsonify({'ok': False, 'error': 'Indica semana, día y al menos un bloque.'}), 400
+    try:
+        prec = data.get('precipitacion_mm')
+        evap = data.get('evaporacion_mm')
+        res = guardar_lote_riegos(
+            semana=int(semana),
+            dia=dia,
+            items=items,
+            precipitacion_mm=parsear_numero_campo(prec, 0.0) if prec not in (None, '') else None,
+            evaporacion_mm=parsear_numero_campo(evap, 0.0) if evap not in (None, '') else None,
+            usuario=session.get('username') or 'operario',
+        )
+        return jsonify({'ok': True, **res}), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 400
+
+
+@suelo_riego_bp.route('/api/riegos/registros')
+@login_required
+def api_riegos_registros():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import listar_registros_riegos
+    return jsonify({
+        'ok': True,
+        **listar_registros_riegos(
+            semana=request.args.get('semana', type=int),
+            zona=request.args.get('zona'),
+            bloque=request.args.get('bloque'),
+            cultivo=request.args.get('cultivo'),
+            origen=request.args.get('origen'),
+            tipo_riego=request.args.get('tipo_riego'),
+            solo_con_riego=request.args.get('solo_con_riego') in ('1', 'true', 'True'),
+            page=request.args.get('page', type=int, default=1),
+            per_page=request.args.get('per_page', type=int, default=50),
+        ),
+    })
+
+
+@suelo_riego_bp.route('/api/riegos/<int:rec_id>/eliminar', methods=['POST'])
+@login_required
+def api_riegos_eliminar(rec_id):
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import eliminar_registro_web
+    ok, msg = eliminar_registro_web(rec_id)
+    return jsonify({'ok': ok, 'mensaje' if ok else 'error': msg}), (200 if ok else 400)
+
+
+@suelo_riego_bp.route('/api/riegos/ciclos')
+@login_required
+def api_riegos_ciclos():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import listar_ciclos
+    cultivo = request.args.get('cultivo')
+    solo_modelos = request.args.get('solo_modelos') == '1'
+    return jsonify({'ok': True, 'ciclos': listar_ciclos(cultivo=cultivo, solo_modelos=solo_modelos)})
+
+
+@suelo_riego_bp.route('/api/riegos/comparativo')
+@login_required
+def api_riegos_comparativo():
+    if not _puede_riegos():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Riegos.'}), 403
+    from app.modules.suelo_riego.riegos.service import obtener_comparativo_ciclo
+    id_blq = request.args.get('id_ciclo_bloque', '101_2026_C1')
+    id_mod = request.args.get('id_ciclo_modelo', '103_2026_C1')
+    return jsonify({'ok': True, **obtener_comparativo_ciclo(id_blq, id_mod)})
+
+
+@suelo_riego_bp.route('/exportar/riegos.xlsx')
+@login_required
+def exportar_riegos_excel():
+    if not _puede_riegos():
+        abort(403)
+    from app.modules.suelo_riego.riegos.service import generar_excel_riegos
+    sem = request.args.get('semana', type=int)
+    buf = generar_excel_riegos(
+        semana=sem,
+        zona=request.args.get('zona'),
+        bloque=request.args.get('bloque'),
+        cultivo=request.args.get('cultivo'),
+        origen=request.args.get('origen'),
+        solo_con_riego=request.args.get('solo_con_riego') in ('1', 'true', 'True'),
+    )
+    fname = f"riegos_mm_{sem or 'historico'}.xlsx"
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=fname,
+    )
+
+
+# =============================================================================
+# BITÁCORA HISTÓRICA UNIFICADA (CONDUCTIVIDADES · TENSIOMETRÍA · RIEGOS)
+# =============================================================================
+def _puede_bitacora():
+    return (
+        _user_has_perm('conductividades')
+        or _user_has_perm('tensiometros')
+        or _user_has_perm('riegos')
+    )
+
+
+@suelo_riego_bp.route('/bitacora')
+@login_required
+def bitacora():
+    if not _puede_bitacora():
+        return redirect(url_for('dashboard'))
+    from app.modules.suelo_riego.bitacora_service import _norm_tipo
+    from app.modules.suelo_riego.riegos.calculos import parametros_tecnicos
+
+    tipo_inicial = _norm_tipo(request.args.get('tipo') or 'CONDUCTIVIDADES')
+    return render_template(
+        'suelo_riego/bitacora.html',
+        tipo_inicial=tipo_inicial,
+        parametros=parametros_tecnicos(),
+        puede_conductividades=_user_has_perm('conductividades'),
+        puede_tensiometros=_user_has_perm('tensiometros'),
+        puede_riegos=_puede_riegos(),
+        puede_satelital=_puede_analisis_satelital(),
+    )
+
+
+@suelo_riego_bp.route('/api/bitacora/filtros')
+@login_required
+def api_bitacora_filtros():
+    if not _puede_bitacora():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Bitácora.'}), 403
+    from app.modules.suelo_riego.bitacora_service import obtener_filtros_bitacora
+    tipo = request.args.get('tipo') or 'CONDUCTIVIDADES'
+    return jsonify({'ok': True, **obtener_filtros_bitacora(tipo)})
+
+
+@suelo_riego_bp.route('/api/bitacora/listar')
+@login_required
+def api_bitacora_listar():
+    if not _puede_bitacora():
+        return jsonify({'ok': False, 'error': 'Sin permisos para Bitácora.'}), 403
+    from app.modules.suelo_riego.bitacora_service import listar_bitacora
+    tipo = request.args.get('tipo') or 'CONDUCTIVIDADES'
+    return jsonify({'ok': True, **listar_bitacora(tipo, request.args)})
+
+
+@suelo_riego_bp.route('/api/bitacora/<tipo>/<int:rec_id>/editar', methods=['POST'])
+@login_required
+def api_bitacora_editar(tipo, rec_id):
+    if not _puede_bitacora():
+        return jsonify({'ok': False, 'error': 'Sin permisos para editar.'}), 403
+    from app.modules.suelo_riego.bitacora_service import editar_registro_bitacora
+    payload = request.get_json(silent=True) or {}
+    try:
+        ok, res = editar_registro_bitacora(
+            tipo,
+            rec_id,
+            payload,
+            usuario=session.get('username') or 'admin',
+            id_finca=_finca_activa(),
+        )
+        if not ok:
+            return jsonify({'ok': False, 'error': res}), 400
+        return jsonify({'ok': True, 'registro': res})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 400
+
+
+@suelo_riego_bp.route('/api/bitacora/<tipo>/<int:rec_id>/eliminar', methods=['POST'])
+@login_required
+def api_bitacora_eliminar(tipo, rec_id):
+    if not _puede_bitacora():
+        return jsonify({'ok': False, 'error': 'Sin permisos para eliminar.'}), 403
+    from app.modules.suelo_riego.bitacora_service import eliminar_registro_bitacora
+    try:
+        ok, msg = eliminar_registro_bitacora(tipo, rec_id)
+        if not ok:
+            return jsonify({'ok': False, 'error': msg}), 404
+        return jsonify({'ok': True, 'mensaje': msg})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 400
+
+
+@suelo_riego_bp.route('/exportar/bitacora.xlsx')
+@login_required
+def exportar_bitacora_excel():
+    if not _puede_bitacora():
+        abort(403)
+    from app.modules.suelo_riego.bitacora_service import exportar_excel_bitacora
+    tipo = request.args.get('tipo') or 'CONDUCTIVIDADES'
+    buf, fname = exportar_excel_bitacora(tipo, request.args)
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=fname,
+    )

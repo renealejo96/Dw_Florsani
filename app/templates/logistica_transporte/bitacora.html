@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .lt-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #14532d 100%);
+        color: #ffffff !important;
+        border-radius: 14px;
+        padding: 16px 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+    .lt-header h4 { color: #ffffff !important; }
+    .lt-header .lt-sub { color: #dcfce7 !important; font-size: 0.85rem; }
+    .lt-nav-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+    }
+    .lt-tab-btn {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        border-radius: 8px;
+        padding: 6px 14px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-decoration: none;
+        transition: all .15s ease;
+    }
+    .lt-tab-btn:hover { background: rgba(255, 255, 255, 0.26); color: #ffffff !important; }
+    .lt-tab-btn.active {
+        background: #4ade80;
+        color: #052e16 !important;
+        border-color: #86efac;
+        font-weight: 800;
+    }
+    .lt-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .lt-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px 15px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .lt-kpi-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 700; }
+    .lt-kpi-val { font-size: 1.4rem; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .lt-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .lt-table th {
+        font-size: 0.73rem;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background: #f8fafc;
+        color: #334155;
+    }
+    .lt-table td { font-size: 0.83rem; vertical-align: middle; }
+</style>
+
+<div class="container-fluid py-2">
+    <!-- Encabezado -->
+    <div class="lt-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h4 class="mb-0 fw-bold">📚 Bitácora de Viajes — Logística y Transporte</h4>
+                <div class="lt-sub">
+                    Histórico completo de viajes por carreta, volumen en m³, material y tractorista · Edición, eliminación y exportación Excel
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-light btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modal-medidas">
+                    📐 Tabla de Carretas (m³)
+                </button>
+                <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="exportarBitacoraViajes()">
+                    📥 Exportar Excel (.xlsx)
+                </button>
+            </div>
+        </div>
+        <div class="lt-nav-pills">
+            <a href="{{ url_for('logistica_transporte.index') }}" class="lt-tab-btn">🚜 Registradora de Viajes</a>
+            <a href="{{ url_for('logistica_transporte.bitacora') }}" class="lt-tab-btn active">📚 Bitácora de Viajes</a>
+        </div>
+    </div>
+
+    <!-- KPIs del Filtro Actual -->
+    <div class="lt-kpi-grid">
+        <div class="lt-kpi-card">
+            <div class="lt-kpi-lbl">Total Viajes (Filtro)</div>
+            <div class="lt-kpi-val text-primary" id="bt-kpi-viajes">0</div>
+        </div>
+        <div class="lt-kpi-card">
+            <div class="lt-kpi-lbl">Volumen Total Evacuado</div>
+            <div class="lt-kpi-val text-success" id="bt-kpi-m3">0.00 m³</div>
+        </div>
+        <div class="lt-kpi-card">
+            <div class="lt-kpi-lbl">Desglose por Material</div>
+            <div class="small fw-semibold mt-1" id="bt-kpi-mat">—</div>
+        </div>
+        <div class="lt-kpi-card">
+            <div class="lt-kpi-lbl">Desglose por Carreta</div>
+            <div class="small fw-semibold mt-1" id="bt-kpi-car">—</div>
+        </div>
+    </div>
+
+    <div id="lt-bt-toast" class="alert d-none py-2 px-3 mb-3 fw-semibold"></div>
+
+    <!-- Filtros -->
+    <div class="lt-card">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-bold mb-1">🔍 Búsqueda rápida</label>
+                <input type="text" class="form-control form-control-sm" id="f-q" placeholder="Tractorista, carreta, zona, obs..." oninput="debouncedCargarViajes()">
+            </div>
+            <div class="col-6 col-md-1">
+                <label class="form-label small fw-bold mb-1">Semana</label>
+                <input type="text" class="form-control form-control-sm" id="f-semana" list="dl-sem-v" placeholder="Todas" onchange="cargarViajes(1)">
+                <datalist id="dl-sem-v"></datalist>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Carreta</label>
+                <select class="form-select form-select-sm" id="f-carreta" onchange="cargarViajes(1)">
+                    <option value="TODAS">Todas</option>
+                    <option value="0">Carreta 0</option>
+                    <option value="1">Carreta 1</option>
+                    <option value="2">Carreta 2</option>
+                    <option value="3">Carreta 3</option>
+                    <option value="4">Carreta 4</option>
+                    <option value="5">Carreta 5</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-1">
+                <label class="form-label small fw-bold mb-1">Llenado</label>
+                <select class="form-select form-select-sm" id="f-cap" onchange="cargarViajes(1)">
+                    <option value="TODAS">Todos</option>
+                    <option value="3/3">3/3</option>
+                    <option value="2/3">2/3</option>
+                    <option value="1/3">1/3</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Tipo Material</label>
+                <select class="form-select form-select-sm" id="f-material" onchange="cargarViajes(1)">
+                    <option value="TODOS">Todos</option>
+                    {% for m in tipos_material %}
+                    <option value="{{ m.codigo }}">{{ m.icono }} {{ m.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-bold mb-1">Tractorista</label>
+                <select class="form-select form-select-sm" id="f-tractorista" onchange="cargarViajes(1)">
+                    <option value="TODOS">Todos</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Desde</label>
+                <input type="date" class="form-control form-control-sm" id="f-desde" onchange="cargarViajes(1)">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Hasta</label>
+                <input type="date" class="form-control form-control-sm" id="f-hasta" onchange="cargarViajes(1)">
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-1">
+                <button type="button" class="btn btn-primary btn-sm fw-bold flex-grow-1" onclick="cargarViajes(1)">🔍 Filtrar</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="limpiarFiltrosViajes()" title="Limpiar filtros">🧹 Limpiar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla Bitácora -->
+    <div class="lt-card">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>📋 Registros de Viajes</strong>
+            <span class="badge bg-dark-subtle text-dark border" id="bt-count-badge">0 viajes</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped table-hover lt-table mb-0">
+                <thead>
+                    <tr>
+                        <th>Sem / Fecha / Hora</th>
+                        <th>Carreta</th>
+                        <th>Capacidad</th>
+                        <th>Medidas (A×L×An)</th>
+                        <th class="text-end">Volumen (m³)</th>
+                        <th>Tipo Material</th>
+                        <th>Tractorista</th>
+                        <th>Zona / Observación</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-bitacora-viajes">
+                    <tr><td colspan="9" class="text-center text-muted py-4">Cargando viajes...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-2">
+            <small class="text-muted" id="v-page-info">-</small>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-dark" id="v-prev" onclick="cargarViajes(vPage - 1)">◀ Anterior</button>
+                <button type="button" class="btn btn-outline-dark" id="v-next" onclick="cargarViajes(vPage + 1)">Siguiente ▶</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Viaje -->
+<div class="modal fade" id="modal-editar-viaje" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0" id="edv-title">✏️ Editar Viaje</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Fecha</label>
+                        <input type="date" class="form-control form-control-sm" id="edv-fecha">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Hora</label>
+                        <input type="time" class="form-control form-control-sm" id="edv-hora">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Carreta</label>
+                        <select class="form-select form-select-sm fw-bold" id="edv-carreta" onchange="recalcVolModalViaje()">
+                            <option value="0">Carreta 0</option>
+                            <option value="1">Carreta 1</option>
+                            <option value="2">Carreta 2</option>
+                            <option value="3">Carreta 3</option>
+                            <option value="4">Carreta 4</option>
+                            <option value="5">Carreta 5</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Capacidad</label>
+                        <select class="form-select form-select-sm fw-bold" id="edv-cap" onchange="recalcVolModalViaje()">
+                            <option value="3/3">3/3</option>
+                            <option value="2/3">2/3</option>
+                            <option value="1/3">1/3</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="p-2 rounded bg-success-subtle border border-success-subtle small fw-bold text-success text-center" id="edv-vol-preview">
+                            Volumen: — m³
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold mb-1">Tipo(s) de Material (múltiple)</label>
+                        <div class="d-flex flex-wrap gap-2 p-2 border rounded bg-light" id="edv-materiales-wrap">
+                            {% for m in tipos_material %}
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input edv-mat-chk" type="checkbox" value="{{ m.codigo }}" id="edv-mat-{{ m.codigo }}">
+                                <label class="form-check-label small fw-bold" for="edv-mat-{{ m.codigo }}">{{ m.icono }} {{ m.label }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold mb-1">Tractorista</label>
+                        <select class="form-select form-select-sm" id="edv-tractorista"></select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Zona Origen</label>
+                        <input type="text" class="form-control form-control-sm" id="edv-zona">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold mb-1">Observaciones</label>
+                        <input type="text" class="form-control form-control-sm" id="edv-obs">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold px-4" onclick="guardarEdicionViaje()">💾 Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Catálogo Oficial de Medidas de Carretas -->
+<div class="modal fade" id="modal-medidas" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0">📐 Tabla Oficial de Capacidades y Volúmenes de Carretas (m³)</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped mb-0 small text-center">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Carreta</th>
+                                <th>Capacidad</th>
+                                <th>Alto (m)</th>
+                                <th>Largo (m)</th>
+                                <th>Ancho (m)</th>
+                                <th>Volumen (m³)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-tabla-medidas"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let MATRIZ_CARRETAS = {};
+let VIAJES_CACHE = new Map();
+let vPage = 1;
+let vPages = 1;
+let editViajeId = null;
+let modalEditViaje = null;
+let _vDeb = null;
+
+function showBtVToast(msg, isError = false) {
+    const el = document.getElementById('lt-bt-toast');
+    el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 mb-3 fw-semibold`;
+    el.textContent = msg;
+    el.classList.remove('d-none');
+    clearTimeout(window._ltBtToast);
+    window._ltBtToast = setTimeout(() => el.classList.add('d-none'), 5000);
+}
+
+function debouncedCargarViajes() {
+    clearTimeout(_vDeb);
+    _vDeb = setTimeout(() => cargarViajes(1), 260);
+}
+
+async function initBitacoraViajes() {
+    const cat = await fetch('/logistica-transporte/api/catalogo').then(r => r.json());
+    if (cat.ok) {
+        MATRIZ_CARRETAS = {};
+        (cat.matriz || []).forEach(m => {
+            MATRIZ_CARRETAS[`${m.carreta}|${m.capacidad}`] = m;
+        });
+        document.getElementById('tbody-tabla-medidas').innerHTML = (cat.matriz || []).map(m => `
+            <tr>
+                <td class="fw-bold">Carreta ${m.carreta}</td>
+                <td><span class="badge bg-info-subtle text-dark border">${m.capacidad}</span></td>
+                <td>${m.alto_m.toFixed(2)}</td>
+                <td>${m.largo_m.toFixed(2)}</td>
+                <td>${m.ancho_m.toFixed(2)}</td>
+                <td class="fw-bold text-success">${m.volumen_m3.toFixed(3)} m³</td>
+            </tr>
+        `).join('');
+
+        const optsT = (cat.tractoristas || []).map(u => `<option value="${u.id}">${u.full_name} (${u.username})</option>`).join('');
+        document.getElementById('f-tractorista').innerHTML = '<option value="TODOS">Todos</option>' + optsT;
+        document.getElementById('edv-tractorista').innerHTML = optsT;
+    }
+    await cargarViajes(1);
+}
+
+function _buildViajesParams(page) {
+    const qs = new URLSearchParams();
+    qs.set('page', String(page || 1));
+    qs.set('per_page', '50');
+    const pairs = [
+        ['q', 'f-q'], ['semana', 'f-semana'], ['carreta', 'f-carreta'],
+        ['capacidad', 'f-cap'], ['tipo_material', 'f-material'],
+        ['tractorista_user_id', 'f-tractorista'], ['fecha_desde', 'f-desde'], ['fecha_hasta', 'f-hasta'],
+    ];
+    pairs.forEach(([k, id]) => {
+        const v = (document.getElementById(id)?.value || '').trim();
+        if (v && v !== 'TODOS' && v !== 'TODAS') qs.set(k, v);
+    });
+    return qs;
+}
+
+function limpiarFiltrosViajes() {
+    ['f-q', 'f-semana', 'f-desde', 'f-hasta'].forEach(id => { document.getElementById(id).value = ''; });
+    ['f-carreta', 'f-cap'].forEach(id => { document.getElementById(id).value = 'TODAS'; });
+    ['f-material', 'f-tractorista'].forEach(id => { document.getElementById(id).value = 'TODOS'; });
+    cargarViajes(1);
+}
+
+async function cargarViajes(page = 1) {
+    vPage = Math.max(1, page);
+    const tbody = document.getElementById('tbody-bitacora-viajes');
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Consultando bitácora...</td></tr>';
+
+    const d = await fetch(`/logistica-transporte/api/viajes/listar?${_buildViajesParams(vPage)}`).then(r => r.json());
+    if (!d.ok) {
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${d.error}</td></tr>`;
+        return;
+    }
+
+    document.getElementById('bt-kpi-viajes').textContent = (d.total || 0).toLocaleString('es-EC');
+    document.getElementById('bt-kpi-m3').textContent = `${Number(d.total_m3 || 0).toFixed(2)} m³`;
+    document.getElementById('bt-kpi-mat').innerHTML = (d.por_material || []).length
+        ? d.por_material.map(m => `<div>${m.icono} ${m.label}: <strong>${m.m3.toFixed(2)} m³</strong> (${m.viajes})</div>`).join('')
+        : '—';
+    document.getElementById('bt-kpi-car').innerHTML = (d.por_carreta || []).length
+        ? d.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">C${c.carreta}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
+        : '—';
+    document.getElementById('dl-sem-v').innerHTML = (d.semanas || []).map(s => `<option value="${s}">`).join('');
+
+    vPages = d.pages || 1;
+    document.getElementById('bt-count-badge').textContent = `${(d.total || 0).toLocaleString('es-EC')} viajes`;
+    document.getElementById('v-page-info').textContent = `Página ${d.page} de ${vPages}`;
+    document.getElementById('v-prev').disabled = vPage <= 1;
+    document.getElementById('v-next').disabled = vPage >= vPages;
+
+    VIAJES_CACHE.clear();
+    const items = d.items || [];
+    if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No hay viajes registrados con ese filtro.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = items.map(v => {
+        VIAJES_CACHE.set(v.id, v);
+        const matBadges = (v.tipos_material_detalle || []).map(m =>
+            `<span class="badge bg-light text-dark border me-1 mb-1">${m.icono} ${m.label}</span>`
+        ).join('') || `<strong>${v.tipo_material_icono} ${v.tipo_material_label}</strong>`;
+        return `
+            <tr>
+                <td><strong>Sem ${v.semana}</strong><br><small class="text-muted">${v.fecha} · ${v.hora || ''}</small></td>
+                <td><span class="badge bg-primary-subtle text-primary border fw-bold">Carreta ${v.carreta}</span></td>
+                <td><span class="badge bg-success-subtle text-success border fw-bold">${v.capacidad}</span></td>
+                <td class="text-muted">${v.alto_m.toFixed(2)}×${v.largo_m.toFixed(2)}×${v.ancho_m.toFixed(2)} m</td>
+                <td class="text-end fw-bold text-success">${v.volumen_m3.toFixed(2)} m³</td>
+                <td>${matBadges}</td>
+                <td class="fw-semibold">${v.tractorista_nombre}</td>
+                <td><small class="text-muted">${[v.zona_origen, v.observaciones].filter(Boolean).join(' · ') || '—'}</small></td>
+                <td class="text-end text-nowrap">
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary py-0 px-2" onclick="abrirModalEditarViaje(${v.id})" title="Editar viaje">✏️</button>
+                        <button type="button" class="btn btn-outline-danger py-0 px-2" onclick="eliminarViaje(${v.id})" title="Eliminar viaje">🗑️</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function abrirModalEditarViaje(id) {
+    const v = VIAJES_CACHE.get(id);
+    if (!v) return;
+    editViajeId = id;
+    document.getElementById('edv-title').textContent = `✏️ Editar Viaje #${id}`;
+    document.getElementById('edv-fecha').value = v.fecha || '';
+    document.getElementById('edv-hora').value = v.hora || '';
+    document.getElementById('edv-carreta').value = v.carreta;
+    document.getElementById('edv-cap').value = v.capacidad;
+    const matSet = new Set(v.tipos_material || String(v.tipo_material || '').split(','));
+    document.querySelectorAll('.edv-mat-chk').forEach(chk => {
+        chk.checked = matSet.has(chk.value);
+    });
+    if (v.tractorista_user_id) document.getElementById('edv-tractorista').value = String(v.tractorista_user_id);
+    document.getElementById('edv-zona').value = v.zona_origen || '';
+    document.getElementById('edv-obs').value = v.observaciones || '';
+    recalcVolModalViaje();
+    if (!modalEditViaje) modalEditViaje = new bootstrap.Modal(document.getElementById('modal-editar-viaje'));
+    modalEditViaje.show();
+}
+
+function recalcVolModalViaje() {
+    const c = document.getElementById('edv-carreta').value;
+    const cap = document.getElementById('edv-cap').value;
+    const m = MATRIZ_CARRETAS[`${c}|${cap}`];
+    document.getElementById('edv-vol-preview').textContent = m
+        ? `📐 Carreta ${c} (${cap}): ${m.alto_m.toFixed(2)} × ${m.largo_m.toFixed(2)} × ${m.ancho_m.toFixed(2)} m = ${m.volumen_m3.toFixed(3)} m³`
+        : 'Combinación no encontrada';
+}
+
+async function guardarEdicionViaje() {
+    if (!editViajeId) return;
+    const matsSel = Array.from(document.querySelectorAll('.edv-mat-chk:checked')).map(c => c.value);
+    if (!matsSel.length) {
+        showBtVToast('Selecciona al menos un tipo de material.', true);
+        return;
+    }
+    const payload = {
+        fecha: document.getElementById('edv-fecha').value,
+        hora: document.getElementById('edv-hora').value,
+        carreta: document.getElementById('edv-carreta').value,
+        capacidad: document.getElementById('edv-cap').value,
+        tipos_material: matsSel,
+        tractorista_user_id: document.getElementById('edv-tractorista').value,
+        zona_origen: document.getElementById('edv-zona').value,
+        observaciones: document.getElementById('edv-obs').value,
+    };
+    const res = await fetch(`/logistica-transporte/api/viajes/${editViajeId}/editar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(r => r.json());
+    if (!res.ok) {
+        showBtVToast(res.error || 'No se pudo actualizar el viaje.', true);
+        return;
+    }
+    modalEditViaje.hide();
+    showBtVToast(`✅ Viaje #${editViajeId} actualizado (${res.viaje.volumen_m3.toFixed(2)} m³).`);
+    cargarViajes(vPage);
+}
+
+async function eliminarViaje(id) {
+    const v = VIAJES_CACHE.get(id);
+    const desc = v ? `Carreta ${v.carreta} (${v.capacidad} · ${v.volumen_m3.toFixed(2)} m³) — ${v.tipo_material_label} · ${v.tractorista_nombre}` : `#${id}`;
+    if (!confirm(`¿Seguro que deseas ELIMINAR este viaje?\n\n${desc}`)) return;
+    const res = await fetch(`/logistica-transporte/api/viajes/${id}/eliminar`, { method: 'POST' }).then(r => r.json());
+    if (!res.ok) {
+        showBtVToast(res.error || 'No se pudo eliminar.', true);
+        return;
+    }
+    showBtVToast(`🗑️ ${res.mensaje}`);
+    cargarViajes(vPage);
+}
+
+function exportarBitacoraViajes() {
+    window.location.href = `/logistica-transporte/exportar/bitacora.xlsx?${_buildViajesParams(1)}`;
+}
+
+document.addEventListener('DOMContentLoaded', initBitacoraViajes);
+</script>
+{% endblock %}
