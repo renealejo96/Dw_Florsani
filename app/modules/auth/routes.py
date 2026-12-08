@@ -14,6 +14,85 @@ FINCAS_MAP = {
     3: 'Urcuquí'
 }
 
+from urllib.parse import urlparse
+
+
+def user_puede_ver_dashboard(user) -> bool:
+    """Solo ADMIN o usuarios con permiso explícito 'dashboard_gerencial' pueden ver el Dashboard Gerencial."""
+    if not user or not user.is_active:
+        return False
+    if user.role == 'ADMIN':
+        return True
+    return user.has_permission('dashboard_gerencial')
+
+
+def resolver_ruta_inicio_usuario(user) -> str:
+    """
+    Determina la pantalla de aterrizaje exacta según el rol y los permisos del usuario.
+    Garantiza que usuarios operativos (Tractorista, Conductividades, Estación Meteorológica, etc.)
+    entren directo a su módulo y NUNCA vean el Dashboard Gerencial salvo permiso explícito.
+    """
+    if not user or not user.is_active:
+        return url_for('auth.login')
+    if user_puede_ver_dashboard(user):
+        return url_for('dashboard')
+
+    role = (user.role or '').upper()
+    if role == 'TRACTORISTA' or user.has_permission('logistica_transporte'):
+        return url_for('logistica_transporte.index')
+    if user.has_permission('conductividades'):
+        return url_for('suelo_riego.conductividades')
+    if user.has_permission('tensiometros'):
+        return url_for('suelo_riego.tensiometros')
+    if user.has_permission('riegos'):
+        return url_for('suelo_riego.riegos')
+    if user.has_permission('analisis_satelital'):
+        return url_for('suelo_riego.analisis_satelital')
+    if user.has_permission('estacion_meteorologica'):
+        return url_for('estacion_meteorologica.index')
+    if user.has_permission('recepcion_planta'):
+        return url_for('recepcion_planta.recepcion')
+    if user.has_permission('calidad_planta'):
+        return url_for('recepcion_planta.calidad')
+    if role in ('MONITOR_COSECHA', 'COSECHA') or user.has_permission('cosechas'):
+        return url_for('cosechas.index')
+    if role in ('EVALUADOR_FENOGRAMA', 'OPERARIO') or user.has_permission('fenogramas'):
+        return url_for('fenogramas.index')
+    if role in ('BODEGUERO', 'BODEGA') or user.has_permission('bodega'):
+        return url_for('bodega.salidas')
+    if user.has_permission('tpsr'):
+        return url_for('tpsr.registro')
+    if user.has_permission('fumigacion'):
+        return url_for('fumigacion.index')
+    if user.has_permission('fertilizacion'):
+        return url_for('fertilizacion.index')
+    if user.has_permission('orden_compra'):
+        return url_for('orden_compra.index')
+    if user.has_permission('estado_cultivo'):
+        return url_for('estado_cultivo.index')
+    if user.has_permission('drench'):
+        return url_for('drench.index')
+    if user.has_permission('trichos'):
+        return url_for('trichos.index')
+    if user.has_permission('desinfecciones'):
+        return url_for('desinfecciones.index')
+    if user.has_permission('catalogos'):
+        return url_for('productos.index')
+    if user.has_permission('importador'):
+        return url_for('importador.index')
+    return url_for('auth.login')
+
+
+def _es_url_raiz(raw_url: str | None) -> bool:
+    if not raw_url:
+        return True
+    try:
+        path = (urlparse(raw_url).path or '/').strip()
+        return path in ('', '/')
+    except Exception:
+        return False
+
+
 def is_api_request():
     """Detecta si la petición entrante es AJAX / Fetch / API."""
     return bool(
@@ -59,7 +138,8 @@ def admin_required(view):
                     'code': 'ADMIN_REQUIRED'
                 }), 403
             flash("Acceso restringido: Se requieren permisos de Administrador para esta sección.", "danger")
-            return redirect(url_for('dashboard'))
+            u_curr = db.session.get(User, session.get('user_id'))
+            return redirect(resolver_ruta_inicio_usuario(u_curr))
         return view(**kwargs)
     return wrapped_view
 
@@ -95,6 +175,7 @@ def permission_required(*perm_names):
             has_any = any(user.has_permission(p) for p in perm_names)
             if not has_any:
                 labels = {
+                    'dashboard_gerencial': 'Dashboard Gerencial (KPIs Ejecutivos)',
                     'tpsr': 'Gestión de Campo y TPSR',
                     'estado_cultivo': 'Censo / Estado de Cultivo',
                     'fumigacion': 'Planificación de Fumigación y Rotaciones',
@@ -129,7 +210,7 @@ def permission_required(*perm_names):
                         'code': 'FORBIDDEN'
                     }), 403
                 flash(f"Acceso denegado: Tu perfil no tiene habilitado el acceso a '{needed}'.", "warning")
-                return redirect(url_for('dashboard'))
+                return redirect(resolver_ruta_inicio_usuario(user))
             return view(**kwargs)
         return wrapped_view
     return decorator
@@ -172,29 +253,10 @@ def login():
             flash(f"¡Bienvenido de nuevo, {user.full_name}! Conectado a Finca {session['finca_nombre']}.", "success")
             
             next_url = request.args.get('next')
-            if not next_url:
-                if user.role in ('MONITOR_COSECHA', 'COSECHA'):
-                    next_url = url_for('cosechas.index')
-                elif user.role in ('EVALUADOR_FENOGRAMA', 'OPERARIO'):
-                    next_url = url_for('fenogramas.index')
-                elif user.role == 'TRACTORISTA' or (user.role != 'ADMIN' and set(user.permissions or []) == {'logistica_transporte'}):
-                    next_url = url_for('logistica_transporte.index')
-                elif user.role in ('BODEGUERO', 'BODEGA'):
-                    next_url = url_for('bodega.salidas')
-                elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta'}:
-                    next_url = url_for('recepcion_planta.recepcion')
-                elif user.role != 'ADMIN' and set(user.permissions or []) == {'calidad_planta'}:
-                    next_url = url_for('recepcion_planta.calidad')
-                elif user.role != 'ADMIN' and set(user.permissions or []) == {'recepcion_planta', 'calidad_planta'}:
-                    next_url = url_for('recepcion_planta.recepcion')
-                elif user.role != 'ADMIN' and set(user.permissions or []) == {'conductividades'}:
-                    next_url = url_for('suelo_riego.conductividades')
-                elif user.role != 'ADMIN' and set(user.permissions or []) == {'tensiometros'}:
-                    next_url = url_for('suelo_riego.tensiometros')
-                elif user.role != 'ADMIN' and set(user.permissions or []) <= {'calidad_planta', 'conductividades', 'tensiometros'} and user.permissions:
-                    next_url = url_for('recepcion_planta.calidad') if 'calidad_planta' in user.permissions else url_for('suelo_riego.conductividades')
-                else:
-                    next_url = url_for('dashboard')
+            # Si no hay next_url, o apunta a '/' (Dashboard Gerencial) pero el usuario no tiene acceso al dashboard,
+            # redirigir directamente a su módulo asignado (Tractorista -> Registradora, Conductividades, Estación, etc.)
+            if not next_url or (_es_url_raiz(next_url) and not user_puede_ver_dashboard(user)):
+                next_url = resolver_ruta_inicio_usuario(user)
             return redirect(next_url)
         else:
             flash("Usuario o contraseña incorrectos. Por favor verifique sus credenciales.", "danger")

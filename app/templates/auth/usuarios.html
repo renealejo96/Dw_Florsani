@@ -191,6 +191,9 @@
                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'solo_tensiometros')">
                                 <i class="fa-solid fa-gauge-high me-1"></i> Tensiómetros
                             </button>
+                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'solo_estacion')">
+                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> Estación Meteorológica
+                            </button>
                             <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('create', 'tractorista_logistica')">
                                 <i class="fa-solid fa-tractor me-1"></i> Tractorista
                             </button>
@@ -208,6 +211,19 @@
                         <label class="form-label small fw-bold text-dark d-block mb-2">
                             <i class="fa-solid fa-key text-primary me-1"></i> Permisos Granulares de Acceso:
                         </label>
+
+                        <!-- Group 0: Dashboard Gerencial -->
+                        <div class="p-2 border rounded mb-2 bg-white border-danger-subtle shadow-xs">
+                            <div class="small fw-bold text-danger mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-gauge-high me-1"></i> 0. Panel Ejecutivo (Confidencial)
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="dashboard_gerencial" id="perm_c_dash">
+                                <label class="form-check-label small" for="perm_c_dash">
+                                    <strong>📊 Dashboard Gerencial</strong> (Acceso a KPIs gerenciales, costos y resumen general — desmarcado redirige directo al módulo del usuario)
+                                </label>
+                            </div>
+                        </div>
 
                         <!-- Group 1: Gestión de Campo & TPSR -->
                         <div class="p-2 border rounded mb-2 bg-white">
@@ -769,6 +785,9 @@
                                                         <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'solo_tensiometros')">
                                                             <i class="fa-solid fa-gauge-high me-1"></i> Tensiómetros
                                                         </button>
+                                                        <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'solo_estacion')">
+                                                            <i class="fa-solid fa-cloud-sun-rain me-1"></i> Estación Meteorológica
+                                                        </button>
                                                         <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="applyPreset('edit_{{ u.id }}', 'tractorista_logistica')">
                                                             <i class="fa-solid fa-tractor me-1"></i> Tractorista
                                                         </button>
@@ -780,6 +799,21 @@
 
                                                 <!-- Edit Permissions Checkboxes -->
                                                 <div class="row g-2">
+                                                    <!-- Group 0: Dashboard Gerencial -->
+                                                    <div class="col-12">
+                                                        <div class="p-2 border rounded bg-white border-danger-subtle">
+                                                            <div class="small fw-bold text-danger mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-gauge-high me-1"></i> 0. Panel Ejecutivo (Confidencial)
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="dashboard_gerencial" id="pe_dash_{{ u.id }}" {% if 'dashboard_gerencial' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_dash_{{ u.id }}">
+                                                                    <strong>📊 Dashboard Gerencial</strong> (KPIs ejecutivos, costos y resumen general — sin este permiso el usuario entra directo a su módulo)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
                                                     <!-- Group 1: Campo & TPSR -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100">
@@ -1103,13 +1137,17 @@ const PRESETS = {
         role: 'USUARIO',
         perms: ['tensiometros']
     },
+    solo_estacion: {
+        role: 'USUARIO',
+        perms: ['estacion_meteorologica']
+    },
     tractorista_logistica: {
         role: 'TRACTORISTA',
         perms: ['logistica_transporte']
     },
     agronomo_general: {
         role: 'AGRONOMO',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['dashboard_gerencial', 'tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     },
     asistente_bodega: {
         role: 'ASISTENTE',
@@ -1117,7 +1155,7 @@ const PRESETS = {
     },
     admin_total: {
         role: 'ADMIN',
-        perms: ['tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
+        perms: ['dashboard_gerencial', 'tpsr', 'estado_cultivo', 'cosechas', 'fertilizacion', 'fenogramas', 'recepcion_planta', 'calidad_planta', 'conductividades', 'tensiometros', 'riegos', 'analisis_satelital', 'estacion_meteorologica', 'logistica_transporte', 'fumigacion', 'ordenes_ver', 'ordenes_imprimir', 'salidas_ver', 'salidas_imprimir', 'aplicaciones_extras', 'orden_compra', 'drench', 'trichos', 'desinfecciones', 'catalogos', 'importador', 'bodega']
     }
 };
 

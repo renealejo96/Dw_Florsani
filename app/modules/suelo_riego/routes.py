@@ -24,6 +24,7 @@ from app.modules.estacion_meteorologica.services.weather_service import obtener_
 from app.shared.models import User
 from app.modules.suelo_riego import suelo_riego_bp
 from app.modules.suelo_riego.models import (
+    SueloHojaEvidencia,
     SueloIdealConductividad,
     SueloIdealTensiometro,
     SueloLecturaConductividad,
@@ -474,6 +475,133 @@ def api_eliminar_conductividad(rec_id):
     db.session.delete(reg)
     db.session.commit()
     return jsonify({'ok': True, 'mensaje': 'Registro eliminado.'})
+
+
+# =============================================================================
+# API: HOJAS FÍSICAS DE REGISTRO (FOTOS DE HOJA DE CAMPO — SONDA)
+# =============================================================================
+@suelo_riego_bp.route('/api/hojas-evidencia')
+@login_required
+def api_listar_hojas_evidencia():
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    q = SueloHojaEvidencia.query
+    tm = (request.args.get('tipo_muestra') or 'SONDA').strip().upper()
+    if tm and tm != 'TODOS':
+        q = q.filter(SueloHojaEvidencia.tipo_muestra == tm)
+    semana = (request.args.get('semana') or '').strip()
+    if semana and semana.upper() != 'TODAS':
+        q = q.filter(SueloHojaEvidencia.semana == semana)
+    zona = (request.args.get('zona') or '').strip()
+    if zona and zona.upper() != 'TODAS':
+        q = q.filter(func.upper(SueloHojaEvidencia.zona) == zona.upper())
+
+    rows = q.order_by(SueloHojaEvidencia.fecha.desc(), SueloHojaEvidencia.id.desc()).limit(100).all()
+    return jsonify({'ok': True, 'items': [r.to_dict() for r in rows], 'total': len(rows)})
+
+
+@suelo_riego_bp.route('/api/hojas-evidencia/subir', methods=['POST'])
+@login_required
+def api_subir_hoja_evidencia():
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+
+    if request.content_type and 'multipart/form-data' in request.content_type:
+        data = request.form.to_dict()
+        files = request.files.getlist('fotos') or ([request.files['foto']] if 'foto' in request.files else [])
+        fotos_b64 = []
+    else:
+        data = request.get_json(silent=True) or {}
+        files = []
+        raw_b64 = data.get('fotos_base64')
+        if isinstance(raw_b64, list):
+            fotos_b64 = [x for x in raw_b64 if x]
+        elif data.get('foto_base64'):
+            fotos_b64 = [data.get('foto_base64')]
+        else:
+            fotos_b64 = []
+
+    if not files and not fotos_b64:
+        return jsonify({'ok': False, 'error': 'Selecciona o toma al menos una foto de la hoja física.'}), 400
+
+    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    sem_calc, _, _, _ = obtener_semana_por_fecha(fecha_obj)
+    tm = normalizar_tipo_muestra(data.get('tipo_muestra') or 'SONDA')
+    zona = str(data.get('zona') or '').strip().upper()
+    bloques_ref = str(data.get('bloques_ref') or '').strip()[:200]
+    obs = str(data.get('observaciones') or '').strip() or None
+    responsable = session.get('full_name') or session.get('username') or 'Técnico'
+
+    creados = []
+    for f_storage in files:
+        if not getattr(f_storage, 'filename', ''):
+            continue
+        path_rel = guardar_foto_evidencia(
+            file_storage=f_storage,
+            subcarpeta='hojas_sonda',
+            prefijo=f'hoja_{tm.lower()}_{sem_calc}',
+        )
+        if path_rel:
+            reg = SueloHojaEvidencia(
+                id_finca=_finca_activa(),
+                fecha=fecha_obj,
+                semana=sem_calc,
+                tipo_muestra=tm,
+                zona=zona,
+                bloques_ref=bloques_ref,
+                observaciones=obs,
+                foto_path=path_rel,
+                responsable=responsable,
+                user_id=session.get('user_id'),
+            )
+            db.session.add(reg)
+            creados.append(reg)
+
+    for b64 in fotos_b64:
+        path_rel = guardar_foto_evidencia(
+            foto_base64=b64,
+            subcarpeta='hojas_sonda',
+            prefijo=f'hoja_{tm.lower()}_{sem_calc}',
+        )
+        if path_rel:
+            reg = SueloHojaEvidencia(
+                id_finca=_finca_activa(),
+                fecha=fecha_obj,
+                semana=sem_calc,
+                tipo_muestra=tm,
+                zona=zona,
+                bloques_ref=bloques_ref,
+                observaciones=obs,
+                foto_path=path_rel,
+                responsable=responsable,
+                user_id=session.get('user_id'),
+            )
+            db.session.add(reg)
+            creados.append(reg)
+
+    if not creados:
+        return jsonify({'ok': False, 'error': 'No se pudo procesar ninguna imagen válida.'}), 400
+
+    db.session.commit()
+    return jsonify({
+        'ok': True,
+        'items': [c.to_dict() for c in creados],
+        'mensaje': f'{len(creados)} foto(s) de hoja física guardada(s) (Sem {sem_calc}).',
+    })
+
+
+@suelo_riego_bp.route('/api/hojas-evidencia/<int:hoja_id>/eliminar', methods=['POST'])
+@login_required
+def api_eliminar_hoja_evidencia(hoja_id):
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+    reg = SueloHojaEvidencia.query.get(hoja_id)
+    if not reg:
+        return jsonify({'ok': False, 'error': 'Hoja de evidencia no encontrada.'}), 404
+    db.session.delete(reg)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': 'Foto de hoja física eliminada.'})
 
 
 # =============================================================================

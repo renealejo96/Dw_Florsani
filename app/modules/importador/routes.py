@@ -233,7 +233,7 @@ def upload():
 
             # Sincronizar eventos TPSR (fact_eventos_cultivo) desde el Excel de Estado de Cultivo
             ev_msg = ""
-            if file_type == 'ESTADO_CULTIVO':
+            if file_type in ('ESTADO_CULTIVO', 'ESTADO_CULTIVO_COMPRA'):
                 try:
                     from scripts.ingestar_semana_excel import ingestar_archivo
                     ev_res = ingestar_archivo(upload_path, target_week=target_week, sync_crop_state=False, engine=db.engine)

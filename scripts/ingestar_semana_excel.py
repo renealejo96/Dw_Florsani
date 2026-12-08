@@ -72,7 +72,8 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
     semana_campo_val = (anio_int % 100) * 100 + sem_int
     semana_iso_str = f"{anio_int}-{sem_int:02d}"
     try:
-        fecha_semana = datetime.strptime(f"{anio_int}-W{sem_int:02d}-1", "%Y-W%W-%w").date()
+        max_w = date(anio_int, 12, 28).isocalendar()[1]
+        fecha_semana = date.fromisocalendar(anio_int, min(max(1, sem_int), max_w), 1)
     except Exception:
         fecha_semana = datetime.now().date()
 
@@ -233,8 +234,11 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                 })
 
         # 3. TUMBA (Transición a VACIO respecto al estado previo en TPSR)
-        estado_anterior = estado_previo_camas.get(id_cama)
-        is_prev_active = bool(estado_anterior and estado_anterior not in ('DISPONIBLE / VACIO', 'VACIO', 'NONE', ''))
+        estado_anterior = (estado_previo_camas.get(id_cama) or '').upper()
+        is_prev_active = bool(
+            estado_anterior
+            and not any(k in estado_anterior for k in ('VACIO', 'ERRADICAD', 'DISPONIBLE', 'TUMBA', 'SIN REGISTRO', 'NONE'))
+        )
         if is_empty_or_tumba and is_prev_active:
             key_t = (id_cama, 'TUMBA', fecha_semana, 0)
             if key_t not in existing_set:
@@ -257,7 +261,11 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
         camas_en_archivo = set(camas_a_sincronizar.keys())
         for c_id, est_ant in estado_previo_camas.items():
             if c_id not in camas_en_archivo:
-                is_prev_act = bool(est_ant and est_ant not in ('DISPONIBLE / VACIO', 'VACIO', 'NONE', ''))
+                est_u = (est_ant or '').upper()
+                is_prev_act = bool(
+                    est_u
+                    and not any(k in est_u for k in ('VACIO', 'ERRADICAD', 'DISPONIBLE', 'TUMBA', 'SIN REGISTRO', 'NONE'))
+                )
                 if is_prev_act:
                     key_t = (c_id, 'TUMBA', fecha_semana, 0)
                     if key_t not in existing_set:

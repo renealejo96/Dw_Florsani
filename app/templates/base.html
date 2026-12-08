@@ -66,9 +66,9 @@
             </div>
 
             <div class="list-group list-group-flush my-3">
-                {% if current_user.role in ['ADMIN', 'AGRONOMO'] or current_user.has_permission('fumigacion') %}
+                {% if current_user.role == 'ADMIN' or current_user.has_permission('dashboard_gerencial') %}
                 <a href="{{ url_for('dashboard') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/' %}active-nav{% endif %}">
-                    <i class="fa-solid fa-gauge-high me-2 text-info"></i> Dashboard
+                    <i class="fa-solid fa-gauge-high me-2 text-info"></i> Dashboard Gerencial
                 </a>
                 {% endif %}
 

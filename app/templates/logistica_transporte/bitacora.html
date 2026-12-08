@@ -274,11 +274,19 @@
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-bold mb-1">Zona Origen</label>
-                        <input type="text" class="form-control form-control-sm" id="edv-zona">
+                        <select class="form-select form-select-sm" id="edv-zona" onchange="renderBloquesModalViaje([])">
+                            <option value="">— Sin zona —</option>
+                        </select>
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-bold mb-1">Observaciones</label>
                         <input type="text" class="form-control form-control-sm" id="edv-obs">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold mb-1">Bloques (selección múltiple)</label>
+                        <div class="d-flex flex-wrap gap-2 p-2 border rounded bg-light" id="edv-bloques-wrap" style="max-height:130px;overflow-y:auto;">
+                            <span class="small text-muted">Selecciona una zona para elegir bloques.</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -321,6 +329,7 @@
 
 <script>
 let MATRIZ_CARRETAS = {};
+let BLOQUES_POR_ZONA_BT = {};
 let VIAJES_CACHE = new Map();
 let vPage = 1;
 let vPages = 1;
@@ -363,6 +372,9 @@ async function initBitacoraViajes() {
         const optsT = (cat.tractoristas || []).map(u => `<option value="${u.id}">${u.full_name} (${u.username})</option>`).join('');
         document.getElementById('f-tractorista').innerHTML = '<option value="TODOS">Todos</option>' + optsT;
         document.getElementById('edv-tractorista').innerHTML = optsT;
+        BLOQUES_POR_ZONA_BT = cat.bloques_por_zona || {};
+        document.getElementById('edv-zona').innerHTML = '<option value="">— Sin zona —</option>' +
+            (cat.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
     }
     await cargarViajes(1);
 }
@@ -429,6 +441,9 @@ async function cargarViajes(page = 1) {
         const matBadges = (v.tipos_material_detalle || []).map(m =>
             `<span class="badge bg-light text-dark border me-1 mb-1">${m.icono} ${m.label}</span>`
         ).join('') || `<strong>${v.tipo_material_icono} ${v.tipo_material_label}</strong>`;
+        const blqBadges = (v.bloques_list || []).length
+            ? '<div class="mt-1">' + v.bloques_list.map(b => `<span class="badge text-white me-1 mb-1" style="background:#4f46e5;">Blq ${b}</span>`).join('') + '</div>'
+            : '';
         return `
             <tr>
                 <td><strong>Sem ${v.semana}</strong><br><small class="text-muted">${v.fecha} · ${v.hora || ''}</small></td>
@@ -438,7 +453,7 @@ async function cargarViajes(page = 1) {
                 <td class="text-end fw-bold text-success">${v.volumen_m3.toFixed(2)} m³</td>
                 <td>${matBadges}</td>
                 <td class="fw-semibold">${v.tractorista_nombre}</td>
-                <td><small class="text-muted">${[v.zona_origen, v.observaciones].filter(Boolean).join(' · ') || '—'}</small></td>
+                <td><small class="text-muted">${[v.zona_origen, v.observaciones].filter(Boolean).join(' · ') || '—'}</small>${blqBadges}</td>
                 <td class="text-end text-nowrap">
                     <div class="btn-group btn-group-sm">
                         <button type="button" class="btn btn-outline-primary py-0 px-2" onclick="abrirModalEditarViaje(${v.id})" title="Editar viaje">✏️</button>
@@ -464,11 +479,34 @@ function abrirModalEditarViaje(id) {
         chk.checked = matSet.has(chk.value);
     });
     if (v.tractorista_user_id) document.getElementById('edv-tractorista').value = String(v.tractorista_user_id);
-    document.getElementById('edv-zona').value = v.zona_origen || '';
+    const selZ = document.getElementById('edv-zona');
+    if (v.zona_origen && !Array.from(selZ.options).some(o => o.value === v.zona_origen)) {
+        selZ.insertAdjacentHTML('beforeend', `<option value="${v.zona_origen}">${v.zona_origen}</option>`);
+    }
+    selZ.value = v.zona_origen || '';
     document.getElementById('edv-obs').value = v.observaciones || '';
+    renderBloquesModalViaje(v.bloques_list || []);
     recalcVolModalViaje();
     if (!modalEditViaje) modalEditViaje = new bootstrap.Modal(document.getElementById('modal-editar-viaje'));
     modalEditViaje.show();
+}
+
+function renderBloquesModalViaje(selectedList = []) {
+    const zona = (document.getElementById('edv-zona')?.value || '').trim();
+    const wrap = document.getElementById('edv-bloques-wrap');
+    if (!wrap) return;
+    const selSet = new Set((selectedList || []).map(x => String(x).trim().toUpperCase()));
+    const blqs = Array.from(new Set([...(BLOQUES_POR_ZONA_BT[zona] || []), ...selSet]));
+    if (!blqs.length) {
+        wrap.innerHTML = '<span class="small text-muted">Selecciona una zona para elegir bloques.</span>';
+        return;
+    }
+    wrap.innerHTML = blqs.map(b => `
+        <div class="form-check form-check-inline m-0">
+            <input class="form-check-input edv-blq-chk" type="checkbox" value="${b}" id="edv-blq-${b}" ${selSet.has(b) ? 'checked' : ''}>
+            <label class="form-check-label small fw-bold" for="edv-blq-${b}">Blq ${b}</label>
+        </div>
+    `).join('');
 }
 
 function recalcVolModalViaje() {
@@ -495,6 +533,7 @@ async function guardarEdicionViaje() {
         tipos_material: matsSel,
         tractorista_user_id: document.getElementById('edv-tractorista').value,
         zona_origen: document.getElementById('edv-zona').value,
+        bloques: Array.from(document.querySelectorAll('.edv-blq-chk:checked')).map(c => c.value),
         observaciones: document.getElementById('edv-obs').value,
     };
     const res = await fetch(`/logistica-transporte/api/viajes/${editViajeId}/editar`, {

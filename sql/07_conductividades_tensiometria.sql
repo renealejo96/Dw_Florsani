@@ -143,3 +143,23 @@ CREATE INDEX IF NOT EXISTS idx_suelo_tens_bloque_fecha
     ON suelo_lectura_tensiometro (codigo_bloque, fecha);
 CREATE INDEX IF NOT EXISTS idx_suelo_tens_prof
     ON suelo_lectura_tensiometro (profundidad_cm);
+
+CREATE TABLE IF NOT EXISTS suelo_hoja_evidencia (
+    id SERIAL PRIMARY KEY,
+    id_finca INTEGER NOT NULL DEFAULT 1,
+    fecha DATE NOT NULL,
+    semana VARCHAR(10) NOT NULL,
+    tipo_muestra VARCHAR(30) NOT NULL DEFAULT 'SONDA',
+    zona VARCHAR(80) NOT NULL DEFAULT '',
+    bloques_ref VARCHAR(200) NOT NULL DEFAULT '',
+    observaciones TEXT NULL,
+    foto_path VARCHAR(300) NOT NULL,
+    responsable VARCHAR(120) NOT NULL DEFAULT '',
+    user_id INTEGER NULL,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_suelo_hoja_sem_tipo
+    ON suelo_hoja_evidencia (semana, tipo_muestra);
+CREATE INDEX IF NOT EXISTS idx_suelo_hoja_fecha
+    ON suelo_hoja_evidencia (fecha DESC);
