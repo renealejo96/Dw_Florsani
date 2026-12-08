@@ -195,6 +195,40 @@
     .mat-btn.selected .mat-check-badge { opacity: 1; color: #ffffff; }
     .mat-ico { font-size: 1.55rem; display: block; margin-bottom: 2px; }
 
+    /* Chips de Bloques por Zona (selección múltiple) */
+    .blq-zone-panel {
+        background: #f8fafc;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 14px;
+    }
+    .blq-chips-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 8px;
+    }
+    .blq-chip-btn {
+        border: 2px solid #cbd5e1;
+        background: #ffffff;
+        color: #1e293b;
+        border-radius: 9px;
+        padding: 6px 12px;
+        font-weight: 800;
+        font-size: 0.86rem;
+        cursor: pointer;
+        transition: all .12s ease;
+        user-select: none;
+    }
+    .blq-chip-btn:hover { border-color: #4f46e5; background: #eef2ff; }
+    .blq-chip-btn.selected {
+        border-color: #3730a3;
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+        color: #ffffff !important;
+        box-shadow: 0 3px 10px rgba(79, 70, 229, 0.35);
+    }
+
     /* Barra Resumen + Botón Gigante Registradora */
     .lt-register-bar {
         background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
@@ -286,15 +320,30 @@
                 <input type="time" class="form-control form-control-sm fw-bold" id="reg-hora" value="{{ hora_actual }}">
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-bold mb-1">📍 Zona Origen (opc.)</label>
-                <select class="form-select form-select-sm" id="reg-zona">
-                    <option value="">— Opcional —</option>
+                <label class="form-label small fw-bold mb-1">📍 Zona Origen</label>
+                <select class="form-select form-select-sm fw-bold" id="reg-zona" onchange="onCambioZonaRegistradora()">
+                    <option value="">— Seleccionar Zona —</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-bold mb-1">📝 Observación (opc.)</label>
-                <input type="text" class="form-control form-control-sm" id="reg-obs" placeholder="Ej. Bloque 103...">
+                <input type="text" class="form-control form-control-sm" id="reg-obs" placeholder="Ej. Desecho húmedo...">
             </div>
+        </div>
+
+        <!-- Selector Múltiple de Bloques según la Zona seleccionada -->
+        <div id="wrap-reg-bloques" class="blq-zone-panel d-none">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small fw-bold text-uppercase" style="color:#3730a3;">
+                    🧩 Bloques de la Zona <span id="lbl-zona-bloques" class="badge bg-primary ms-1"></span>
+                    <span class="text-muted text-lowercase fw-semibold ms-1">(selección múltiple)</span>
+                    <span id="lbl-count-bloques" class="badge bg-indigo text-white ms-1 d-none" style="background:#4f46e5;">0 sel.</span>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="limpiarBloquesSeleccionados()">
+                    🧹 Limpiar bloques
+                </button>
+            </div>
+            <div class="blq-chips-grid" id="grid-bloques-zona"></div>
         </div>
 
         <!-- Paso 1: Seleccionar Carreta (orden 0, 1, 2, 3, 4, 5) -->
@@ -364,9 +413,11 @@
 <script>
 let CATALOGO_CARRETAS = [];
 let CARRETA_MAP = {};
+let BLOQUES_POR_ZONA = {};
 let selCarreta = null;
 let selCapacidad = null;
 let selMateriales = new Set();
+let selBloques = new Set();
 
 function showLtToast(msg, isError = false) {
     const el = document.getElementById('lt-toast');
@@ -388,9 +439,10 @@ async function initRegistradora() {
             CATALOGO_CARRETAS = cat.carretas || [];
             CARRETA_MAP = {};
             CATALOGO_CARRETAS.forEach(c => { CARRETA_MAP[c.carreta] = c; });
+            BLOQUES_POR_ZONA = cat.bloques_por_zona || {};
 
             const selZ = document.getElementById('reg-zona');
-            selZ.innerHTML = '<option value="">— Opcional —</option>' +
+            selZ.innerHTML = '<option value="">— Seleccionar Zona —</option>' +
                 (cat.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
 
             renderCarretas();
@@ -443,6 +495,68 @@ function seleccionarCapacidad(cap) {
     actualizarResumenSeleccion();
 }
 
+function onCambioZonaRegistradora() {
+    const zona = (document.getElementById('reg-zona')?.value || '').trim();
+    selBloques.clear();
+    const wrap = document.getElementById('wrap-reg-bloques');
+    const grid = document.getElementById('grid-bloques-zona');
+    const lblZ = document.getElementById('lbl-zona-bloques');
+    if (!zona) {
+        if (wrap) wrap.classList.add('d-none');
+        if (grid) grid.innerHTML = '';
+        actualizarBadgeBloques();
+        actualizarResumenSeleccion();
+        return;
+    }
+    const blqs = BLOQUES_POR_ZONA[zona] || [];
+    if (lblZ) lblZ.textContent = `${zona} (${blqs.length})`;
+    if (wrap) wrap.classList.remove('d-none');
+    if (!blqs.length) {
+        grid.innerHTML = '<span class="small text-muted">No hay bloques registrados para esta zona.</span>';
+    } else {
+        grid.innerHTML = blqs.map(b => `
+            <button type="button" class="blq-chip-btn" data-blq="${b}" onclick="toggleBloqueViaje('${b}')">
+                Blq ${b}
+            </button>
+        `).join('');
+    }
+    actualizarBadgeBloques();
+    actualizarResumenSeleccion();
+}
+
+function toggleBloqueViaje(blq) {
+    if (selBloques.has(blq)) selBloques.delete(blq);
+    else selBloques.add(blq);
+    document.querySelectorAll('.blq-chip-btn').forEach(btn => {
+        const active = selBloques.has(btn.dataset.blq);
+        btn.classList.toggle('selected', active);
+        btn.textContent = active ? `✓ Blq ${btn.dataset.blq}` : `Blq ${btn.dataset.blq}`;
+    });
+    actualizarBadgeBloques();
+    actualizarResumenSeleccion();
+}
+
+function limpiarBloquesSeleccionados() {
+    selBloques.clear();
+    document.querySelectorAll('.blq-chip-btn').forEach(btn => {
+        btn.classList.remove('selected');
+        btn.textContent = `Blq ${btn.dataset.blq}`;
+    });
+    actualizarBadgeBloques();
+    actualizarResumenSeleccion();
+}
+
+function actualizarBadgeBloques() {
+    const badge = document.getElementById('lbl-count-bloques');
+    if (!badge) return;
+    if (selBloques.size > 0) {
+        badge.textContent = `${selBloques.size} sel.`;
+        badge.classList.remove('d-none');
+    } else {
+        badge.classList.add('d-none');
+    }
+}
+
 function toggleMaterial(mat) {
     if (selMateriales.has(mat)) {
         selMateriales.delete(mat);
@@ -461,9 +575,10 @@ function actualizarResumenSeleccion() {
     const matLbls = Array.from(document.querySelectorAll('.mat-btn.selected')).map(b => b.dataset.lbl || b.textContent.trim());
 
     if (dim && matLbls.length > 0) {
+        const blqTxt = selBloques.size > 0 ? ` · Blq: ${Array.from(selBloques).join(', ')}` : '';
         document.getElementById('res-vol-m3').textContent = `${dim.volumen_m3.toFixed(2)} m³`;
         document.getElementById('res-detalle-viaje').textContent =
-            `Carreta ${selCarreta} (${selCapacidad}) · ${dim.alto_m.toFixed(2)}×${dim.largo_m.toFixed(2)}×${dim.ancho_m.toFixed(2)} m · ${matLbls.join(' + ')}`;
+            `Carreta ${selCarreta} (${selCapacidad}) · ${dim.alto_m.toFixed(2)}×${dim.largo_m.toFixed(2)}×${dim.ancho_m.toFixed(2)} m · ${matLbls.join(' + ')}${blqTxt}`;
         document.getElementById('btn-registrar-viaje').textContent =
             `🚜 REGISTRAR VIAJE (+ ${dim.volumen_m3.toFixed(2)} m³)`;
     } else if (dim) {
@@ -486,6 +601,7 @@ function limpiarSeleccionRegistradora() {
     selCarreta = null;
     selCapacidad = null;
     selMateriales.clear();
+    limpiarBloquesSeleccionados();
     document.querySelectorAll('.carreta-btn, .cap-btn, .mat-btn').forEach(b => b.classList.remove('selected'));
     ['13', '23', '33'].forEach(code => {
         const vEl = document.getElementById(`cap-vol-${code}`);
@@ -533,6 +649,7 @@ async function registrarViaje() {
             fecha: document.getElementById('reg-fecha').value,
             hora: document.getElementById('reg-hora').value || hhmm,
             zona_origen: document.getElementById('reg-zona').value,
+            bloques: Array.from(selBloques),
             observaciones: document.getElementById('reg-obs').value.trim(),
         };
         const res = await fetch('/logistica-transporte/api/viajes/registrar', {

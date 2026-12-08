@@ -765,17 +765,15 @@ def create_app(config_class=Config):
             return redirect(url_for('auth.login'))
 
         from app.shared.models import User
+        from app.modules.auth.routes import user_puede_ver_dashboard, resolver_ruta_inicio_usuario
         user = User.query.get(session['user_id'])
-        if user and user.role not in ['ADMIN', 'AGRONOMO']:
-            # Redireccionar directamente a su módulo de trabajo
-            if user.has_permission('fenogramas'):
-                return redirect(url_for('fenogramas.index'))
-            if user.has_permission('cosechas'):
-                return redirect(url_for('cosechas.nuevo_registro'))
-            if user.has_permission('tpsr'):
-                return redirect(url_for('tpsr.registro'))
-            if user.has_permission('bodega'):
-                return redirect(url_for('bodega.index'))
+        if not user or not user.is_active:
+            return redirect(url_for('auth.login'))
+        if not user_puede_ver_dashboard(user):
+            destino = resolver_ruta_inicio_usuario(user)
+            if destino and destino != url_for('dashboard'):
+                return redirect(destino)
+            return redirect(url_for('auth.login'))
 
         from app.shared.models import (
             Crop, Product, CropStateRecord, 

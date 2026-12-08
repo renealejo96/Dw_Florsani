@@ -194,3 +194,37 @@ class SueloLecturaTensiometro(db.Model):
             'origen': self.origen or 'CAMPO',
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M') if self.created_at else '',
         }
+
+
+class SueloHojaEvidencia(db.Model):
+    __tablename__ = 'suelo_hoja_evidencia'
+
+    id = db.Column(db.Integer, primary_key=True)
+    id_finca = db.Column(db.Integer, nullable=False, default=1)
+    fecha = db.Column(db.Date, nullable=False)
+    semana = db.Column(db.String(10), nullable=False, index=True)
+    tipo_muestra = db.Column(db.String(30), nullable=False, default='SONDA')
+    zona = db.Column(db.String(80), nullable=False, default='')
+    bloques_ref = db.Column(db.String(200), nullable=False, default='')
+    observaciones = db.Column(db.Text, nullable=True)
+    foto_path = db.Column(db.String(300), nullable=False)
+    responsable = db.Column(db.String(120), nullable=False, default='')
+    user_id = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'id_finca': self.id_finca,
+            'fecha': self.fecha.isoformat() if self.fecha else '',
+            'semana': self.semana,
+            'tipo_muestra': self.tipo_muestra or 'SONDA',
+            'zona': self.zona or '',
+            'bloques_ref': self.bloques_ref or '',
+            'observaciones': self.observaciones or '',
+            'foto_path': self.foto_path or '',
+            'foto_url': f'/suelo-riego/media/{self.foto_path}' if self.foto_path else '',
+            'responsable': self.responsable or '',
+            'user_id': self.user_id,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M') if self.created_at else '',
+        }

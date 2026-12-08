@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, time as dt_time
 from io import BytesIO
 
@@ -68,6 +69,52 @@ def _orden_carreta(c: str):
     # Orden natural ascendente desde 0 en adelante: 0, 1, 2, 3, 4, 5
     s = str(c).strip()
     return (0, int(s), s) if s.isdigit() else (1, 999, s)
+
+
+def _orden_bloque(b: str):
+    m = re.match(r'^(\d+)(.*)$', str(b or '').strip().upper())
+    return (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(b or '').strip().upper())
+
+
+def _parse_bloques(raw_val) -> list[str]:
+    if isinstance(raw_val, (list, tuple, set)):
+        tokens = [str(x).strip().upper() for x in raw_val]
+    else:
+        tokens = [t.strip().upper() for t in str(raw_val or '').split(',')]
+    vistos = []
+    for t in tokens:
+        t_clean = re.sub(r'^BLQ?\s*', '', t).strip()
+        if t_clean and t_clean not in vistos:
+            vistos.append(t_clean)
+    return sorted(vistos, key=_orden_bloque)
+
+
+def _bloques_por_zona() -> dict[str, list[str]]:
+    """Devuelve mapa {ZONA: [bloques ordenados]} desde dim_bloques + mrt_estado_cultivo_actual."""
+    mapa: dict[str, set[str]] = {}
+    for q in (
+        """
+        SELECT DISTINCT TRIM(zona) AS zona, UPPER(TRIM(blq)) AS blq
+        FROM dim_bloques
+        WHERE zona IS NOT NULL AND TRIM(zona) <> ''
+          AND blq IS NOT NULL AND TRIM(blq) <> ''
+        """,
+        """
+        SELECT DISTINCT TRIM(zona) AS zona, UPPER(TRIM(blq)) AS blq
+        FROM mrt_estado_cultivo_actual
+        WHERE zona IS NOT NULL AND TRIM(zona) <> ''
+          AND blq IS NOT NULL AND TRIM(blq) <> ''
+        """,
+    ):
+        try:
+            for r in db.session.execute(text(q)).mappings().all():
+                z = str(r['zona'] or '').strip()
+                b = str(r['blq'] or '').strip().upper()
+                if z and b:
+                    mapa.setdefault(z, set()).add(b)
+        except Exception:
+            db.session.rollback()
+    return {z: sorted(blqs, key=_orden_bloque) for z, blqs in sorted(mapa.items())}
 
 
 def _catalogo_carretas() -> dict:
@@ -173,10 +220,11 @@ def api_catalogo():
     if not _puede_logistica():
         return jsonify({'ok': False, 'error': 'Sin permisos para Logística y Transporte.'}), 403
     cat = _catalogo_carretas()
+    bloques_por_zona = _bloques_por_zona()
     try:
-        zonas = obtener_zonas()
+        zonas = sorted(set(obtener_zonas()) | set(bloques_por_zona.keys()))
     except Exception:
-        zonas = []
+        zonas = sorted(bloques_por_zona.keys())
     return jsonify({
         'ok': True,
         'carretas': cat['carretas'],
@@ -184,6 +232,7 @@ def api_catalogo():
         'materiales': TIPOS_MATERIAL,
         'tractoristas': _listar_tractoristas(),
         'zonas': zonas,
+        'bloques_por_zona': bloques_por_zona,
     })
 
 
@@ -273,6 +322,7 @@ def api_registrar_viaje():
     tract_id, tract_nombre = _resolver_tractorista(None)
     vol_calc = round(float(dim.alto_m) * float(dim.largo_m) * float(dim.ancho_m), 4)
 
+    bloques_sel = _parse_bloques(data.get('bloques') or data.get('bloques_list'))
     viaje = LogisticaViaje(
         id_finca=_finca_activa(),
         fecha=fecha_obj,
@@ -290,6 +340,7 @@ def api_registrar_viaje():
         tractorista_user_id=tract_id,
         tractorista_nombre=tract_nombre,
         zona_origen=(data.get('zona_origen') or '').strip() or None,
+        bloques=','.join(bloques_sel)[:300],
         observaciones=(data.get('observaciones') or '').strip() or None,
         registrado_por=session.get('username') or 'usuario',
     )
@@ -336,6 +387,7 @@ def _aplicar_filtros_viajes(args):
             LogisticaViaje.carreta.ilike(like),
             LogisticaViaje.semana.ilike(like),
             LogisticaViaje.zona_origen.ilike(like),
+            LogisticaViaje.bloques.ilike(like),
             LogisticaViaje.observaciones.ilike(like),
             LogisticaViaje.tipo_material.ilike(like),
         ))
@@ -452,6 +504,9 @@ def api_editar_viaje(viaje_id):
 
     if 'zona_origen' in data:
         viaje.zona_origen = (data.get('zona_origen') or '').strip() or None
+    if 'bloques' in data or 'bloques_list' in data:
+        blqs_new = _parse_bloques(data.get('bloques') if 'bloques' in data else data.get('bloques_list'))
+        viaje.bloques = ','.join(blqs_new)[:300]
     if 'observaciones' in data:
         viaje.observaciones = (data.get('observaciones') or '').strip() or None
 
@@ -491,7 +546,7 @@ def exportar_bitacora_excel():
     headers = [
         'ID', 'Semana', 'Fecha', 'Hora', 'Carreta', 'Capacidad',
         'Alto (m)', 'Largo (m)', 'Ancho (m)', 'Volumen (m³)',
-        'Tipo de Material', 'Tractorista', 'Zona Origen', 'Observaciones', 'Registrado Por',
+        'Tipo de Material', 'Tractorista', 'Zona Origen', 'Bloques', 'Observaciones', 'Registrado Por',
     ]
     fill = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
     font = Font(color='FFFFFF', bold=True)
@@ -506,7 +561,7 @@ def exportar_bitacora_excel():
         vals = [
             d['id'], d['semana'], d['fecha'], d['hora'], f"Carreta {d['carreta']}", d['capacidad'],
             d['alto_m'], d['largo_m'], d['ancho_m'], d['volumen_m3'],
-            d['tipo_material_label'], d['tractorista_nombre'], d['zona_origen'],
+            d['tipo_material_label'], d['tractorista_nombre'], d['zona_origen'], d['bloques'],
             d['observaciones'], d['registrado_por'],
         ]
         for c_i, val in enumerate(vals, 1):

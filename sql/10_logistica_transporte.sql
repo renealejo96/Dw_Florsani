@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS logistica_viaje (
     tractorista_user_id INTEGER,
     tractorista_nombre  VARCHAR(150) NOT NULL,
     zona_origen         VARCHAR(80),
+    bloques             VARCHAR(300) NOT NULL DEFAULT '',
     observaciones       TEXT,
     registrado_por      VARCHAR(80),
     created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -48,6 +49,7 @@ CREATE INDEX IF NOT EXISTS idx_logistica_viaje_material ON logistica_viaje(tipo_
 CREATE INDEX IF NOT EXISTS idx_logistica_viaje_tractorista ON logistica_viaje(tractorista_user_id);
 
 ALTER TABLE logistica_viaje ALTER COLUMN tipo_material TYPE VARCHAR(150);
+ALTER TABLE logistica_viaje ADD COLUMN IF NOT EXISTS bloques VARCHAR(300) NOT NULL DEFAULT '';
 
 -- Catálogo oficial de Carretas (0, 1, 2, 3, 4, 5) × Capacidades (3/3, 2/3, 1/3)
 INSERT INTO logistica_carreta_capacidad (carreta, capacidad, alto_m, largo_m, ancho_m, volumen_m3, activo)

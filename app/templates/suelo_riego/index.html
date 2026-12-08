@@ -1130,10 +1130,10 @@
                         </div>
                     </div>
 
-                    <!-- 4. Foto de Evidencia (Conductivímetro + Muestra) + Observaciones -->
+                    <!-- 4. Foto de Evidencia + Observaciones -->
                     <div class="row g-3 align-items-end">
                         <div class="col-md-5">
-                            <label class="form-label fw-bold small text-uppercase text-secondary">4. Foto de Evidencia (Conductivímetro + Muestra)</label>
+                            <label class="form-label fw-bold small text-uppercase text-secondary" id="lbl-cond-foto">4. Foto de Hoja Física (Opcional en esta lectura)</label>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <label class="btn btn-outline-primary fw-bold mb-0" for="cond-foto-camara">
                                     📷 Tomar Foto
@@ -1144,6 +1144,12 @@
                                 </label>
                                 <input type="file" id="cond-foto-galeria" accept="image/*" class="d-none" onchange="procesarFotoSeleccionada(this, 'cond')">
                                 <button type="button" class="btn btn-sm btn-outline-danger d-none" id="cond-btn-quitar-foto" onclick="quitarFotoForm('cond')">Quitar foto</button>
+                            </div>
+                            <div class="form-check mt-2" id="cond-mantener-foto-wrap">
+                                <input class="form-check-input" type="checkbox" id="cond-mantener-foto" checked>
+                                <label class="form-check-label small text-muted" for="cond-mantener-foto">
+                                    📌 Mantener la misma foto de hoja física para los siguientes bloques
+                                </label>
                             </div>
                             <div id="cond-foto-preview-wrap" class="mt-2 d-none">
                                 <img id="cond-foto-preview" src="" alt="Evidencia" style="max-height: 120px; border-radius: 10px; border: 2px solid #10B981;">
@@ -1160,6 +1166,60 @@
                         </div>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- Tarjeta dedicada: Fotos de Hojas Físicas de Registro (Sonda) -->
+        <div class="sr-card" id="card-hojas-sonda">
+            <div class="sr-card-header">
+                <div>
+                    <h6 class="mb-0 fw-bold">📄 Hojas Físicas de Registro — Conductividad Sonda</h6>
+                    <small class="text-muted">Sube 1 o varias fotos de la hoja en físico donde se registraron las lecturas de sonda del día</small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="hoja-sonda-filtro-sem" class="form-select form-select-sm" style="width:auto;" onchange="cargarHojasFisicasSonda()">
+                        <option value="TODAS">Todas las semanas</option>
+                    </select>
+                </div>
+            </div>
+            <div class="sr-card-body">
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Fecha Hoja</label>
+                        <input type="date" id="hoja-sonda-fecha" class="form-control form-control-sm fw-bold" value="{{ fecha_hoy }}">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Zona (Opcional)</label>
+                        <input type="text" id="hoja-sonda-zona" class="form-control form-control-sm" list="dl-zonas-erp" placeholder="Ej: VIRGINIA">
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-bold mb-1">Bloques / Referencia</label>
+                        <input type="text" id="hoja-sonda-bloques" class="form-control form-control-sm" placeholder="Ej: Blq 200-210 · Hoja 1">
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="form-label small fw-bold mb-1">Foto(s) de la Hoja Física *</label>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <label class="btn btn-sm btn-outline-primary fw-bold mb-0" for="hoja-sonda-camara">
+                                📷 Tomar Foto Hoja
+                            </label>
+                            <input type="file" id="hoja-sonda-camara" accept="image/*" capture="environment" class="d-none" onchange="procesarFotosHojaSonda(this)">
+                            <label class="btn btn-sm btn-outline-secondary fw-semibold mb-0" for="hoja-sonda-galeria">
+                                🖼️ Subir Hoja(s)
+                            </label>
+                            <input type="file" id="hoja-sonda-galeria" accept="image/*" multiple class="d-none" onchange="procesarFotosHojaSonda(this)">
+                            <button type="button" class="btn btn-sm btn-success fw-bold" id="btn-subir-hoja-sonda" onclick="subirHojasFisicasSonda()" disabled>
+                                ⬆️ Guardar Hoja(s)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btn-limpiar-hoja-sonda" onclick="limpiarColaHojasSonda()">
+                                ✖
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div id="hoja-sonda-preview-list" class="d-flex flex-wrap gap-2 mb-3 d-none"></div>
+                <div id="hoja-sonda-galeria-grid" class="row g-2">
+                    <div class="col-12 text-muted small">Cargando hojas físicas registradas...</div>
+                </div>
             </div>
         </div>
 
@@ -2124,7 +2184,16 @@ function seleccionarTipoMuestra(val) {
         c.classList.toggle('selected', c.dataset.val === val);
     });
     const esGoteros = val === 'GOTEROS';
+    const esSonda = val === 'SONDA';
     document.getElementById('cond-goteros-extra')?.classList.toggle('d-none', !esGoteros);
+    document.getElementById('card-hojas-sonda')?.classList.toggle('d-none', !esSonda);
+    document.getElementById('cond-mantener-foto-wrap')?.classList.toggle('d-none', !esSonda);
+    const lblFoto = document.getElementById('lbl-cond-foto');
+    if (lblFoto) {
+        lblFoto.textContent = esSonda
+            ? '4. Foto de Hoja Física (Opcional en esta lectura)'
+            : '4. Foto de Evidencia (Muestra / Emisor)';
+    }
     document.getElementById('cond-ce-3pts-wrap')?.classList.toggle('d-none', !esGoteros);
     document.getElementById('cond-ph-3pts-wrap')?.classList.toggle('d-none', !esGoteros);
     document.getElementById('cond-ce-prom-badge')?.classList.toggle('d-none', !esGoteros);
@@ -2782,7 +2851,11 @@ function limpiarFormConductividad() {
     actualizarSubtextoEdad('cond', null);
     sincronizarTarjetasDesdeInputs('cond');
     renderizarSelectBloques('cond');
-    quitarFotoForm('cond');
+    const mantenerFotoSonda = (document.getElementById('cond-tipo-muestra')?.value === 'SONDA')
+        && Boolean(document.getElementById('cond-mantener-foto')?.checked);
+    if (!mantenerFotoSonda) {
+        quitarFotoForm('cond');
+    }
     actualizarIndicadoresIdealForm();
 }
 
@@ -5021,6 +5094,159 @@ async function subirCsvIdeales() {
     await inicializarCatalogo();
 }
 
+let HOJAS_SONDA_COLA_B64 = [];
+
+function procesarFotosHojaSonda(inputEl) {
+    const files = Array.from(inputEl.files || []);
+    if (!files.length) return;
+    files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 1600;
+                let w = img.width, h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                    else { w = Math.round(w * maxDim / h); h = maxDim; }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                const compressed = canvas.toDataURL('image/jpeg', 0.85);
+                HOJAS_SONDA_COLA_B64.push(compressed);
+                renderizarColaHojasSonda();
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+    inputEl.value = '';
+}
+
+function renderizarColaHojasSonda() {
+    const wrap = document.getElementById('hoja-sonda-preview-list');
+    const btnSubir = document.getElementById('btn-subir-hoja-sonda');
+    const btnLimpiar = document.getElementById('btn-limpiar-hoja-sonda');
+    if (!wrap) return;
+    if (!HOJAS_SONDA_COLA_B64.length) {
+        wrap.innerHTML = '';
+        wrap.classList.add('d-none');
+        if (btnSubir) btnSubir.disabled = true;
+        if (btnLimpiar) btnLimpiar.classList.add('d-none');
+        return;
+    }
+    wrap.classList.remove('d-none');
+    if (btnSubir) {
+        btnSubir.disabled = false;
+        btnSubir.textContent = `⬆️ Guardar ${HOJAS_SONDA_COLA_B64.length} Hoja(s)`;
+    }
+    if (btnLimpiar) btnLimpiar.classList.remove('d-none');
+    wrap.innerHTML = HOJAS_SONDA_COLA_B64.map((src, idx) => `
+        <div class="position-relative" style="width:86px;height:86px;">
+            <img src="${src}" class="w-100 h-100 object-fit-cover rounded border border-2 border-success">
+            <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 py-0 px-1" style="font-size:0.65rem;" onclick="HOJAS_SONDA_COLA_B64.splice(${idx},1); renderizarColaHojasSonda();">×</button>
+        </div>
+    `).join('');
+}
+
+function limpiarColaHojasSonda() {
+    HOJAS_SONDA_COLA_B64 = [];
+    renderizarColaHojasSonda();
+}
+
+async function subirHojasFisicasSonda() {
+    if (!HOJAS_SONDA_COLA_B64.length) {
+        mostrarToastSR('⚠️ Toma o selecciona al menos una foto de la hoja física.', true);
+        return;
+    }
+    const btn = document.getElementById('btn-subir-hoja-sonda');
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetch('/suelo-riego/api/hojas-evidencia/subir', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fecha: document.getElementById('hoja-sonda-fecha')?.value || document.getElementById('cond-fecha')?.value || '',
+                zona: document.getElementById('hoja-sonda-zona')?.value || '',
+                bloques_ref: document.getElementById('hoja-sonda-bloques')?.value || '',
+                tipo_muestra: 'SONDA',
+                fotos_base64: HOJAS_SONDA_COLA_B64,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            mostrarToastSR(data.error || 'No se pudo subir la foto de la hoja.', true);
+            return;
+        }
+        mostrarToastSR(`✅ ${data.mensaje}`);
+        limpiarColaHojasSonda();
+        const bInp = document.getElementById('hoja-sonda-bloques');
+        if (bInp) bInp.value = '';
+        await cargarHojasFisicasSonda();
+    } catch (e) {
+        mostrarToastSR('Error de conexión subiendo hoja física.', true);
+    } finally {
+        if (btn) btn.disabled = HOJAS_SONDA_COLA_B64.length === 0;
+    }
+}
+
+async function cargarHojasFisicasSonda() {
+    const grid = document.getElementById('hoja-sonda-galeria-grid');
+    if (!grid) return;
+    const selSem = document.getElementById('hoja-sonda-filtro-sem');
+    if (selSem && selSem.options.length <= 1 && typeof SEMANAS_LIST !== 'undefined' && SEMANAS_LIST.length) {
+        selSem.innerHTML = '<option value="TODAS">Todas las semanas</option>'
+            + SEMANAS_LIST.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
+    }
+    const semVal = selSem ? selSem.value : 'TODAS';
+    try {
+        const resp = await fetch(`/suelo-riego/api/hojas-evidencia?tipo_muestra=SONDA&semana=${encodeURIComponent(semVal)}`);
+        const data = await resp.json();
+        if (!data.ok || !data.items || !data.items.length) {
+            grid.innerHTML = '<div class="col-12 text-muted small py-2">Aún no hay hojas físicas cargadas para este filtro.</div>';
+            return;
+        }
+        grid.innerHTML = data.items.map(h => {
+            const titulo = `Hoja Sonda · Sem ${h.semana} (${h.fecha})${h.zona ? ' · ' + h.zona : ''}${h.bloques_ref ? ' · ' + h.bloques_ref : ''}`;
+            const tituloSafe = titulo.replace(/'/g, "\\'");
+            return `
+                <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+                    <div class="border rounded p-1 bg-white h-100 d-flex flex-column shadow-sm">
+                        <img src="${h.foto_url}" alt="Hoja Sonda"
+                             style="width:100%;height:110px;object-fit:cover;border-radius:6px;cursor:pointer;"
+                             onclick="abrirFotoModal('${h.foto_url}', '${tituloSafe}')">
+                        <div class="mt-1 px-1" style="font-size:0.74rem;line-height:1.2;">
+                            <div class="fw-bold text-dark">Sem ${h.semana} · ${h.fecha}</div>
+                            ${h.zona ? `<div class="text-primary fw-semibold">${h.zona}</div>` : ''}
+                            ${h.bloques_ref ? `<div class="text-muted text-truncate" title="${h.bloques_ref}">${h.bloques_ref}</div>` : ''}
+                            <div class="d-flex justify-content-between align-items-center mt-1">
+                                <span class="text-muted" style="font-size:0.68rem;">${h.responsable || ''}</span>
+                                <button type="button" class="btn btn-outline-danger py-0 px-1" style="font-size:0.68rem;" onclick="eliminarHojaFisicaSonda(${h.id})" title="Eliminar foto">🗑️</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        grid.innerHTML = '<div class="col-12 text-danger small">Error cargando galería de hojas físicas.</div>';
+    }
+}
+
+async function eliminarHojaFisicaSonda(id) {
+    if (!confirm('¿Eliminar esta foto de hoja física?')) return;
+    const resp = await fetch(`/suelo-riego/api/hojas-evidencia/${id}/eliminar`, { method: 'POST' });
+    const data = await resp.json();
+    if (data.ok) {
+        mostrarToastSR('🗑️ Foto de hoja física eliminada.');
+        await cargarHojasFisicasSonda();
+    } else {
+        mostrarToastSR(data.error || 'No se pudo eliminar.', true);
+    }
+}
+
 function abrirFotoModal(url, titulo) {
     document.getElementById('modalFotoImg').src = url;
     document.getElementById('modalFotoTitulo').textContent = titulo || 'Evidencia Fotográfica';
@@ -5030,6 +5256,7 @@ function abrirFotoModal(url, titulo) {
 document.addEventListener('DOMContentLoaded', async () => {
     await inicializarCatalogo();
     cambiarVistaSR(VISTA_INICIAL);
+    cargarHojasFisicasSonda();
 });
 </script>
 {% endblock %}

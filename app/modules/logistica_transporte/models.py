@@ -71,6 +71,7 @@ class LogisticaViaje(db.Model):
     tractorista_user_id = db.Column(db.Integer, nullable=True)
     tractorista_nombre = db.Column(db.String(150), nullable=False)
     zona_origen = db.Column(db.String(80), nullable=True)
+    bloques = db.Column(db.String(300), nullable=True, default='')
     observaciones = db.Column(db.Text, nullable=True)
     registrado_por = db.Column(db.String(80), nullable=True)
     created_at = db.Column(db.DateTime, default=get_local_now)
@@ -84,6 +85,7 @@ class LogisticaViaje(db.Model):
             TIPOS_MATERIAL_MAP.get(c, {'codigo': c, 'label': c, 'icono': '📦', 'color': '#64748b'})
             for c in cods
         ]
+        blq_list = [b.strip().upper() for b in str(self.bloques or '').split(',') if b.strip()]
         return {
             'id': int(self.id),
             'id_finca': int(self.id_finca or 1),
@@ -107,6 +109,8 @@ class LogisticaViaje(db.Model):
             'tractorista_user_id': self.tractorista_user_id,
             'tractorista_nombre': self.tractorista_nombre,
             'zona_origen': self.zona_origen or '',
+            'bloques': ', '.join(blq_list),
+            'bloques_list': blq_list,
             'observaciones': self.observaciones or '',
             'registrado_por': self.registrado_por or '',
             'created_at': self.created_at.isoformat() if self.created_at else None,
