@@ -8,10 +8,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Herramientas mínimas de sistema (curl para healthcheck + tzdata para hora oficial Ecuador UTC-5)
+# Herramientas mínimas de sistema (curl, tzdata Ecuador UTC-5 y libs C para Sentinel/GDAL/sklearn)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     tzdata \
+    libexpat1 \
+    libgomp1 \
     && ln -snf /usr/share/zoneinfo/America/Guayaquil /etc/localtime \
     && echo "America/Guayaquil" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*

@@ -797,7 +797,7 @@ def api_guardar_recepcion():
                 es_semana_pasada = bool(guia.semana and semana_actual_hoy and str(guia.semana) < str(semana_actual_hoy))
                 esta_cerrada = (guia.estado_flujo == 'CERRADA')
                 tiene_perm_modulo = es_admin_req or (
-                    user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA')
+                    user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA', 'VALIDADO_DESCARGUE')
                     else user.has_permission('recepcion_planta')
                 )
                 if (esta_cerrada or es_semana_pasada) and not (tiene_perm_modulo and modo_edicion_admin):

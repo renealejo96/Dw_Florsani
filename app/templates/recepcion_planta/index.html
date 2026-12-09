@@ -786,9 +786,10 @@
         /* Paso 3: Calificación 1-3 */
         .variety-tabs-strip {
             display: flex;
+            flex-wrap: wrap;
+            align-items: center;
             gap: 8px;
-            overflow-x: auto;
-            padding-bottom: 8px;
+            padding-bottom: 6px;
             margin-bottom: 12px;
         }
 
@@ -800,7 +801,9 @@
             border-radius: 999px;
             font-size: 12.5px;
             font-weight: 700;
+            line-height: 1.2;
             white-space: nowrap;
+            flex-shrink: 0;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
@@ -2118,6 +2121,7 @@
                     <div class="card-body" style="padding: 18px;">
                         <div id="alerta-novedades-en-paso4" style="display: none; background: #FFFBEB; border: 1.5px solid #FCD34D; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;"></div>
                         <div id="barra-filtro-pm-paso3" style="display: none !important;"></div>
+                        <div id="progreso-variedades-paso3" style="margin-bottom: 10px;"></div>
                         <div id="tabs-variedades-paso3" class="variety-tabs-strip"></div>
                         <div id="contenedor-parametros-paso3"></div>
                     </div>
@@ -3405,43 +3409,190 @@
             }
         }
 
+        // Persistencia ligera en localStorage de variedades ya revisadas/guardadas parcialmente
+        const STORAGE_VARS_REVISADAS_KEY = "florsani_calidad_vars_revisadas_v1";
+        let recepcionesActivasPM = [];
+
+        function _obtenerSetVarsRevisadasLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_VARS_REVISADAS_KEY);
+                const arr = raw ? JSON.parse(raw) : [];
+                return new Set(Array.isArray(arr) ? arr : []);
+            } catch (_) {
+                return new Set();
+            }
+        }
+
+        function marcarVariedadRevisadaLocal(recId, variedadNombre, origenes = null) {
+            if (!variedadNombre) return;
+            try {
+                const s = _obtenerSetVarsRevisadasLocal();
+                const vUp = String(variedadNombre).trim().toUpperCase();
+                if (Array.isArray(origenes) && origenes.length > 0) {
+                    origenes.forEach(o => {
+                        if (o && o.recepcion_id) s.add(`${o.recepcion_id}::${vUp}`);
+                    });
+                } else if (recId) {
+                    s.add(`${recId}::${vUp}`);
+                }
+                localStorage.setItem(STORAGE_VARS_REVISADAS_KEY, JSON.stringify(Array.from(s).slice(-400)));
+            } catch (_) {}
+        }
+
+        function estaVariedadRevisadaLocal(recId, variedadNombre) {
+            if (!recId || !variedadNombre) return false;
+            return _obtenerSetVarsRevisadasLocal().has(`${recId}::${String(variedadNombre).trim().toUpperCase()}`);
+        }
+
         function renderizarTabsVariedadesPaso3() {
             const strip = document.getElementById("tabs-variedades-paso3");
             if (!strip) return;
             const indicesFiltrados = obtenerIndicesVariedadesFiltradasPaso3();
             strip.innerHTML = "";
+
+            const facsDistintas = new Set(
+                indicesFiltrados.map(idx => (variedadesAgregadas[idx]?._numero_factura || "").trim()).filter(Boolean)
+            );
+            const mostrarTagFac = facsDistintas.size > 1;
+
+            // Barra de progreso de variedades revisadas dentro del Producto Maestro actual
+            let revisadasCount = 0;
+            indicesFiltrados.forEach(idx => {
+                const v = variedadesAgregadas[idx];
+                if (v && (v.calificada || productosMaestrosCalificados.has(v.producto_maestro))) {
+                    revisadasCount++;
+                }
+            });
+            const totalVars = indicesFiltrados.length || 1;
+            const pctProgreso = Math.round((revisadasCount / totalVars) * 100);
+
+            const progCont = document.getElementById("progreso-variedades-paso3");
+            if (progCont) {
+                progCont.innerHTML = `
+                    <div style="width: 100%; background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 5px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px;">
+                            <span style="font-weight: 800; color: #0F172A;">
+                                📋 Progreso en ${productoMaestroActual || 'Producto'}: <strong style="color: ${revisadasCount === totalVars ? '#15803D' : '#0284C7'};">${revisadasCount} de ${totalVars}</strong> variedad(es) revisadas
+                            </span>
+                            <span class="tabular" style="font-weight: 800; color: ${revisadasCount === totalVars ? '#15803D' : '#475569'};">
+                                ${pctProgreso}% ${revisadasCount === totalVars ? '✅' : `· Faltan ${totalVars - revisadasCount}`}
+                            </span>
+                        </div>
+                        <div style="width: 100%; height: 7px; background: #E2E8F0; border-radius: 999px; overflow: hidden;">
+                            <div style="width: ${pctProgreso}%; height: 100%; background: ${revisadasCount === totalVars ? '#16A34A' : '#0284C7'}; border-radius: 999px; transition: width 0.25s ease;"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
             indicesFiltrados.forEach((vIdxGlobal, pos) => {
                 const v = variedadesAgregadas[vIdxGlobal];
                 const cal = calcularCalificacionVariedad(v);
                 const estaCalificada = Boolean(v.calificada || productosMaestrosCalificados.has(v.producto_maestro));
+                const paramsArr = Object.values(v.parametros || {});
+                const tieneMarcados = paramsArr.some(p => p && (p.marcado || p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0) || (p.observacion && p.observacion.trim()) || p.foto_url));
+                const tieneDefectos = paramsArr.some(p => p && (p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0)));
+
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = `var-tab-pill ${estaCalificada ? "realizada" : ""} ${vIdxGlobal === indiceVariedadPaso3 ? "active" : ""}`.trim();
                 btn.onclick = () => {
                     indiceVariedadPaso3 = vIdxGlobal;
-                    renderizarPaso3Calificacion();
+                    renderizarPaso4Calificacion();
                     actualizarBotonesBarraInferior();
                 };
-                const badgeEstado = estaCalificada
-                    ? `<span style="background: #16A34A; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">✅ Realizado</span>`
-                    : `<span style="background: #0284C7; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">⏳ Pendiente</span>`;
-                btn.innerHTML = `<span>${pos + 1}. ${v.variedad}</span> <span class="tabular">(${cal.porcentaje.toFixed(0)}%)</span> ${badgeEstado}`;
+
+                let badgeEstado = `<span style="background: #64748B; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">⏳ Falta</span>`;
+                if (estaCalificada) {
+                    badgeEstado = tieneDefectos
+                        ? `<span style="background: #D97706; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">⚠️ ${cal.porcentaje.toFixed(0)}%</span>`
+                        : `<span style="background: #16A34A; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">✅ Revisada</span>`;
+                } else if (tieneMarcados) {
+                    badgeEstado = `<span style="background: #0284C7; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">📝 En curso (${cal.porcentaje.toFixed(0)}%)</span>`;
+                }
+
+                const facTag = (mostrarTagFac && v._numero_factura)
+                    ? `<span style="background: #E0F2FE; color: #0369A1; font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 4px;">#${v._numero_factura}</span>`
+                    : "";
+
+                btn.innerHTML = `<span>${pos + 1}. ${v.variedad}</span> ${facTag} ${badgeEstado}`;
                 strip.appendChild(btn);
             });
         }
 
         function estaCalificacionBloqueada() {
             if (modoEdicionAdminCalidad && (ES_ADMIN || PUEDE_CALIDAD)) return false;
-            const recActiva = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
+            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
+            const recIdCheck = (itemVar && itemVar._recepcion_id) || recepcionIdActual;
+            const recActiva = (historialRecepciones || []).find(r => r.id === recIdCheck);
             if (!recActiva) {
                 return Boolean(semanaFiltroCalidad && semanaFiltroCalidad < SEMANA_ACTUAL_SISTEMA);
             }
             const semR = String(recActiva.semana || "").trim();
             const esSemanaAnterior = Boolean(semR && SEMANA_ACTUAL_SISTEMA && semR < SEMANA_ACTUAL_SISTEMA);
-            // Solo se bloquea cuando la Factura completa fue FINALIZADA ('CERRADA') o es de una semana anterior.
-            // Mientras esté en 'COMPLETADA' dentro de la semana actual, puedes regresar a corregir (ej. Solidago) antes de finalizar la factura.
             const estaCerrada = (recActiva.estado_flujo === "CERRADA");
             return esSemanaAnterior || estaCerrada;
+        }
+
+        async function finalizarCalificacionSemana(semFac) {
+            const cleanSem = String(semFac || semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA).trim();
+            const recsSem = (historialRecepciones || []).filter(r =>
+                String(r.semana || "").trim() === cleanSem &&
+                (r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo))
+            );
+            const sinGuardar = recsSem.filter(r => r.estado_flujo === "VALIDADO_DESCARGUE");
+            if (sinGuardar.length > 0) {
+                const pmsFaltan = Array.from(new Set(sinGuardar.map(x => x.producto_maestro))).join(", ");
+                mostrarToast(`⚠️ Primero guarda todos los productos de la Semana ${cleanSem}. Faltan: ${pmsFaltan}.`, true);
+                return;
+            }
+            const porCerrar = recsSem.filter(r => r.estado_flujo === "COMPLETADA");
+            if (porCerrar.length === 0) {
+                mostrarToast(`Todas las recepciones de Semana ${cleanSem} ya están cerradas.`);
+                return;
+            }
+            const pmsSet = Array.from(new Set(porCerrar.map(x => x.producto_maestro)));
+            const facsSet = Array.from(new Set(porCerrar.map(x => x.numero_factura || x.codigo_guia).filter(Boolean)));
+            const msgConf = `🔒 ¿Finalizar y CERRAR la calificación de Semana ${cleanSem}?\n\n`
+                + `• Productos (${pmsSet.length}): ${pmsSet.join(", ")}\n`
+                + `• Facturas incluidas (${facsSet.length}): ${facsSet.map(f => '#' + f).join(", ")}\n\n`
+                + `Una vez finalizada, ya NO se podrá editar desde esta pantalla y se habilitarán los reportes PDF y Excel.`;
+            if (!confirm(msgConf)) return;
+
+            try {
+                const resp = await fetch("/recepcion-planta/api/facturas/finalizar/", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+                    body: JSON.stringify({ ids: porCerrar.map(x => x.id), numero_factura: facsSet.join(",") }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    mostrarToast(data.error || "No se pudo finalizar la calificación.", true);
+                    return;
+                }
+                const recsCerradas = data.recepciones || porCerrar;
+                recsCerradas.forEach(r => actualizarOInsertarEnHistorialLocal(r));
+                ultimasRecepcionesFinalizadas = (historialRecepciones || []).filter(r =>
+                    String(r.semana || "").trim() === cleanSem && r.estado_flujo === "CERRADA"
+                );
+                modoEdicionAdminCalidad = false;
+                recepcionIdActual = null;
+                recepcionesActivasPM = [];
+                variedadesAgregadas = [];
+                try { localStorage.removeItem(STORAGE_DRAFT_KEY); } catch (_) {}
+                const bannerEd = document.getElementById("banner-modo-edicion");
+                if (bannerEd) bannerEd.style.display = "none";
+                renderizarBannerGuiasPendientesCalidad();
+                renderizarPaso4Calificacion();
+                renderizarListaFacturasCargadas();
+                renderizarGraficaYTablaReportes();
+                renderizarPanelAdmin();
+                actualizarBadgesNavegacion();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                mostrarToast(`🔒 ¡Calificación de Semana ${cleanSem} finalizada y cerrada! Ya puedes ver el reporte.`);
+            } catch (err) {
+                mostrarToast("⚠️ Error de red al finalizar la calificación.", true);
+            }
         }
 
         async function finalizarCalificacionFactura(numFac, semFac) {
@@ -3538,43 +3689,128 @@
             mostrarToast("🔒 Modo edición Admin desactivado.");
         }
 
-        async function guardarAvanceCalificacionPM(pmAValidar = null, avanzarSiguienteVariedad = false) {
-            if (estaCalificacionBloqueada()) {
-                mostrarToast("🔒 Esta calificación es de solo lectura. Solo el Administrador puede editarla desde el menú Admin.", true);
-                return false;
-            }
+        async function _guardarGruposRecepcionesPM(estadoDestinoForzado = null, soloVariedadActualRec = false) {
+            // Reconstruir las variedades por su recepcion_id de origen (soportando variedades consolidadas de 2+ facturas
+            // como BILLION LIGHTS en Fac #101 + Fac #102, preservando cantidades por factura y repartiendo plantas afectadas sin duplicar).
+            const gruposPorRec = new Map();
             const itemActual = variedadesAgregadas[indiceVariedadPaso3];
-            const pm = pmAValidar || (itemActual && itemActual.producto_maestro) || filtroPMPaso3 || "GENERAL";
-            const indicesFiltrados = obtenerIndicesVariedadesFiltradasPaso3();
-            const posActualEnLista = indicesFiltrados.indexOf(indiceVariedadPaso3);
-            if (itemActual) itemActual.calificada = true;
-            guardarBorradorLocal();
+            const recIdsPermitidos = new Set();
+            if (soloVariedadActualRec && itemActual) {
+                if (Array.isArray(itemActual._origenes) && itemActual._origenes.length > 0) {
+                    itemActual._origenes.forEach(o => { if (o && o.recepcion_id) recIdsPermitidos.add(Number(o.recepcion_id)); });
+                } else if (itemActual._recepcion_id) {
+                    recIdsPermitidos.add(Number(itemActual._recepcion_id));
+                }
+            }
 
-            const recActiva = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
-            const estadoGuardar = (recActiva && esEstadoCalificado(recActiva.estado_flujo))
-                ? recActiva.estado_flujo
-                : "VALIDADO_DESCARGUE";
+            variedadesAgregadas.forEach(v => {
+                const origenes = (Array.isArray(v._origenes) && v._origenes.length > 0)
+                    ? v._origenes
+                    : [{
+                        recepcion_id: Number(v._recepcion_id || recepcionIdActual || 0),
+                        numero_factura: v._numero_factura || "",
+                        plantas_recibidas: v.plantas_recibidas,
+                        contenedores_recibidos: v.contenedores_recibidos,
+                        plantas_factura: v.plantas_factura || v.plantas_recibidas,
+                        contenedores_factura: v.contenedores_factura || v.contenedores_recibidos,
+                        tipo_contenedor: v.tipo_contenedor,
+                        lotes: v.lotes,
+                    }];
 
-            try {
+                const totalPlConsol = origenes.reduce((acc, o) => acc + (Number(o.plantas_recibidas) || 0), 0) || 1;
+                const remanentePorParam = {};
+                if (origenes.length > 1) {
+                    Object.keys(v.parametros || {}).forEach(cod => {
+                        remanentePorParam[cod] = parseInt(v.parametros[cod]?.plantas_afectadas, 10) || 0;
+                    });
+                }
+
+                origenes.forEach((orig, oIdx) => {
+                    const rid = Number(orig.recepcion_id || 0);
+                    if (!rid) return;
+                    if (recIdsPermitidos.size > 0 && !recIdsPermitidos.has(rid)) return;
+
+                    // Clonar parámetros para este origen (sin duplicar plantas afectadas cuando una variedad vino en 2+ facturas)
+                    const paramsClon = {};
+                    Object.keys(v.parametros || {}).forEach(cod => {
+                        const pSrc = v.parametros[cod] || {};
+                        let plAfOrig = parseInt(pSrc.plantas_afectadas, 10) || 0;
+                        if (origenes.length > 1 && plAfOrig > 0) {
+                            if (oIdx === origenes.length - 1) {
+                                plAfOrig = Math.max(0, remanentePorParam[cod] || 0);
+                            } else {
+                                const cuota = Math.round(plAfOrig * ((Number(orig.plantas_recibidas) || 0) / totalPlConsol));
+                                plAfOrig = Math.min(remanentePorParam[cod] || 0, cuota);
+                                remanentePorParam[cod] = Math.max(0, (remanentePorParam[cod] || 0) - plAfOrig);
+                            }
+                        }
+                        paramsClon[cod] = {
+                            puntaje: parseInt(pSrc.puntaje, 10) || 3,
+                            observacion: pSrc.observacion || "",
+                            plantas_afectadas: plAfOrig,
+                            porcentaje_afectacion: Number(pSrc.porcentaje) || 0,
+                            foto_url: pSrc.foto_url || "",
+                            foto_base64: pSrc.foto_base64 || "",
+                        };
+                    });
+
+                    if (!gruposPorRec.has(rid)) gruposPorRec.set(rid, []);
+                    gruposPorRec.get(rid).push({
+                        variedad: v.variedad,
+                        producto_maestro: v.producto_maestro,
+                        tipo_contenedor: orig.tipo_contenedor || v.tipo_contenedor,
+                        lotes: orig.lotes || v.lotes,
+                        plantas_factura: orig.plantas_factura || orig.plantas_recibidas,
+                        plantas_recibidas: orig.plantas_recibidas,
+                        contenedores_factura: orig.contenedores_factura || orig.contenedores_recibidos,
+                        contenedores_recibidos: orig.contenedores_recibidos,
+                        parametros: paramsClon,
+                    });
+                });
+            });
+
+            if (gruposPorRec.size === 0 && recepcionIdActual) {
+                gruposPorRec.set(Number(recepcionIdActual), variedadesAgregadas);
+            }
+
+            const guardadas = [];
+            for (const [rid, varsDeRec] of gruposPorRec.entries()) {
+                const recRef = (historialRecepciones || []).find(r => Number(r.id) === Number(rid))
+                    || (recepcionesActivasPM || []).find(r => Number(r.id) === Number(rid))
+                    || {};
+
+                if (recRef.estado_flujo === "CERRADA" && !(ES_ADMIN && modoEdicionAdminCalidad)) {
+                    guardadas.push(recRef);
+                    continue;
+                }
+
+                let estadoEnviar = estadoDestinoForzado;
+                if (!estadoEnviar) {
+                    estadoEnviar = esEstadoCalificado(recRef.estado_flujo) ? recRef.estado_flujo : "VALIDADO_DESCARGUE";
+                } else if (estadoEnviar === "COMPLETADA" && ES_ADMIN && modoEdicionAdminCalidad && recRef.estado_flujo === "CERRADA") {
+                    estadoEnviar = "CERRADA";
+                }
+
                 const payload = {
-                    recepcion_id: recepcionIdActual,
-                    recepcion_ids_por_pm: recepcionIdsPorPM,
-                    preservar_variedades_previas: preservarVariedadesPreviasEnGuardado,
-                    estado_flujo: estadoGuardar,
+                    recepcion_id: rid,
+                    recepcion_ids_por_pm: { [recRef.producto_maestro || productoMaestroActual]: rid },
+                    preservar_variedades_previas: false,
+                    estado_flujo: estadoEnviar,
                     modo_edicion_admin: Boolean(modoEdicionAdminCalidad),
-                    semana: (recActiva && recActiva.semana) || document.getElementById("lbl-semana-calculada")?.textContent || SEMANA_ACTUAL_SISTEMA,
-                    fecha_recepcion: document.getElementById("input-fecha").value,
-                    responsable: document.getElementById("input-responsable").value,
-                    responsable_descargue: responsableDescargue || RESPONSABLE_SESION,
-                    tiene_novedades_descargue: tieneNovedadesDescargue,
-                    observaciones_descargue: observacionesDescargue,
-                    producto_maestro: productoMaestroActual,
-                    codigo_guia: document.getElementById("input-codigo-guia").value,
-                    numero_factura: document.getElementById("input-numero-factura").value,
-                    fecha_factura: document.getElementById("input-fecha-factura")?.value || "",
+                    semana: recRef.semana || document.getElementById("lbl-semana-calculada")?.textContent || SEMANA_ACTUAL_SISTEMA,
+                    fecha_recepcion: recRef.fecha_iso || document.getElementById("input-fecha").value || FECHA_HOY_ISO,
+                    responsable: document.getElementById("input-responsable").value || RESPONSABLE_SESION,
+                    responsable_descargue: recRef.responsable_descargue || responsableDescargue || RESPONSABLE_SESION,
+                    tiene_novedades_descargue: Boolean(recRef.tiene_novedades_descargue),
+                    observaciones_descargue: recRef.observaciones_descargue || "",
+                    producto_maestro: recRef.producto_maestro || productoMaestroActual,
+                    codigo_guia: recRef.codigo_guia || document.getElementById("input-codigo-guia").value,
+                    numero_factura: recRef.numero_factura || document.getElementById("input-numero-factura").value,
+                    fecha_factura: recRef.fecha_factura || document.getElementById("input-fecha-factura")?.value || "",
                     observaciones_generales: "",
-                    variedades: variedadesAgregadas,
+                    variedades: varsDeRec,
                 };
+
                 const resp = await fetch("/recepcion-planta/api/recepciones/guardar/", {
                     method: "POST",
                     headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
@@ -3582,27 +3818,75 @@
                 });
                 const data = await resp.json();
                 if (!resp.ok || !data.ok) {
-                    mostrarToast(data.error || "No se pudo guardar el avance.", true);
-                    return false;
+                    throw new Error(data.error || "No se pudo guardar la calificación.");
                 }
-                recepcionIdActual = data.recepcion_id;
-                recepcionIdsPorPM = data.recepcion_ids_por_pm || recepcionIdsPorPM;
-                idsGuardadosFacturaActual = data.ids_guardados || [data.recepcion_id];
-                (data.recepciones || [data.recepcion]).forEach(r => actualizarOInsertarEnHistorialLocal(r));
-            } catch (e) {
-                mostrarToast("⚠️ Error de red al guardar el avance.", true);
+                (data.recepciones || [data.recepcion]).forEach(r => {
+                    if (r) {
+                        actualizarOInsertarEnHistorialLocal(r);
+                        guardadas.push(r);
+                        // Limpiar foto_base64 ya subida al servidor para no re-enviar fotos pesadas en el siguiente guardado (vital con internet lento)
+                        (r.variedades || []).forEach(vSrv => {
+                            const vLoc = variedadesAgregadas.find(x => (x.variedad || "").toUpperCase() === (vSrv.variedad || "").toUpperCase());
+                            if (vLoc && vLoc.parametros) {
+                                (vSrv.parametros || []).forEach(pSrv => {
+                                    if (vLoc.parametros[pSrv.codigo]) {
+                                        if (pSrv.foto_url) vLoc.parametros[pSrv.codigo].foto_url = pSrv.foto_url;
+                                        vLoc.parametros[pSrv.codigo].foto_base64 = "";
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+            return guardadas;
+        }
+
+        let _guardandoCalidadEnCurso = false;
+
+        async function guardarAvanceCalificacionPM(pmAValidar = null, avanzarSiguienteVariedad = false) {
+            if (estaCalificacionBloqueada()) {
+                mostrarToast("🔒 Esta calificación es de solo lectura. Solo el Administrador puede editarla desde el menú Admin.", true);
                 return false;
+            }
+            if (_guardandoCalidadEnCurso) return false;
+            const itemActual = variedadesAgregadas[indiceVariedadPaso3];
+            const pm = pmAValidar || (itemActual && itemActual.producto_maestro) || filtroPMPaso3 || "GENERAL";
+            const indicesFiltrados = obtenerIndicesVariedadesFiltradasPaso3();
+            const posActualEnLista = indicesFiltrados.indexOf(indiceVariedadPaso3);
+            if (itemActual) {
+                itemActual.calificada = true;
+                marcarVariedadRevisadaLocal(itemActual._recepcion_id || recepcionIdActual, itemActual.variedad, itemActual._origenes);
+            }
+            guardarBorradorLocal();
+
+            _guardandoCalidadEnCurso = true;
+            mostrarToast(`⏳ Guardando avance de ${itemActual ? itemActual.variedad : pm} en el servidor...`, false, 0);
+            try {
+                await _guardarGruposRecepcionesPM(null, true);
+                if (itemActual) {
+                    const horaNow = new Date().toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                    itemActual._ultimo_guardado_servidor = horaNow;
+                }
+            } catch (e) {
+                if (itemActual) itemActual.calificada = false;
+                mostrarToast(`⚠️ ${e.message || "Error de red al guardar el avance."}`, true, 9000);
+                return false;
+            } finally {
+                _guardandoCalidadEnCurso = false;
             }
 
             if (avanzarSiguienteVariedad && posActualEnLista !== -1 && posActualEnLista < indicesFiltrados.length - 1) {
                 indiceVariedadPaso3 = indicesFiltrados[posActualEnLista + 1];
                 const sigVar = variedadesAgregadas[indiceVariedadPaso3];
+                renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
                 window.scrollTo({ top: 0, behavior: "smooth" });
-                mostrarToast(`💾 Avance guardado · Pasando a ${sigVar ? sigVar.variedad : 'siguiente variedad'} (${posActualEnLista + 2}/${indicesFiltrados.length}).`);
+                mostrarToast(`✅ Avance de ${itemActual ? itemActual.variedad : pm} guardado · Pasando a ${sigVar ? sigVar.variedad : 'siguiente variedad'} (${posActualEnLista + 2}/${indicesFiltrados.length}).`, false, 8000);
             } else {
+                renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
-                mostrarToast(`💾 Avance de ${itemActual ? itemActual.variedad : pm} guardado correctamente.`);
+                mostrarToast(`✅ Avance de ${itemActual ? itemActual.variedad : pm} guardado correctamente.`, false, 8000);
             }
             return true;
         }
@@ -3653,103 +3937,69 @@
                 }
             }
 
-            // Marcar este Producto Maestro como Calificado
             productosMaestrosCalificados.add(pm);
-            varsPM.forEach(v => { v.calificada = true; });
-
+            varsPM.forEach(v => {
+                v.calificada = true;
+                marcarVariedadRevisadaLocal(v._recepcion_id || recepcionIdActual, v.variedad, v._origenes);
+            });
             guardarBorradorLocal();
-            const recActivaPrev = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
 
-            const estadoFinalPM = (ES_ADMIN && modoEdicionAdminCalidad && recActivaPrev && recActivaPrev.estado_flujo === "CERRADA")
-                ? "CERRADA"
-                : "COMPLETADA";
-
-            // Guardar progreso en el backend (COMPLETADA = producto guardado, aún editable hasta Finalizar Factura)
+            if (_guardandoCalidadEnCurso) return false;
+            _guardandoCalidadEnCurso = true;
+            mostrarToast(`⏳ Guardando calificación completa de ${pm}...`, false, 0);
             try {
-                const payload = {
-                    recepcion_id: recepcionIdActual,
-                    recepcion_ids_por_pm: recepcionIdsPorPM,
-                    preservar_variedades_previas: preservarVariedadesPreviasEnGuardado,
-                    estado_flujo: estadoFinalPM,
-                    modo_edicion_admin: Boolean(modoEdicionAdminCalidad),
-                    semana: (recActivaPrev && recActivaPrev.semana) || document.getElementById("lbl-semana-calculada")?.textContent || SEMANA_ACTUAL_SISTEMA,
-                    fecha_recepcion: document.getElementById("input-fecha").value,
-                    responsable: document.getElementById("input-responsable").value,
-                    responsable_descargue: responsableDescargue || RESPONSABLE_SESION,
-                    tiene_novedades_descargue: tieneNovedadesDescargue,
-                    observaciones_descargue: observacionesDescargue,
-                    producto_maestro: productoMaestroActual,
-                    codigo_guia: document.getElementById("input-codigo-guia").value,
-                    numero_factura: document.getElementById("input-numero-factura").value,
-                    fecha_factura: document.getElementById("input-fecha-factura")?.value || "",
-                    observaciones_generales: "",
-                    variedades: variedadesAgregadas,
-                };
-
-                const resp = await fetch("/recepcion-planta/api/recepciones/guardar/", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-CSRFToken": CSRF_TOKEN,
-                    },
-                    body: JSON.stringify(payload),
-                });
-                const data = await resp.json();
-                if (!resp.ok || !data.ok) {
-                    mostrarToast(data.error || "No se pudo guardar la calificación.", true);
-                    return false;
-                }
-                recepcionIdActual = data.recepcion_id;
-                recepcionIdsPorPM = data.recepcion_ids_por_pm || recepcionIdsPorPM;
-                idsGuardadosFacturaActual = data.ids_guardados || [data.recepcion_id];
-                (data.recepciones || [data.recepcion]).forEach(r => actualizarOInsertarEnHistorialLocal(r));
+                await _guardarGruposRecepcionesPM("COMPLETADA", false);
             } catch (e) {
-                console.warn("Guardado de calificación individual:", e);
-                mostrarToast("⚠️ Error de red al guardar la calificación.", true);
+                console.warn("Guardado de calificación PM:", e);
+                mostrarToast(`⚠️ ${e.message || "Error de red al guardar la calificación."}`, true, 9000);
                 return false;
+            } finally {
+                _guardandoCalidadEnCurso = false;
             }
 
-            const numFacActual = (document.getElementById("input-numero-factura")?.value || "").trim();
-            const semActualPM = String((recActivaPrev && recActivaPrev.semana) || semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA || "").trim();
-            const prodsFac = (historialRecepciones || []).filter(r =>
-                (r.numero_factura || r.codigo_guia || "").trim() === numFacActual &&
-                (!semActualPM || String(r.semana || "").trim() === semActualPM)
-            );
-            const pendientesFac = prodsFac
-                .filter(r => r.estado_flujo === "VALIDADO_DESCARGUE" && r.id !== recepcionIdActual)
-                .sort((a, b) => (a.producto_maestro || "").localeCompare(b.producto_maestro || "") || (a.id - b.id));
+            const semActualPM = String(semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA || "").trim();
+            const recsAlcance = (historialRecepciones || []).filter(r => {
+                if (semActualPM && String(r.semana || "").trim() !== semActualPM) return false;
+                if (filtroFacturaCalidad && filtroFacturaCalidad !== "TODAS") {
+                    return (r.numero_factura || r.codigo_guia || "").trim() === filtroFacturaCalidad;
+                }
+                return r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo);
+            });
+            const pmsPendientesRestantes = Array.from(new Set(
+                recsAlcance
+                    .filter(r => r.estado_flujo === "VALIDADO_DESCARGUE")
+                    .map(r => (r.producto_maestro || "GENERAL").trim().toUpperCase())
+            )).sort();
 
             renderizarBannerGuiasPendientesCalidad();
             actualizarBadgesNavegacion();
 
-            if (pendientesFac.length > 0 && !modoEdicionAdminCalidad) {
-                const sigPend = pendientesFac[0];
-                mostrarToast(`✅ ${pm} guardado. Pasando al siguiente producto: ${sigPend.producto_maestro} (${pendientesFac.length} pendiente${pendientesFac.length > 1 ? 's' : ''})...`);
-                await cargarRecepcionParaEditar(sigPend.id, 4, null, false);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                return true;
-            }
-
-            if (pendientesFac.length === 0 && !modoEdicionAdminCalidad) {
-                ultimasRecepcionesFinalizadas = prodsFac;
+            if (!modoEdicionAdminCalidad) {
                 recepcionIdActual = null;
+                recepcionesActivasPM = [];
                 variedadesAgregadas = [];
                 try { localStorage.removeItem(STORAGE_DRAFT_KEY); } catch (_) {}
                 const bannerEdGuard = document.getElementById("banner-modo-edicion");
                 if (bannerEdGuard) bannerEdGuard.style.display = "none";
-                renderizarBannerGuiasPendientesCalidad();
-                renderizarPaso4Calificacion();
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                mostrarToast(`🎉 ¡Todos los productos de la Factura #${numFacActual || 'actual'} están guardados! Pulsa "Finalizar Calificación" para cerrar.`);
-                return true;
+
+                if (pmsPendientesRestantes.length === 0) {
+                    ultimasRecepcionesFinalizadas = recsAlcance;
+                    renderizarBannerGuiasPendientesCalidad();
+                    renderizarPaso4Calificacion();
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    mostrarToast(`🎉 ¡Todos los productos están guardados! Pulsa el botón amarillo para finalizar la calificación.`);
+                    return true;
+                } else {
+                    ultimasRecepcionesFinalizadas = [];
+                    renderizarBannerGuiasPendientesCalidad();
+                    renderizarPaso4Calificacion();
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    mostrarToast(`✅ ${pm} guardado completo. Selecciona el siguiente producto pendiente arriba (${pmsPendientesRestantes.join(", ")}).`);
+                    return true;
+                }
             }
 
-            if (pendientesFac.length > 0) {
-                mostrarToast(`✅ Calificación de ${pm} guardada con éxito. Quedan ${pendientesFac.length} producto(s) pendientes.`);
-            } else {
-                mostrarToast(`🎉 ¡Todas las recepciones de la Factura #${numFacActual || 'actual'} han sido calificadas!`);
-            }
-
+            mostrarToast(`✅ Corrección de ${pm} guardada con éxito.`);
             renderizarPaso4Calificacion();
             window.scrollTo({ top: 0, behavior: "smooth" });
             return true;
@@ -4800,6 +5050,8 @@
 
             if (!recepcionIdActual || variedadesAgregadas.length === 0) {
                 if (strip) strip.innerHTML = "";
+                const progCont = document.getElementById("progreso-variedades-paso3");
+                if (progCont) progCont.innerHTML = "";
                 const barraPM = document.getElementById("barra-filtro-pm-paso3");
                 if (barraPM) { barraPM.innerHTML = ""; barraPM.style.display = "none"; }
                 const bannerNovedades = document.getElementById("alerta-novedades-en-paso4");
@@ -4822,33 +5074,36 @@
                     const semActual = String(document.getElementById("lbl-semana-calculada")?.textContent || calcularSemanaYYWW(fechaVal) || "{{ semana_actual }}").trim();
                     const urlExcel = idsFinalizadas ? `/recepcion-planta/exportar/excel/?ids=${idsFinalizadas}` : `/recepcion-planta/exportar/excel/?semana=${semActual}`;
 
-                    const facFin = String(ultimasRecepcionesFinalizadas[0]?.numero_factura || ultimasRecepcionesFinalizadas[0]?.codigo_guia || "").trim();
+                    const facsUnicasFin = Array.from(new Set(ultimasRecepcionesFinalizadas.map(r => String(r.numero_factura || r.codigo_guia || "").trim()).filter(Boolean)));
+                    const esMultiFacturaFin = facsUnicasFin.length > 1 || filtroFacturaCalidad === "TODAS";
+                    const facFin = facsUnicasFin[0] || "";
                     const semFin = String(ultimasRecepcionesFinalizadas[0]?.semana || semActual || "").trim();
                     const todasCerradasFin = ultimasRecepcionesFinalizadas.every(r => r.estado_flujo === "CERRADA");
                     const facFinEsc = facFin.replace(/'/g, "\\'");
                     const semFinEsc = semFin.replace(/'/g, "\\'");
-                    const sigFacPend = todasCerradasFin ? obtenerSiguienteFacturaPendienteSemana(semFin, facFin) : null;
+                    const sigFacPend = (!esMultiFacturaFin && todasCerradasFin) ? obtenerSiguienteFacturaPendienteSemana(semFin, facFin) : null;
                     const sigFacEsc = sigFacPend ? sigFacPend.numero.replace(/'/g, "\\'") : "";
+                    const tituloFin = esMultiFacturaFin
+                        ? (todasCerradasFin ? `¡Calificación de Semana ${semFin} Finalizada y Cerrada!` : `¡Todos los Productos de Semana ${semFin} Están Guardados!`)
+                        : (todasCerradasFin ? `¡Factura #${facFin || 'Actual'} Finalizada y Cerrada con Éxito!` : `¡Todos los Productos de la Factura #${facFin || 'Actual'} Están Guardados!`);
 
                     contenedor.innerHTML = `
                         <div style="background: linear-gradient(135deg, ${todasCerradasFin ? '#0F172A 0%, #1E293B 100%' : '#064E3B 0%, #065F46 100%'}); border: 2px solid ${todasCerradasFin ? '#10B981' : '#FACC15'}; border-radius: 14px; padding: 20px 18px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.22); text-align: center; color: #FFFFFF;">
                             <div style="font-size: 30px; margin-bottom: 4px;">${todasCerradasFin ? '✅' : '🔒'}</div>
                             <h3 style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin: 0 0 6px 0;">
-                                ${todasCerradasFin
-                                    ? `¡Factura #${facFin || 'Actual'} Finalizada y Cerrada con Éxito!`
-                                    : `¡Todos los Productos de la Factura #${facFin || 'Actual'} Están Guardados!`}
+                                ${tituloFin}
                             </h3>
                             <p style="font-size: 13px; color: ${todasCerradasFin ? '#A7F3D0' : '#FEF9C3'}; margin: 0 auto 16px auto; max-width: 560px;">
                                 ${todasCerradasFin
-                                    ? `Se cerraron los ${ultimasRecepcionesFinalizadas.length} producto(s) de la recepción. Ya puedes abrir el reporte ejecutivo (con gráficas semanales y PDF) o descargar el Excel.${sigFacPend ? ` Además tienes la <strong>Factura #${sigFacPend.numero}</strong> lista para continuar.` : ''} Si deseas revisar el detalle de un producto, tócalo en la botonera de arriba.`
-                                    : `Ya calificaste los ${ultimasRecepcionesFinalizadas.length} producto(s) de esta factura. Si deseas corregir algo, toca su tarjeta arriba; cuando todo esté listo, pulsa el botón amarillo para finalizarla y habilitar los reportes.`}
+                                    ? `Se cerraron los ${ultimasRecepcionesFinalizadas.length} registros (${facsUnicasFin.length} factura${facsUnicasFin.length !== 1 ? 's' : ''}). Ya puedes abrir el reporte ejecutivo (con gráficas semanales y PDF) o descargar el Excel.${sigFacPend ? ` Además tienes la <strong>Factura #${sigFacPend.numero}</strong> lista para continuar.` : ''} Si deseas revisar algún producto, tócalo en la botonera de arriba.`
+                                    : `Ya calificaste todos los productos (${facsUnicasFin.length} factura${facsUnicasFin.length !== 1 ? 's' : ''}). Si deseas corregir algo, toca su tarjeta arriba; cuando todo esté listo, pulsa el botón amarillo para finalizar y habilitar los reportes.`}
                             </p>
                             <div style="display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;">
                                 ${!todasCerradasFin ? `
                                     <button type="button" id="btn-finalizar-factura-completa"
-                                        onclick="finalizarCalificacionFactura('${facFinEsc}', '${semFinEsc}')"
+                                        onclick="${esMultiFacturaFin ? `finalizarCalificacionSemana('${semFinEsc}')` : `finalizarCalificacionFactura('${facFinEsc}', '${semFinEsc}')`}"
                                         class="btn-action" style="height: 46px; font-size: 14px; font-weight: 900; background: #FACC15; color: #0F172A; border: 2px solid #FEF08A; border-radius: 10px; box-shadow: 0 4px 14px rgba(250,204,21,0.4); padding: 0 22px;">
-                                        🔒 Finalizar Calificación de Factura #${facFin || 'Actual'}
+                                        ${esMultiFacturaFin ? `🔒 Finalizar Calificación de Semana ${semFin}` : `🔒 Finalizar Calificación de Factura #${facFin || 'Actual'}`}
                                     </button>
                                 ` : `
                                     <button type="button" onclick="abrirFichaResumenWhatsappMulti(ultimasRecepcionesFinalizadas)" class="btn-action" style="height: 44px; font-size: 13.5px; font-weight: 800; background: #0EA5E9; color: #FFFFFF; border: 1.5px solid #38BDF8; border-radius: 9px; box-shadow: 0 3px 12px rgba(14, 165, 233, 0.35); padding: 0 20px;">
@@ -4960,12 +5215,31 @@
                 `;
             }
 
+            // Barra de ayuda rápida antes de los 11 parámetros (muestra qué se ha tocado y permite marcar todo en 3 en 1 toque)
+            const totalParamsCal = PARAMETROS_CALIDAD.length;
+            const marcadosParamsCal = PARAMETROS_CALIDAD.filter(p => {
+                const st = itemVar.parametros[p.codigo];
+                return st && (st.marcado || st.puntaje < 3 || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
+            }).length;
+
             // En Revisión de Calidad las cantidades vienen validadas desde Descargue (solo lectura en la tarjeta de muestreo)
             let html = `
                 ${bannerBloqueoHtml}
                 <div id="caja-explicativa-muestreo-paso3">
                     ${renderizarCuadroExplicativoMuestreoPaso3(itemVar, m, cal, posRelativa, indicesFiltrados.length)}
                 </div>
+
+                ${!bloqueado ? `
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px;">
+                    <div style="font-size: 12px; color: #334155;">
+                        🎯 <strong id="lbl-conteo-params-marcados">${marcadosParamsCal} de ${totalParamsCal}</strong> parámetros marcados ·
+                        <span style="color: #64748B;">Toca un número para marcarlo; vuelve a tocarlo para quitarlo. Lo no marcado se guarda como Óptimo (3).</span>
+                    </div>
+                    <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
+                        style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
+                        ✅ Marcar todos en 3 (Óptimo)
+                    </button>
+                </div>` : ''}
 
                 <div class="params-grid-responsive">
             `;
@@ -4974,6 +5248,7 @@
                 if (!itemVar.parametros[p.codigo]) {
                     itemVar.parametros[p.codigo] = {
                         puntaje: 3,
+                        marcado: Boolean(bloqueado || itemVar.calificada),
                         observacion: "",
                         plantas_afectadas: 0,
                         porcentaje: 0,
@@ -4985,24 +5260,23 @@
                 const pts = parseInt(st.puntaje, 10) || 3;
                 const plAfectadas = parseInt(st.plantas_afectadas, 10) || 0;
                 const totMuestreo = m.totalPlantasARevisar || 1;
-                const pctCalc = plAfectadas > 0 ? ((plAfectadas / totMuestreo) * 100).toFixed(1) : "0.0";
+                const pctNum = plAfectadas > 0 ? ((plAfectadas / totMuestreo) * 100) : 0;
+                const pctCalc = pctNum.toFixed(1);
+                const estaMarcado = Boolean(bloqueado || st.marcado || pts < 3 || plAfectadas > 0 || (st.observacion && st.observacion.trim()) || st.foto_url);
                 const tieneDefecto = plAfectadas > 0 || pts < 3 || Boolean(st.foto_url);
-                const cardCls = pts === 1 ? "score-1" : (pts === 2 ? "score-2" : (plAfectadas > 0 ? "score-2" : ""));
+                const cardCls = !estaMarcado ? "" : (pts === 1 ? "score-1" : (pts === 2 ? "score-2" : (plAfectadas > 0 ? "score-2" : "")));
 
                 let pctBadgeColor = "#64748B";
                 let pctBadgeBg = "#F1F5F9";
-                if (parseFloat(pctCalc) > 5.0) {
+                if (pctNum > 5.0) {
                     pctBadgeColor = "#DC2626";
                     pctBadgeBg = "#FEE2E2";
-                } else if (parseFloat(pctCalc) > 0.0) {
+                } else if (pctNum > 0.0) {
                     pctBadgeColor = "#D97706";
                     pctBadgeBg = "#FEF3C7";
                 }
 
-                const chipsHtml = bloqueado ? "" : (p.sugerencias || []).map(sug => {
-                    const sugSafe = sug.replace(/'/g, "\\'");
-                    return `<button type="button" class="obs-chip" onclick="agregarChipObsPaso3('${p.codigo}', '${sugSafe}')">+ ${sug}</button>`;
-                }).join("");
+                const chipsHtml = construirChipsObsParametroHtml(p, pctNum, bloqueado);
                 const disAttr = bloqueado ? 'disabled' : '';
 
                 html += `
@@ -5020,21 +5294,21 @@
                             </div>
                         </div>
 
-                        <!-- Selector de Gravedad 1, 2, 3 -->
+                        <!-- Selector de Gravedad 1, 2, 3 (Toggle: tocar de nuevo quita la selección) -->
                         <div class="score-selector-mobile">
-                            <button type="button" class="score-btn btn-3 ${pts === 3 ? 'selected' : ''}" ${disAttr}
+                            <button type="button" class="score-btn btn-3 ${estaMarcado && pts === 3 ? 'selected' : ''}" ${disAttr}
                                 style="${bloqueado ? 'cursor: not-allowed;' : ''}"
                                 onclick="seleccionarPuntajePaso3('${p.codigo}', 3)">
                                 <span class="num">3</span>
                                 <span class="lbl">Óptimo</span>
                             </button>
-                            <button type="button" class="score-btn btn-2 ${pts === 2 ? 'selected' : ''}" ${disAttr}
+                            <button type="button" class="score-btn btn-2 ${estaMarcado && pts === 2 ? 'selected' : ''}" ${disAttr}
                                 style="${bloqueado ? 'cursor: not-allowed;' : ''}"
                                 onclick="seleccionarPuntajePaso3('${p.codigo}', 2)">
                                 <span class="num">2</span>
                                 <span class="lbl">Regular</span>
                             </button>
-                            <button type="button" class="score-btn btn-1 ${pts === 1 ? 'selected' : ''}" ${disAttr}
+                            <button type="button" class="score-btn btn-1 ${estaMarcado && pts === 1 ? 'selected' : ''}" ${disAttr}
                                 style="${bloqueado ? 'cursor: not-allowed;' : ''}"
                                 onclick="seleccionarPuntajePaso3('${p.codigo}', 1)">
                                 <span class="num">1</span>
@@ -5046,7 +5320,7 @@
                         <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin: 8px 0; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 6px 10px;">
                             <div style="display: flex; align-items: center; gap: 6px;">
                                 <label style="font-size: 11.5px; font-weight: 700; color: #334155; white-space: nowrap;">🌱 Plantas Afectadas:</label>
-                                <input type="number" inputmode="numeric" min="0" max="${totMuestreo}" class="field-input tabular" ${disAttr}
+                                <input type="number" id="inp-pl-afectadas-${p.codigo}" inputmode="numeric" min="0" max="${totMuestreo}" class="field-input tabular" ${disAttr}
                                     style="height: 32px; font-size: 13px; font-weight: 800; width: 75px; padding: 0 6px; text-align: center; ${plAfectadas > 0 ? 'border-color: #F59E0B; background: #FFFBEB; color: #B45309;' : ''}"
                                     value="${plAfectadas > 0 ? plAfectadas : ''}"
                                     placeholder="0"
@@ -5079,7 +5353,7 @@
                             placeholder="${bloqueado ? 'Sin observaciones' : p.placeholder_obs}"
                             oninput="actualizarObsPaso3('${p.codigo}', this.value)">
 
-                        <div class="obs-chips-wrap">${chipsHtml}</div>
+                        <div class="obs-chips-wrap" id="obs-chips-${p.codigo}">${chipsHtml}</div>
                     </div>
                 `;
             });
@@ -5101,11 +5375,16 @@
             const esUltimaVariedad = !hayVarSiguiente;
             const numFacActual = (document.getElementById("input-numero-factura")?.value || recActiva?.numero_factura || recActiva?.codigo_guia || "").trim();
             const semActualGuia = (recActiva?.semana || semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA).trim();
-            const prodsMismaFac = (historialRecepciones || []).filter(r =>
-                (r.numero_factura || r.codigo_guia || "").trim() === numFacActual &&
-                String(r.semana || "").trim() === semActualGuia
-            );
-            const pendientesMismaFac = prodsMismaFac.filter(r => r.estado_flujo === "VALIDADO_DESCARGUE" && r.id !== recepcionIdActual);
+            const prodsMismaFac = (historialRecepciones || []).filter(r => {
+                if (String(r.semana || "").trim() !== semActualGuia) return false;
+                if (filtroFacturaCalidad && filtroFacturaCalidad !== "TODAS") {
+                    return (r.numero_factura || r.codigo_guia || "").trim() === filtroFacturaCalidad;
+                }
+                return r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo);
+            });
+            const idsActivosPMSet = new Set((recepcionesActivasPM || []).map(x => Number(x.id)));
+            if (recepcionIdActual) idsActivosPMSet.add(Number(recepcionIdActual));
+            const pendientesMismaFac = prodsMismaFac.filter(r => r.estado_flujo === "VALIDADO_DESCARGUE" && !idsActivosPMSet.has(Number(r.id)));
             const todasCalificadasFac = prodsMismaFac.length > 0 && pendientesMismaFac.length === 0 && estaPMCalificado;
 
             // Barra de acción variedad por variedad (Guardar Avance + Siguiente Variedad -> Finalizar Producto)
@@ -5135,9 +5414,12 @@
                                 <span>${pmActual} · Variedad ${posRelativa} de ${totalVarsPM}: ${itemVar.variedad}</span>
                             </div>
                             <div style="font-size: 12px; color: ${esUltimaVariedad ? '#166534' : '#1D4ED8'}; margin-top: 3px;">
+                                ${itemVar._ultimo_guardado_servidor
+                                    ? `<span style="color: #15803D; font-weight: 800;">✅ Guardado confirmado en servidor (${itemVar._ultimo_guardado_servidor})</span> · `
+                                    : ''}
                                 ${esUltimaVariedad
-                                    ? `Última variedad de ${pmActual}. Pulsa "Guardar Todo y Finalizar" para cerrar este producto y habilitar el siguiente.`
-                                    : `Guarda el avance de ${itemVar.variedad} y pasa directo a la siguiente variedad (${sigVarNombre}).`
+                                    ? `Última variedad de ${pmActual}. Puedes guardar avance o pulsar "Finalizar Producto" cuando termines.`
+                                    : `Guarda el avance de ${itemVar.variedad} y pasa a la siguiente variedad (${sigVarNombre}).`
                                 }
                             </div>
                         </div>
@@ -5148,17 +5430,19 @@
                                 </button>
                             ` : ''}
 
+                            <!-- Guardar Avance SIEMPRE disponible en TODAS las variedades (incluida la última) -->
+                            <button type="button" class="btn-action"
+                                style="background: #FFFFFF; color: #1E3A8A; border: 1.5px solid #3B82F6; font-weight: 800; height: 42px; padding: 0 15px; font-size: 12.5px; border-radius: 8px;"
+                                onclick="guardarAvanceCalificacionPM('${pmActual}', false)">
+                                💾 Guardar Avance (${itemVar.variedad})
+                            </button>
+
                             ${hayVarSiguiente ? `
-                                <button type="button" class="btn-action"
-                                    style="background: #FFFFFF; color: #1E3A8A; border: 1.5px solid #3B82F6; font-weight: 800; height: 40px; padding: 0 14px; font-size: 12.5px; border-radius: 8px;"
-                                    onclick="guardarAvanceCalificacionPM('${pmActual}', false)">
-                                    💾 Guardar Avance (${pmActual})
-                                </button>
                                 <button type="button" class="btn-action"
                                     id="btn-guardar-y-siguiente-variedad"
                                     style="background: #0284C7; color: #FFFFFF; font-weight: 800; height: 42px; padding: 0 18px; font-size: 13px; border-radius: 8px; box-shadow: 0 3px 10px rgba(2, 132, 199, 0.3);"
                                     onclick="guardarAvanceCalificacionPM('${pmActual}', true)">
-                                    💾 Guardar y Siguiente Variedad (${posRelativa + 1}/${totalVarsPM}: ${sigVarNombre}) →
+                                    💾 Guardar y Siguiente (${posRelativa + 1}/${totalVarsPM}: ${sigVarNombre}) →
                                 </button>
                                 ${ES_ADMIN && modoEdicionAdminCalidad ? `
                                     <button type="button" class="btn-action"
@@ -5172,22 +5456,9 @@
                                     id="btn-inferior-guardar-calidad"
                                     style="background: #15803D; color: #FFFFFF; font-weight: 800; height: 44px; padding: 0 20px; font-size: 13.5px; border-radius: 8px; box-shadow: 0 4px 12px rgba(21, 128, 61, 0.3);"
                                     onclick="validarYGuardarCalificacionPM('${pmActual}')">
-                                    ${(() => {
-                                        if (ES_ADMIN && modoEdicionAdminCalidad) {
-                                            return `✅ Guardar Corrección Admin (${pmActual})`;
-                                        }
-                                        const nfBtn = (document.getElementById("input-numero-factura")?.value || "").trim();
-                                        const sigPendBtn = (historialRecepciones || [])
-                                            .filter(r =>
-                                                (r.numero_factura || r.codigo_guia || "").trim() === nfBtn &&
-                                                r.estado_flujo === "VALIDADO_DESCARGUE" &&
-                                                r.id !== recepcionIdActual
-                                            )
-                                            .sort((a, b) => (a.producto_maestro || "").localeCompare(b.producto_maestro || "") || (a.id - b.id))[0];
-                                        return sigPendBtn
-                                            ? `💾 Guardar ${pmActual} y Seguir con ${sigPendBtn.producto_maestro} →`
-                                            : `✅ Guardar Todo y Finalizar ${pmActual} (${totalVarsPM}/${totalVarsPM})`;
-                                    })()}
+                                    ${(ES_ADMIN && modoEdicionAdminCalidad)
+                                        ? `✅ Guardar Corrección Admin (${pmActual})`
+                                        : `✅ Finalizar Producto ${pmActual} (${totalVarsPM}/${totalVarsPM})`}
                                 </button>
                             `}
                         </div>
@@ -5291,19 +5562,103 @@
             actualizarBotonesBarraInferior();
         }
 
-        function seleccionarPuntajePaso3(codigoParam, pts) {
+        function construirChipsObsParametroHtml(p, pctNum = 0, bloqueado = false) {
+            if (bloqueado || !p) return "";
+            const pctVal = Number(pctNum) || 0;
+            const pctTxt = pctVal > 0 ? `${pctVal.toFixed(1).replace(/\.0$/, "")}%` : "";
+            const chips = [];
+
+            // Si el operario ya ingresó plantas afectadas (>0%), poner primero un chip dinámico con el % real calculado
+            if (pctTxt) {
+                const nomCorto = (p.nombre_corto || p.nombre || "").replace(/\.$/, "");
+                const sugDinamica = `${pctTxt} de plantas con ${nomCorto}`;
+                const sugDinSafe = sugDinamica.replace(/'/g, "\\'");
+                chips.push(`<button type="button" class="obs-chip" style="background: #FEF3C7; border-color: #F59E0B; color: #92400E; font-weight: 800;" onclick="agregarChipObsPaso3('${p.codigo}', '${sugDinSafe}')">✨ ${sugDinamica}</button>`);
+            }
+
+            (p.sugerencias || []).forEach(sug => {
+                // Si el operario ingresó plantas afectadas, reemplazar cualquier % de ejemplo (ej. "5% agallas...") por el % real calculado
+                const sugFinal = pctTxt ? String(sug).replace(/\b\d+(?:[.,]\d+)?%/g, pctTxt) : String(sug);
+                const sugSafe = sugFinal.replace(/'/g, "\\'");
+                chips.push(`<button type="button" class="obs-chip" onclick="agregarChipObsPaso3('${p.codigo}', '${sugSafe}')">+ ${sugFinal}</button>`);
+            });
+            return chips.join("");
+        }
+
+        function _actualizarContadorParamsMarcados() {
+            const lbl = document.getElementById("lbl-conteo-params-marcados");
+            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
+            if (!lbl || !itemVar) return;
+            const marcados = PARAMETROS_CALIDAD.filter(p => {
+                const st = itemVar.parametros[p.codigo];
+                return st && (st.marcado || st.puntaje < 3 || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
+            }).length;
+            lbl.textContent = `${marcados} de ${PARAMETROS_CALIDAD.length}`;
+        }
+
+        function marcarTodosOptimosVariedadActual() {
             if (estaCalificacionBloqueada()) return;
             const itemVar = variedadesAgregadas[indiceVariedadPaso3];
-            itemVar.parametros[codigoParam].puntaje = pts;
+            if (!itemVar) return;
+            PARAMETROS_CALIDAD.forEach(p => {
+                const st = itemVar.parametros[p.codigo] || { puntaje: 3, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
+                if (st.puntaje === 3 && (!st.plantas_afectadas || st.plantas_afectadas === 0)) {
+                    st.marcado = true;
+                }
+                itemVar.parametros[p.codigo] = st;
+            });
+            renderizarPaso4Calificacion();
+            guardarBorradorLocal();
+            mostrarToast("✅ Parámetros sin defectos marcados en 3 (Óptimo).");
+        }
+
+        function seleccionarPuntajePaso3(codigoParam, pts, forzarSeleccion = false) {
+            if (estaCalificacionBloqueada()) return;
+            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
+            if (!itemVar || !itemVar.parametros[codigoParam]) return;
+            const st = itemVar.parametros[codigoParam];
+
+            // Toggle: si el operario vuelve a tocar el botón que ya estaba activo, quitar/desmarcar la calificación
+            const esToggleQuitar = !forzarSeleccion && st.marcado && Number(st.puntaje) === Number(pts);
+            if (esToggleQuitar) {
+                st.marcado = false;
+                st.puntaje = 3;
+                st.plantas_afectadas = 0;
+                st.porcentaje = 0;
+                const inpPl = document.getElementById(`inp-pl-afectadas-${codigoParam}`);
+                if (inpPl) {
+                    inpPl.value = "";
+                    inpPl.style.borderColor = "";
+                    inpPl.style.background = "";
+                    inpPl.style.color = "";
+                }
+                const badge = document.getElementById(`pct-badge-${codigoParam}`);
+                if (badge) {
+                    badge.textContent = "0.0%";
+                    badge.style.background = "#F1F5F9";
+                    badge.style.color = "#64748B";
+                }
+                const pObj = PARAMETROS_CALIDAD.find(x => x.codigo === codigoParam);
+                const chipsWrap = document.getElementById(`obs-chips-${codigoParam}`);
+                if (chipsWrap && pObj) {
+                    chipsWrap.innerHTML = construirChipsObsParametroHtml(pObj, 0, false);
+                }
+            } else {
+                st.puntaje = pts;
+                st.marcado = true;
+            }
 
             const card = document.getElementById(`pcard-${codigoParam}`);
             if (card) {
                 card.classList.remove("score-1", "score-2");
-                if (pts === 1) card.classList.add("score-1");
-                if (pts === 2) card.classList.add("score-2");
+                if (st.marcado && st.puntaje === 1) card.classList.add("score-1");
+                if (st.marcado && st.puntaje === 2) card.classList.add("score-2");
                 card.querySelectorAll(".score-btn").forEach(b => b.classList.remove("selected"));
-                const btn = card.querySelector(`.btn-${pts}`);
-                if (btn) btn.classList.add("selected");
+                if (st.marcado) {
+                    const btn = card.querySelector(`.btn-${st.puntaje}`);
+                    if (btn) btn.classList.add("selected");
+                }
+                card.style.borderWidth = (st.plantas_afectadas > 0 || st.puntaje < 3) ? "1.5px" : "1px";
             }
 
             const cal = calcularCalificacionVariedad(itemVar);
@@ -5311,13 +5666,17 @@
             if (hdr) {
                 hdr.textContent = `${cal.porcentaje.toFixed(1)}%`;
             }
+            _actualizarContadorParamsMarcados();
             renderizarTabsVariedadesPaso3();
             guardarBorradorLocal();
         }
 
         function actualizarObsPaso3(codigoParam, texto) {
             if (estaCalificacionBloqueada()) return;
-            variedadesAgregadas[indiceVariedadPaso3].parametros[codigoParam].observacion = texto;
+            const st = variedadesAgregadas[indiceVariedadPaso3].parametros[codigoParam];
+            st.observacion = texto;
+            if (texto && texto.trim()) st.marcado = true;
+            _actualizarContadorParamsMarcados();
             guardarBorradorLocal();
         }
 
@@ -5328,8 +5687,10 @@
             if (!actual) actual = sug;
             else if (!actual.toLowerCase().includes(sug.toLowerCase())) actual = `${actual}, ${sug}`;
             itemVar.parametros[codigoParam].observacion = actual;
+            itemVar.parametros[codigoParam].marcado = true;
             const inp = document.getElementById(`obs-paso3-${codigoParam}`);
             if (inp) inp.value = actual;
+            _actualizarContadorParamsMarcados();
             guardarBorradorLocal();
         }
 
@@ -5338,7 +5699,7 @@
             const itemVar = variedadesAgregadas[indiceVariedadPaso3];
             if (!itemVar) return;
             if (!itemVar.parametros[codParam]) {
-                itemVar.parametros[codParam] = { puntaje: 3, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
+                itemVar.parametros[codParam] = { puntaje: 3, marcado: false, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
             }
             const st = itemVar.parametros[codParam];
             const pl = Math.max(0, parseInt(valor, 10) || 0);
@@ -5364,21 +5725,29 @@
                 }
             }
 
-            // Si hay plantas afectadas y el puntaje estaba en 3 (Óptimo), sugerir/auto-cambiar gravedad
+            // Actualizar dinámicamente los chips de observación rápida con el % real calculado
+            const pObj = PARAMETROS_CALIDAD.find(x => x.codigo === codParam);
+            const chipsWrap = document.getElementById(`obs-chips-${codParam}`);
+            if (chipsWrap && pObj) {
+                chipsWrap.innerHTML = construirChipsObsParametroHtml(pObj, pct, false);
+            }
+
+            // Si hay plantas afectadas y el puntaje estaba en 3 (Óptimo), auto-marcar gravedad
             if (pl > 0 && st.puntaje === 3) {
                 if (pct >= 10.0) {
-                    seleccionarPuntajePaso3(codParam, 1);
+                    seleccionarPuntajePaso3(codParam, 1, true);
                 } else {
-                    seleccionarPuntajePaso3(codParam, 2);
+                    seleccionarPuntajePaso3(codParam, 2, true);
                 }
             } else if (pl === 0 && st.puntaje < 3 && (!st.observacion || !st.observacion.trim())) {
-                seleccionarPuntajePaso3(codParam, 3);
+                // Si volvió a 0 sin observación, desmarcar para no dejar pintado por error
+                seleccionarPuntajePaso3(codParam, st.puntaje, false);
             }
 
             const card = document.getElementById(`pcard-${codParam}`);
             if (card) {
-                card.classList.toggle("score-1", st.puntaje === 1);
-                card.classList.toggle("score-2", st.puntaje === 2 || pl > 0);
+                card.classList.toggle("score-1", st.marcado && st.puntaje === 1);
+                card.classList.toggle("score-2", (st.marcado && st.puntaje === 2) || pl > 0);
                 card.style.borderWidth = (pl > 0 || st.puntaje < 3) ? "1.5px" : "1px";
             }
 
@@ -5386,6 +5755,7 @@
             const hdr = document.getElementById("header-score-paso3");
             if (hdr) hdr.textContent = `${cal.porcentaje.toFixed(1)}%`;
 
+            _actualizarContadorParamsMarcados();
             guardarBorradorLocal();
         }
 
@@ -6731,14 +7101,16 @@
 
             let facSeleccionada = "";
             const numFacActual = document.getElementById("input-numero-factura")?.value;
-            if (!forzarPrimera && numFacActual && agrupadas[numFacActual]) {
-                facSeleccionada = numFacActual;
-            } else {
+            if (forzarPrimera === "NONE") {
+                facSeleccionada = "";
+            } else if (forzarPrimera === true) {
                 const primeraPendiente = facturas.find(f => f.estado_flujo === "EN_CONTEO") || facturas[0];
                 facSeleccionada = primeraPendiente.clave;
+            } else if (numFacActual && panelActivo && panelActivo.style.display !== "none" && agrupadas[numFacActual]) {
+                facSeleccionada = numFacActual;
             }
 
-            sel.innerHTML = facturas.map(f => {
+            sel.innerHTML = `<option value="">— Selecciona una factura para contar (${facturas.length} en Sem ${semanaFiltroDescargue}) —</option>` + facturas.map(f => {
                 const estadoTxt = f.estado_flujo === "EN_CONTEO" ? "⏳ Pendiente Conteo" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "📤 Validado (En Calidad)" : "✅ Calificado");
                 const selAttr = f.clave === facSeleccionada ? "selected" : "";
                 const pmsStr = Array.from(f.pms).join(", ") || "General";
@@ -6747,26 +7119,32 @@
 
             const btnElimDesc = document.getElementById("btn-eliminar-factura-descargue");
             if (btnElimDesc) {
-                const facActivaObj = agrupadas[facSeleccionada];
-                btnElimDesc.style.display = puedeEliminarFacturaObjeto(facActivaObj) ? "inline-flex" : "none";
+                const facActivaObj = facSeleccionada ? agrupadas[facSeleccionada] : null;
+                btnElimDesc.style.display = (facActivaObj && puedeEliminarFacturaObjeto(facActivaObj)) ? "inline-flex" : "none";
             }
 
             pillsCont.innerHTML = facturas.map(f => {
                 const esSel = f.clave === facSeleccionada;
                 const dotColor = f.estado_flujo === "EN_CONTEO" ? "#F59E0B" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "#38BDF8" : "#22C55E");
+                const estLabel = f.estado_flujo === "EN_CONTEO" ? "Pendiente" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "Validado" : "Calificado");
                 const clEsc = f.clave.replace(/'/g, "\\'");
                 return `
                     <button type="button" class="btn-action pill-fac-btn" data-factura="${f.clave}"
-                        style="height: 34px; padding: 0 11px; font-size: 12px; font-weight: 700; border-radius: 8px; border: 1.5px solid ${esSel ? '#0284C7' : '#CBD5E1'}; background: ${esSel ? '#0284C7' : '#FFFFFF'}; color: ${esSel ? '#FFFFFF' : '#0F172A'}; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;"
+                        style="height: auto; min-height: 38px; padding: 6px 12px; font-size: 12px; font-weight: 800; border-radius: 9px; border: 1.5px solid ${esSel ? '#0284C7' : '#CBD5E1'}; background: ${esSel ? '#0284C7' : '#FFFFFF'}; color: ${esSel ? '#FFFFFF' : '#0F172A'}; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;"
                         onclick="seleccionarFacturaParaDescargue('${clEsc}')">
-                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${dotColor};"></span>
-                        <span>Fac #${f.numero_factura}</span>
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${dotColor}; flex-shrink: 0;"></span>
+                        <span>📄 Fac #${f.numero_factura}</span>
+                        <span style="font-size: 10.5px; opacity: 0.85; font-weight: 700;">(${f.total_plantas.toLocaleString()} pl · ${estLabel})</span>
                     </button>
                 `;
             }).join("");
 
-            if (facSeleccionada && (forzarPrimera || !variedadesAgregadas || variedadesAgregadas.length === 0 || document.getElementById("input-numero-factura")?.value !== (agrupadas[facSeleccionada]?.numero_factura || ""))) {
+            if (facSeleccionada) {
                 seleccionarFacturaParaDescargue(facSeleccionada);
+            } else {
+                // Por defecto NO desplegar el contenido de ninguna factura hasta que el descargador elija una arriba
+                if (alertaVacio) alertaVacio.style.display = "none";
+                if (panelActivo) panelActivo.style.display = "none";
             }
         }
 
@@ -6894,12 +7272,13 @@
             indiceVariedadPaso3 = 0;
             indiceVariedadPaso4 = 0;
 
-            // Mostrar primero Variedades y Catálogo (Paso 1 del descargue) para validar nombres
-            irAPaso(2);
+            // Abrir directo el Conteo Físico en Furgón (Paso 3); el subtab de Variedades queda a 1 clic si necesita ajustar nombres
+            irAPaso(3);
         }
 
         function deseleccionarGuiaParaAuditar() {
             recepcionIdActual = null;
+            recepcionesActivasPM = [];
             variedadesAgregadas = [];
             ultimasRecepcionesFinalizadas = [];
             indiceVariedadPaso3 = 0;
@@ -6907,7 +7286,7 @@
             document.getElementById("banner-modo-edicion").style.display = "none";
             renderizarBannerGuiasPendientesCalidad();
             renderizarPaso4Calificacion();
-            mostrarToast("🔄 Guía deseleccionada. Toca una tarjeta arriba para abrirla.");
+            mostrarToast("🔄 Producto deseleccionado. Toca una tarjeta arriba para abrirlo.");
         }
 
         let filtroBannerEstado = 'TODAS';
@@ -7066,11 +7445,11 @@
             const badgeFacInfo = document.getElementById("badge-conteo-factura-activa-calidad");
 
             if (selFac) {
-                let optsHtml = `<option value="TODAS" ${filtroFacturaCalidad === "TODAS" ? "selected" : ""}>📄 Todas las Facturas (${recepcionesSemana.length} productos)</option>`;
+                let optsHtml = `<option value="TODAS" ${filtroFacturaCalidad === "TODAS" ? "selected" : ""}>🌿 Consolidado por Producto · Todas las Facturas (${listaFacturas.length} fac)</option>`;
                 listaFacturas.forEach(f => {
                     const selAttr = filtroFacturaCalidad === f.numero ? "selected" : "";
                     const pendTxt = f.pendientes > 0 ? ` · ⏳ ${f.pendientes} pend` : ` · ✅ Calificada`;
-                    optsHtml += `<option value="${f.numero}" ${selAttr}>📄 Factura #${f.numero} (${f.total} prod${pendTxt})</option>`;
+                    optsHtml += `<option value="${f.numero}" ${selAttr}>📄 Solo Factura #${f.numero} (${f.total} prod${pendTxt})</option>`;
                 });
                 selFac.innerHTML = optsHtml;
             }
@@ -7078,8 +7457,8 @@
             if (pillsFac) {
                 let pillsHtml = `
                     <button type="button" onclick="cambiarFiltroFacturaCalidad('TODAS')"
-                        style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 700; border-radius: 8px; border: 1.5px solid ${filtroFacturaCalidad === 'TODAS' ? '#38BDF8' : '#475569'}; background: ${filtroFacturaCalidad === 'TODAS' ? '#0284C7' : '#1E293B'}; color: #FFFFFF; white-space: nowrap; cursor: pointer; flex-shrink: 0;">
-                        Todas (${recepcionesSemana.length})
+                        style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; border-radius: 8px; border: 1.5px solid ${filtroFacturaCalidad === 'TODAS' ? '#38BDF8' : '#475569'}; background: ${filtroFacturaCalidad === 'TODAS' ? '#0284C7' : '#1E293B'}; color: #FFFFFF; white-space: nowrap; cursor: pointer; flex-shrink: 0;">
+                        🌿 Por Producto (Todas)
                     </button>
                 `;
                 listaFacturas.forEach(f => {
@@ -7119,20 +7498,76 @@
             const calificadas = itemsFiltrados.filter(r => esEstadoCalificado(r.estado_flujo));
             const todasCerradasEnFiltro = itemsFiltrados.length > 0 && itemsFiltrados.every(r => r.estado_flujo === "CERRADA");
             const listaParaFinalizarFac = (
-                filtroFacturaCalidad !== "TODAS" &&
                 itemsFiltrados.length > 0 &&
                 pendientes.length === 0 &&
                 !todasCerradasEnFiltro &&
                 !esSemAnterior
             );
 
+            // Consolidar las recepciones filtradas por PRODUCTO MAESTRO (permite calificar todo un producto junto aunque venga en varias facturas)
+            const gruposPMMap = {};
+            itemsFiltrados.forEach(r => {
+                const pmKey = String(r.producto_maestro || "GENERAL").trim().toUpperCase();
+                if (!gruposPMMap[pmKey]) {
+                    gruposPMMap[pmKey] = {
+                        pm: pmKey,
+                        recepciones: [],
+                        plantas: 0,
+                        variedadesUnicas: new Set(),
+                        variedadesRevisadasMap: {},
+                        facturas: new Set(),
+                        tieneNovedades: false,
+                        sumaPond: 0,
+                    };
+                }
+                const g = gruposPMMap[pmKey];
+                g.recepciones.push(r);
+                const pl = Number(r.total_plantas_recibidas) || 0;
+                const pctR = typeof r.porcentaje_calidad_maestro === "number" ? r.porcentaje_calidad_maestro : 100;
+                g.plantas += pl;
+                g.sumaPond += (pctR * pl);
+                const varsR = r.variedades || [];
+                varsR.forEach(v => {
+                    const vUp = String(v.variedad || "").trim().toUpperCase();
+                    if (!vUp) return;
+                    g.variedadesUnicas.add(vUp);
+                    const revEsta = esEstadoCalificado(r.estado_flujo) || estaVariedadRevisadaLocal(r.id, v.variedad);
+                    if (!(vUp in g.variedadesRevisadasMap)) g.variedadesRevisadasMap[vUp] = revEsta;
+                    else g.variedadesRevisadasMap[vUp] = g.variedadesRevisadasMap[vUp] && revEsta;
+                });
+                if (r.numero_factura || r.codigo_guia) g.facturas.add(String(r.numero_factura || r.codigo_guia).trim());
+                if (r.tiene_novedades_descargue) g.tieneNovedades = true;
+            });
+
+            const listaGruposPM = Object.values(gruposPMMap).map(g => {
+                const tienePend = g.recepciones.some(r => r.estado_flujo === "VALIDADO_DESCARGUE");
+                const todasCerradas = g.recepciones.length > 0 && g.recepciones.every(r => r.estado_flujo === "CERRADA");
+                const todasCalif = g.recepciones.length > 0 && g.recepciones.every(r => esEstadoCalificado(r.estado_flujo));
+                const pctProm = g.plantas > 0 ? (g.sumaPond / g.plantas) : 100.0;
+                const totalVariedades = g.variedadesUnicas.size;
+                const variedadesRevisadas = Object.values(g.variedadesRevisadasMap).filter(Boolean).length;
+                return {
+                    ...g,
+                    totalVariedades,
+                    variedadesRevisadas,
+                    tienePend,
+                    todasCerradas,
+                    todasCalif,
+                    pctProm,
+                    facturasArr: Array.from(g.facturas),
+                };
+            });
+
+            const pmsPendientesCount = listaGruposPM.filter(g => g.tienePend).length;
+            const pmsCalificadosCount = listaGruposPM.filter(g => g.todasCalif).length;
+
             if (badge) {
                 badge.innerHTML = `
                     <span style="background: #0284C7; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px;">
-                        ⏳ ${pendientes.length} pendiente${pendientes.length !== 1 ? 's' : ''}
+                        ⏳ ${pmsPendientesCount} producto${pmsPendientesCount !== 1 ? 's' : ''} pend.
                     </span>
                     <span style="background: #065F46; color: #34D399; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; border: 1px solid #059669; margin-left: 5px;">
-                        ✅ ${calificadas.length} calificada${calificadas.length !== 1 ? 's' : ''}
+                        ✅ ${pmsCalificadosCount} calificado${pmsCalificadosCount !== 1 ? 's' : ''}
                     </span>
                 `;
             }
@@ -7152,24 +7587,31 @@
                         : `📄 Reporte Semanal (${facsCerradasSet.size} fac)`)
                     : `📄 Ver Reporte`;
 
+                const onclickFinalizar = filtroFacturaCalidad === "TODAS"
+                    ? `finalizarCalificacionSemana('${semActual}')`
+                    : `finalizarCalificacionFactura('${filtroFacturaCalidad.replace(/'/g, "\\'")}', '${semActual}')`;
+                const labelFinalizar = filtroFacturaCalidad === "TODAS"
+                    ? `🔒 Finalizar Calificación Sem ${semActual}`
+                    : `🔒 Finalizar Factura #${filtroFacturaCalidad}`;
+
                 filtrosCont.innerHTML = `
                     <button type="button" onclick="cambiarFiltroBannerEstado('TODAS')"
                         style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${filtroBannerEstado === 'TODAS' ? '#38BDF8' : '#475569'}; background: ${filtroBannerEstado === 'TODAS' ? '#0284C7' : '#1E293B'}; color: #FFFFFF; cursor: pointer;">
-                        Todos (${itemsFiltrados.length})
+                        Todos (${listaGruposPM.length})
                     </button>
                     <button type="button" onclick="cambiarFiltroBannerEstado('PENDIENTES')"
                         style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${filtroBannerEstado === 'PENDIENTES' ? '#38BDF8' : '#475569'}; background: ${filtroBannerEstado === 'PENDIENTES' ? '#0284C7' : '#1E293B'}; color: #FFFFFF; cursor: pointer;">
-                        ⏳ Pendientes (${pendientes.length})
+                        ⏳ Pendientes (${pmsPendientesCount})
                     </button>
                     <button type="button" onclick="cambiarFiltroBannerEstado('CALIFICADAS')"
                         style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${filtroBannerEstado === 'CALIFICADAS' ? '#10B981' : '#475569'}; background: ${filtroBannerEstado === 'CALIFICADAS' ? '#065F46' : '#1E293B'}; color: #FFFFFF; cursor: pointer;">
-                        ✅ Calificadas (${calificadas.length})
+                        ✅ Calificados (${pmsCalificadosCount})
                     </button>
                     ${listaParaFinalizarFac ? `
-                        <button type="button" onclick="finalizarCalificacionFactura('${filtroFacturaCalidad.replace(/'/g, "\\'")}', '${semActual}')"
+                        <button type="button" onclick="${onclickFinalizar}"
                             style="height: 28px; padding: 0 11px; font-size: 11.5px; font-weight: 900; border-radius: 6px; border: 1.5px solid #FEF08A; background: #FACC15; color: #0F172A; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 8px rgba(250,204,21,0.35);"
-                            title="Cerrar definitivamente la calificación de esta factura">
-                            🔒 Finalizar Factura #${filtroFacturaCalidad}
+                            title="Cerrar definitivamente la calificación">
+                            ${labelFinalizar}
                         </button>
                     ` : ''}
                     ${mostrarReportesBanner ? `
@@ -7187,65 +7629,70 @@
                     ${recepcionIdActual ? `
                         <button type="button" onclick="deseleccionarGuiaParaAuditar()"
                             style="height: 28px; padding: 0 10px; font-size: 11px; font-weight: 700; border-radius: 6px; border: 1px solid #EF4444; background: #7F1D1D; color: #FCA5A5; cursor: pointer;"
-                            title="Deseleccionar la recepción actual">
+                            title="Deseleccionar el producto actual">
                             ✕ Deseleccionar
                         </button>
                     ` : ''}
                 `;
             }
 
-            // Aplicar filtro de estado (TODAS, PENDIENTES, CALIFICADAS)
-            let itemsParaMostrar = itemsFiltrados;
-            if (filtroBannerEstado === 'PENDIENTES') itemsParaMostrar = pendientes;
-            else if (filtroBannerEstado === 'CALIFICADAS') itemsParaMostrar = calificadas;
+            // Aplicar filtro de estado a los grupos de Producto Maestro
+            let gruposMostrar = listaGruposPM;
+            if (filtroBannerEstado === 'PENDIENTES') gruposMostrar = listaGruposPM.filter(g => g.tienePend);
+            else if (filtroBannerEstado === 'CALIFICADAS') gruposMostrar = listaGruposPM.filter(g => g.todasCalif);
 
-            // Orden estable tipo botonera/slicer: pendientes primero, luego calificadas, sin saltar de lugar al hacer clic
-            itemsParaMostrar.sort((a, b) => {
-                if (a.estado_flujo === "VALIDADO_DESCARGUE" && b.estado_flujo !== "VALIDADO_DESCARGUE") return -1;
-                if (b.estado_flujo === "VALIDADO_DESCARGUE" && a.estado_flujo !== "VALIDADO_DESCARGUE") return 1;
-                return (a.producto_maestro || "").localeCompare(b.producto_maestro || "") || (a.id - b.id);
+            gruposMostrar.sort((a, b) => {
+                if (a.tienePend && !b.tienePend) return -1;
+                if (b.tienePend && !a.tienePend) return 1;
+                return a.pm.localeCompare(b.pm);
             });
 
-            if (itemsParaMostrar.length === 0) {
+            if (gruposMostrar.length === 0) {
                 lista.innerHTML = `
                     <div style="padding: 16px; text-align: center; color: #94A3B8; font-size: 12.5px; width: 100%;">
-                        No hay recepciones en este filtro (${filtroBannerEstado.toLowerCase()}) para la factura seleccionada.
+                        No hay productos en este filtro (${filtroBannerEstado.toLowerCase()}) para la semana seleccionada.
                     </div>
                 `;
                 return;
             }
 
-            lista.innerHTML = itemsParaMostrar.map(r => {
-                const esActiva = recepcionIdActual === r.id;
-                const esCalificada = esEstadoCalificado(r.estado_flujo);
-                const esCerrada = r.estado_flujo === "CERRADA";
-                const pct = typeof r.porcentaje_calidad_maestro === "number" ? r.porcentaje_calidad_maestro.toFixed(1) : "100.0";
+            lista.innerHTML = gruposMostrar.map(g => {
+                const esActiva = Boolean(recepcionIdActual && (productoMaestroActual || "").toUpperCase() === g.pm);
+                const esCalificada = g.todasCalif;
+                const esCerrada = g.todasCerradas;
+                const pct = g.pctProm.toFixed(1);
+                const pmEsc = g.pm.replace(/'/g, "\\'");
+                const semEsc = String(semActual).replace(/'/g, "\\'");
+                const facsTxt = g.facturasArr.length > 0
+                    ? (g.facturasArr.length === 1 ? `Fac #${g.facturasArr[0]}` : `${g.facturasArr.length} facs (${g.facturasArr.map(f => '#' + f).join(', ')})`)
+                    : '';
 
-                // Alto contraste claro: tarjeta SELECCIONADA = blanco/ámbar brillante con texto oscuro;
-                // tarjetas NO seleccionadas = gris pizarra oscuro neutro, con borde verde en realizadas para distinguirlas al instante.
                 const cardBg = esActiva
                     ? 'linear-gradient(135deg, #FFFFFF 0%, #FEF9C3 100%)'
                     : (esCalificada ? '#142620' : '#1E293B');
                 const cardBorder = esActiva
                     ? '3px solid #F59E0B'
-                    : (r.tiene_novedades_descargue ? '1.5px solid #D97706' : (esCalificada ? '1.5px solid #16A34A' : '1.5px solid #475569'));
+                    : (g.tieneNovedades ? '1.5px solid #D97706' : (esCalificada ? '1.5px solid #16A34A' : '1.5px solid #475569'));
                 const cardShadow = esActiva
                     ? '0 0 0 3px rgba(245, 158, 11, 0.35), 0 8px 18px rgba(0, 0, 0, 0.38)'
                     : '0 2px 6px rgba(0, 0, 0, 0.25)';
                 const titleColor = esActiva ? '#0F172A' : '#F1F5F9';
                 const subColor = esActiva ? '#334155' : '#94A3B8';
                 const facColor = esActiva ? '#B45309' : (esCalificada ? '#86EFAC' : '#38BDF8');
-                const cardOpacity = esActiva ? '1' : '0.95';
+
+                const badgePendTxt = g.variedadesRevisadas > 0
+                    ? `⏳ ${g.variedadesRevisadas}/${g.totalVariedades} rev.`
+                    : (esSemAnterior ? '🔒 Lectura' : '⏳ Pendiente');
 
                 return `
                     <div role="button" tabindex="0" class="pm-slicer-card"
-                        onclick="cargarRecepcionParaEditar(${r.id}, 4, null, false)"
-                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cargarRecepcionParaEditar(${r.id}, 4, null, false);}"
-                        style="background: ${cardBg}; border: ${cardBorder}; border-radius: 12px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1 1 240px; min-width: 230px; box-shadow: ${cardShadow}; opacity: ${cardOpacity};">
+                        onclick="cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false)"
+                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false);}"
+                        style="background: ${cardBg}; border: ${cardBorder}; border-radius: 12px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1 1 240px; min-width: 230px; box-shadow: ${cardShadow}; opacity: ${esActiva ? '1' : '0.95'};">
                         <div style="flex: 1; min-width: 0;">
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <span style="font-size: 14.5px; font-weight: 800; color: ${titleColor};">
-                                    🌿 ${r.producto_maestro || 'PRODUCTO'}
+                                    🌿 ${g.pm}
                                 </span>
                                 ${esActiva ? `
                                     <span style="background: #F59E0B; color: #0F172A; font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 999px; letter-spacing: 0.02em;">
@@ -7254,31 +7701,257 @@
                                 ` : ''}
                                 ${esCalificada ? `
                                     <span style="background: ${esActiva ? '#15803D' : '#16A34A'}; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px;">
-                                        ${esCerrada || esSemAnterior ? '🔒' : '✅'} Realizado · ${pct}%
+                                        ${esCerrada || esSemAnterior ? '🔒' : '✅'} Guardado · ${pct}%
                                     </span>
                                 ` : `
                                     <span style="background: ${esActiva ? '#0369A1' : '#0284C7'}; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px;">
-                                        ${esSemAnterior ? '🔒 Lectura' : '⏳ Pendiente'}
+                                        ${badgePendTxt}
                                     </span>
                                 `}
                             </div>
                             <div style="font-size: 11.5px; color: ${subColor}; margin-top: 4px;">
-                                <strong style="color: ${titleColor};">${(r.total_plantas_recibidas || 0).toLocaleString()} pl</strong> · ${r.variedades ? r.variedades.length : 0} var(s)
-                                ${r.numero_factura ? ` · <span style="color: ${facColor}; font-weight: 700;">Fac ${r.numero_factura}</span>` : ''}
+                                <strong style="color: ${titleColor};">${g.plantas.toLocaleString()} pl</strong> · ${g.totalVariedades} var(s)
+                                ${facsTxt ? ` · <span style="color: ${facColor}; font-weight: 700;">${facsTxt}</span>` : ''}
                             </div>
-                            ${r.tiene_novedades_descargue ? `<div style="font-size: 11px; color: ${esActiva ? '#B45309' : '#FCD34D'}; font-weight: 800; margin-top: 2px;">⚠️ Novedad en descargue</div>` : ''}
+                            ${g.tieneNovedades ? `<div style="font-size: 11px; color: ${esActiva ? '#B45309' : '#FCD34D'}; font-weight: 800; margin-top: 2px;">⚠️ Novedad en descargue</div>` : ''}
                         </div>
                         ${esCerrada ? `
                             <button type="button" class="btn-action"
                                 style="background: #0EA5E9; color: #FFFFFF; font-size: 11px; font-weight: 800; height: 32px; padding: 0 9px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;"
-                                onclick="event.stopPropagation(); abrirFichaResumenWhatsappPorGuia(${r.id})"
-                                title="Ver reporte ejecutivo de esta recepción">
+                                onclick="event.stopPropagation(); abrirFichaResumenWhatsappMulti((historialRecepciones||[]).filter(x => String(x.semana||'').trim()==='${semEsc}' && String(x.producto_maestro||'').trim().toUpperCase()==='${pmEsc}' && x.estado_flujo==='CERRADA'))"
+                                title="Ver reporte ejecutivo de ${g.pm}">
                                 📄
                             </button>
                         ` : ''}
                     </div>
                 `;
             }).join("");
+        }
+
+        async function cargarProductoMaestroParaCalificar(pmNombre, semObjetivo = null, esEdicionAdmin = false) {
+            cerrarModalDetalle();
+            const pmUp = String(pmNombre || "").trim().toUpperCase();
+            const semStr = String(semObjetivo || semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA || "").trim();
+            const candidatos = (historialRecepciones || []).filter(r => {
+                if (String(r.producto_maestro || "").trim().toUpperCase() !== pmUp) return false;
+                if (semStr && String(r.semana || "").trim() !== semStr) return false;
+                if (filtroFacturaCalidad && filtroFacturaCalidad !== "TODAS") {
+                    if ((r.numero_factura || r.codigo_guia || "").trim() !== filtroFacturaCalidad) return false;
+                }
+                return r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo);
+            });
+
+            if (candidatos.length === 0) {
+                mostrarToast(`⚠️ No se encontraron recepciones de ${pmUp} en Semana ${semStr}.`, true);
+                return;
+            }
+
+            try {
+                // Traer detalle actualizado de cada factura que incluye este Producto Maestro
+                const respuestas = await Promise.all(
+                    candidatos.map(c => fetch(`/recepcion-planta/api/recepciones/${c.id}/`).then(res => res.json()))
+                );
+                const recsDet = respuestas.filter(d => d && d.ok && d.recepcion).map(d => d.recepcion);
+                if (recsDet.length === 0) {
+                    mostrarToast("⚠️ No se pudo cargar el detalle del producto.", true);
+                    return;
+                }
+
+                recepcionesActivasPM = recsDet;
+                const r0 = recsDet[0];
+                recepcionIdActual = r0.id;
+                recepcionIdsPorPM = { [pmUp]: r0.id };
+                idsGuardadosFacturaActual = recsDet.map(r => r.id);
+                modoEdicionReporte = true;
+                modoEdicionAdminCalidad = Boolean(esEdicionAdmin);
+                preservarVariedadesPreviasEnGuardado = false;
+                productoMaestroActual = r0.producto_maestro || pmUp;
+                filtroPMPaso4 = productoMaestroActual;
+                filtroPMPaso3 = productoMaestroActual;
+                if (semStr) semanaFiltroCalidad = semStr;
+
+                fotosRecepcionActual = recsDet.flatMap(r => r.fotos || []);
+                tieneNovedadesDescargue = recsDet.some(r => Boolean(r.tiene_novedades_descargue));
+                observacionesDescargue = recsDet.map(r => r.observaciones_descargue).filter(Boolean).join(" | ");
+                responsableDescargue = r0.responsable_descargue || "";
+
+                productosMaestrosCalificados.clear();
+                if (recsDet.every(r => esEstadoCalificado(r.estado_flujo))) {
+                    productosMaestrosCalificados.add(productoMaestroActual);
+                }
+
+                const facsLabel = Array.from(new Set(recsDet.map(r => r.numero_factura || r.codigo_guia).filter(Boolean))).join(", ");
+                document.getElementById("input-fecha").value = r0.fecha_iso || FECHA_HOY_ISO;
+                document.getElementById("input-codigo-guia").value = r0.codigo_guia || "";
+                document.getElementById("input-numero-factura").value = r0.numero_factura || "";
+                if (document.getElementById("input-fecha-factura")) document.getElementById("input-fecha-factura").value = r0.fecha_factura || "";
+                document.getElementById("input-producto-maestro").value = productoMaestroActual;
+                if (document.getElementById("lbl-semana-calculada") && semStr) {
+                    document.getElementById("lbl-semana-calculada").textContent = semStr;
+                }
+
+                // Consolidar todas las variedades de este Producto Maestro SUMANDO las facturas donde se repita la misma variedad
+                // (ej. BILLION LIGHTS en Fac #101 + Fac #102 -> 1 sola tarjeta consolidada con suma total de plantas, contenedores y 10% exacto).
+                const mapaConsolVars = new Map();
+                recsDet.forEach(r => {
+                    const recEsCalif = esEstadoCalificado(r.estado_flujo);
+                    const facNumR = (r.numero_factura || r.codigo_guia || "").trim();
+                    (r.variedades || []).forEach(v => {
+                        const vKey = String(v.variedad || "").trim().toUpperCase();
+                        if (!vKey) return;
+                        const varRevisada = recEsCalif || estaVariedadRevisadaLocal(r.id, v.variedad);
+
+                        const lotesArr = (v.lotes && v.lotes.length > 0)
+                            ? v.lotes.map((l, idx) => ({
+                                guia_camion: l.guia_camion || (facNumR ? `Factura ${facNumR}` : `Factura #${idx + 1}`),
+                                fecha_factura: l.fecha_factura || r.fecha_factura || "",
+                                tipo_contenedor: l.tipo_contenedor || (v.tipo_contenedor === "GAVETA" ? "GAVETA" : "BANDEJA"),
+                                plantas: parseInt(l.plantas, 10) || 0,
+                                contenedores: parseInt(l.contenedores, 10) || 0,
+                            }))
+                            : [{
+                                guia_camion: facNumR ? `Factura ${facNumR}` : "Factura #1",
+                                fecha_factura: r.fecha_factura || "",
+                                tipo_contenedor: v.tipo_contenedor === "GAVETA" ? "GAVETA" : "BANDEJA",
+                                plantas: parseInt(v.plantas_recibidas, 10) || 0,
+                                contenedores: parseInt(v.contenedores_recibidos, 10) || 0,
+                            }];
+
+                        const origObj = {
+                            recepcion_id: r.id,
+                            numero_factura: facNumR,
+                            codigo_guia: r.codigo_guia || "",
+                            fecha_iso: r.fecha_iso || FECHA_HOY_ISO,
+                            fecha_factura: r.fecha_factura || "",
+                            semana: r.semana || semStr,
+                            estado_flujo: r.estado_flujo || "VALIDADO_DESCARGUE",
+                            tipo_contenedor: v.tipo_contenedor,
+                            plantas_factura: parseInt(v.plantas_factura || v.plantas_recibidas, 10) || 0,
+                            plantas_recibidas: parseInt(v.plantas_recibidas, 10) || 0,
+                            contenedores_factura: parseInt(v.contenedores_factura || v.contenedores_recibidos, 10) || 0,
+                            contenedores_recibidos: parseInt(v.contenedores_recibidos, 10) || 0,
+                            lotes: lotesArr,
+                        };
+
+                        if (!mapaConsolVars.has(vKey)) {
+                            const paramsMap = {};
+                            PARAMETROS_CALIDAD.forEach(p => {
+                                paramsMap[p.codigo] = {
+                                    puntaje: 3,
+                                    marcado: varRevisada,
+                                    observacion: "",
+                                    plantas_afectadas: 0,
+                                    porcentaje: 0,
+                                    foto_url: "",
+                                    foto_base64: "",
+                                };
+                            });
+                            (v.parametros || []).forEach(p => {
+                                const tieneAlgo = (p.puntaje < 3) || (p.plantas_afectadas > 0) || Boolean(p.observacion && p.observacion.trim()) || Boolean(p.foto_url || p.foto);
+                                paramsMap[p.codigo] = {
+                                    puntaje: p.puntaje,
+                                    marcado: varRevisada || tieneAlgo,
+                                    observacion: p.observacion || "",
+                                    plantas_afectadas: parseInt(p.plantas_afectadas, 10) || 0,
+                                    porcentaje: p.porcentaje_afectacion || p.porcentaje || 0,
+                                    foto_url: p.foto_url || p.foto || "",
+                                    foto_base64: "",
+                                };
+                            });
+
+                            mapaConsolVars.set(vKey, {
+                                variedad: v.variedad,
+                                producto_maestro: r.producto_maestro || pmUp,
+                                tipo_contenedor: v.tipo_contenedor,
+                                lotes: [...lotesArr],
+                                plantas_factura: origObj.plantas_factura,
+                                plantas_recibidas: origObj.plantas_recibidas,
+                                contenedores_factura: origObj.contenedores_factura,
+                                contenedores_recibidos: origObj.contenedores_recibidos,
+                                parametros: paramsMap,
+                                calificada: varRevisada,
+                                _recepcion_id: r.id,
+                                _numero_factura: facNumR,
+                                _codigo_guia: r.codigo_guia || "",
+                                _fecha_iso: r.fecha_iso || FECHA_HOY_ISO,
+                                _fecha_factura: r.fecha_factura || "",
+                                _semana: r.semana || semStr,
+                                _estado_flujo: r.estado_flujo || "VALIDADO_DESCARGUE",
+                                _origenes: [origObj],
+                            });
+                        } else {
+                            // Sumar plantas, contenedores, lotes y fusionar parámetros existentes de la 2da+ factura de la misma variedad
+                            const acc = mapaConsolVars.get(vKey);
+                            acc.lotes = acc.lotes.concat(lotesArr);
+                            acc.plantas_factura += origObj.plantas_factura;
+                            acc.plantas_recibidas += origObj.plantas_recibidas;
+                            acc.contenedores_factura += origObj.contenedores_factura;
+                            acc.contenedores_recibidos += origObj.contenedores_recibidos;
+                            if (acc.tipo_contenedor !== origObj.tipo_contenedor) {
+                                acc.tipo_contenedor = "MIXTO";
+                            }
+                            if (facNumR && !acc._numero_factura.split(", ").includes(facNumR)) {
+                                acc._numero_factura = acc._numero_factura ? `${acc._numero_factura}, ${facNumR}` : facNumR;
+                            }
+                            acc.calificada = acc.calificada && varRevisada;
+                            acc._origenes.push(origObj);
+
+                            // Fusionar defectos/observaciones/plantas afectadas si ya había algo guardado en alguna de las facturas
+                            (v.parametros || []).forEach(p => {
+                                const dst = acc.parametros[p.codigo];
+                                if (!dst) return;
+                                const pPts = parseInt(p.puntaje, 10) || 3;
+                                const pAf = parseInt(p.plantas_afectadas, 10) || 0;
+                                if (pPts < dst.puntaje) dst.puntaje = pPts;
+                                dst.plantas_afectadas = (parseInt(dst.plantas_afectadas, 10) || 0) + pAf;
+                                if (p.observacion && p.observacion.trim() && !dst.observacion.includes(p.observacion.trim())) {
+                                    dst.observacion = dst.observacion ? `${dst.observacion} | ${p.observacion.trim()}` : p.observacion.trim();
+                                }
+                                if ((p.foto_url || p.foto) && !dst.foto_url) {
+                                    dst.foto_url = p.foto_url || p.foto;
+                                }
+                                if (pPts < 3 || pAf > 0 || (p.observacion && p.observacion.trim()) || p.foto_url || p.foto) {
+                                    dst.marcado = true;
+                                }
+                            });
+                        }
+                    });
+                });
+
+                const todasVars = Array.from(mapaConsolVars.values());
+                // Recalcular porcentaje de afectación sobre el muestreo consolidado para variedades sumadas
+                todasVars.forEach(vItem => {
+                    const mCons = calcularMuestreoDetallado(vItem);
+                    const totRev = mCons.totalPlantasARevisar || 1;
+                    Object.values(vItem.parametros || {}).forEach(p => {
+                        const af = parseInt(p.plantas_afectadas, 10) || 0;
+                        p.porcentaje = af > 0 ? Math.round((af / totRev) * 10000) / 100 : 0;
+                    });
+                });
+
+                // Ordenar alfabéticamente para que en campo encuentren la variedad al instante
+                todasVars.sort((a, b) => (a.variedad || "").localeCompare(b.variedad || ""));
+                variedadesAgregadas = todasVars;
+
+                // Abrir en la primera variedad pendiente por revisar (si hay), o en la primera
+                const idxPrimeraPend = variedadesAgregadas.findIndex(v => !v.calificada);
+                indiceVariedadPaso3 = idxPrimeraPend !== -1 ? idxPrimeraPend : 0;
+
+                const bannerEd = document.getElementById("banner-modo-edicion");
+                if (bannerEd) bannerEd.style.display = "flex";
+                const txtEd = document.getElementById("txt-modo-edicion");
+                if (txtEd) {
+                    txtEd.textContent = `🌿 Calificando ${productoMaestroActual} · ${variedadesAgregadas.length} variedad(es)${facsLabel ? ` · Factura(s): #${facsLabel}` : ''}.`;
+                }
+                pasoActual = 4;
+                cambiarVista("calidad", true);
+                actualizarBotonesBarraInferior();
+                const p4El = document.getElementById("step-panel-4");
+                if (p4El) p4El.scrollIntoView({ behavior: "smooth", block: "start" });
+                mostrarToast(`🌿 ${productoMaestroActual} cargado (${variedadesAgregadas.length} variedades).`);
+            } catch (e) {
+                mostrarToast("⚠️ No se pudo cargar el producto para calificar.", true);
+            }
         }
 
         // =====================================================================
@@ -7342,7 +8015,7 @@
                 if (p1) p1.style.display = "block";
                 renderizarListaFacturasCargadas();
             } else if (numPaso === 2) {
-                cambiarVista("descargue");
+                cambiarVista("descargue", true);
                 if (p2) p2.style.display = "block";
                 if (p3) p3.style.display = "none";
                 if (btnSubVars) { btnSubVars.style.background = "#112218"; btnSubVars.style.color = "#FFFFFF"; }
@@ -7350,7 +8023,7 @@
                 actualizarSlicerVariedadesPaso2();
                 renderizarListaVariedadesAgregadasPaso2();
             } else if (numPaso === 3) {
-                cambiarVista("descargue");
+                cambiarVista("descargue", true);
                 if (p3) p3.style.display = "block";
                 if (p2) p2.style.display = "none";
                 if (btnSubConteo) { btnSubConteo.style.background = "#112218"; btnSubConteo.style.color = "#FFFFFF"; }
@@ -7928,6 +8601,17 @@
                 if (!raw) return;
                 const parsed = JSON.parse(raw);
                 if (parsed && parsed.activo && Array.isArray(parsed.filas) && parsed.filas.length > 0) {
+                    // Si esa factura ya existe guardada en PostgreSQL, descartar el borrador local para no mostrar contenido viejo
+                    const nf = String(parsed.numero_factura || "").trim().toLowerCase();
+                    const sem = String(parsed.semana || "").trim();
+                    const yaGuardada = nf && (historialRecepciones || []).some(r =>
+                        String(r.numero_factura || r.codigo_guia || "").trim().toLowerCase() === nf &&
+                        (!sem || String(r.semana || "").trim() === sem)
+                    );
+                    if (yaGuardada) {
+                        localStorage.removeItem(STORAGE_WIZARD_FACTURA_KEY);
+                        return;
+                    }
                     borradorFactura = {
                         activo: true,
                         etapa: parsed.etapa || "A",
@@ -8329,9 +9013,14 @@
                     <button type="button" onclick="agregarFilaManualBorrador()" class="btn-action" style="background: #FFFFFF; color: #0F172A; border: 1.5px solid #94A3B8; height: 42px; font-size: 13px;">
                         ➕ Agregar Variedad Faltante
                     </button>
-                    <button type="button" id="btn-confirmar-nombres-directo" onclick="guardarBorradorFacturaEnBD(true)" class="btn-action" style="background: #15803D; color: #FFFFFF; height: 48px; padding: 0 22px; font-size: 14px; font-weight: 800; box-shadow: 0 4px 14px rgba(21,128,61,0.32);">
-                        ✅ Nombres Validados (Sem ${borradorFactura.semana || SEMANA_ACTUAL_SISTEMA}) → Ir Directo a Conteo Físico →
-                    </button>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                        <button type="button" id="btn-guardar-factura-y-otra" onclick="guardarBorradorFacturaEnBD(false)" class="btn-action" style="background: #0284C7; color: #FFFFFF; height: 46px; padding: 0 18px; font-size: 13.5px; font-weight: 800; border-radius: 9px; box-shadow: 0 3px 10px rgba(2,132,199,0.28);">
+                            💾 Guardar Factura (Cargar Otra)
+                        </button>
+                        <button type="button" id="btn-confirmar-nombres-directo" onclick="guardarBorradorFacturaEnBD(true)" class="btn-action" style="background: #15803D; color: #FFFFFF; height: 46px; padding: 0 20px; font-size: 13.5px; font-weight: 800; border-radius: 9px; box-shadow: 0 4px 14px rgba(21,128,61,0.32);">
+                            ✅ Guardar e Ir a Conteo Físico →
+                        </button>
+                    </div>
                 </div>
             `;
         }
@@ -8642,7 +9331,7 @@
                 if (boxProg) boxProg.style.display = "none";
 
                 renderizarListaFacturasCargadas();
-                renderizarSelectorFacturasDescargue(true);
+                renderizarSelectorFacturasDescargue("NONE");
                 actualizarBadgesNavegacion();
 
                 if (irDirectoAConteo) {
@@ -8674,8 +9363,16 @@
                 || (!inputEl && vistaFacturasEl && vistaFacturasEl.classList.contains("active"))
             );
 
-            // En vista-facturas: usar SIEMPRE el Wizard en 2 Etapas sin borrar lo ya llenado
+            // En vista-facturas: usar SIEMPRE el Wizard en 2 Etapas
             if (esFlujoFacturas2Pasos) {
+                const esNuevaFacturaPrincipal = inputEl && inputEl.id === "input-foto-guia-manuscrita";
+                if (esNuevaFacturaPrincipal && borradorFactura.activo && (borradorFactura.filas || []).length > 0) {
+                    if (!confirm("Tienes una factura en borrador sin guardar. ¿Deseas iniciar una NUEVA factura limpia? (Si querías sumar otra hoja a la misma factura, cancela y usa '+ Sumar Otra Hoja').")) {
+                        inputEl.value = "";
+                        return;
+                    }
+                    borradorFactura.activo = false;
+                }
                 if (!borradorFactura.activo) {
                     borradorFactura = {
                         activo: true,
@@ -9064,7 +9761,7 @@
             }
 
             const varObj = variedadesAgregadas[indiceVariedadPaso3];
-            const idGuiaFoto = (varObj && recepcionIdsPorPM[varObj.producto_maestro]) || recepcionIdActual;
+            const idGuiaFoto = (varObj && varObj._recepcion_id) || (varObj && recepcionIdsPorPM[varObj.producto_maestro]) || recepcionIdActual;
 
             const formData = new FormData();
             for (const f of inputEl.files) {
@@ -10426,7 +11123,9 @@
                 if (p1) p1.style.display = "block";
                 renderizarListaFacturasCargadas();
             } else if (vista === "descargue") {
-                renderizarSelectorFacturasDescargue();
+                if (!preservarSeleccionCalidad) {
+                    renderizarSelectorFacturasDescargue("NONE");
+                }
             } else if (vista === "calidad") {
                 if (!preservarSeleccionCalidad) {
                     // Por defecto en Calidad de Planta NO viene seleccionado ningún producto;
@@ -10469,13 +11168,19 @@
             if (ev.key === "Escape") cerrarMenuLateralERP();
         });
 
-        function mostrarToast(msg, esError = false) {
+        function mostrarToast(msg, esError = false, duracionMs = 7500) {
             const box = document.getElementById("toast-box");
+            if (!box) return;
             box.textContent = msg;
-            box.style.borderLeftColor = esError ? "#E11D48" : "#22C55E";
+            box.style.borderLeftColor = esError ? "#E11D48" : (duracionMs === 0 ? "#38BDF8" : "#22C55E");
             box.style.display = "block";
+            box.style.cursor = "pointer";
+            box.title = "Toca para cerrar";
+            box.onclick = () => { box.style.display = "none"; };
             clearTimeout(window._toastTimer);
-            window._toastTimer = setTimeout(() => { box.style.display = "none"; }, 4200);
+            if (duracionMs > 0) {
+                window._toastTimer = setTimeout(() => { box.style.display = "none"; }, duracionMs);
+            }
         }
 
         document.addEventListener("DOMContentLoaded", () => {
@@ -10486,7 +11191,7 @@
             verificarBannerColaOffline();
             actualizarBadgesNavegacion();
             renderizarListaFacturasCargadas();
-            renderizarSelectorFacturasDescargue();
+            renderizarSelectorFacturasDescargue("NONE");
             renderizarBannerGuiasPendientesCalidad();
             renderizarGraficaYTablaReportes();
             renderizarPanelAdmin();
