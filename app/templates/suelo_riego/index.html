@@ -274,7 +274,7 @@
     }
     .sonda-blq-opt:hover { background: #EFF6FF; color: #1D4ED8; }
 
-    /* Selector de Profundidad para Tensiómetros (tarjetas con círculo viñeta negro al seleccionar) */
+    /* Selector de Profundidad para Tensiómetros (alto contraste en modo claro y modo oscuro) */
     .prof-radio-grid {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -291,42 +291,145 @@
         cursor: pointer;
         transition: all 0.14s ease;
         user-select: none;
-        min-height: 52px;
+        min-height: 54px;
+        position: relative;
+        forced-color-adjust: none;
     }
-    .prof-radio-card:hover { border-color: #475569; background: #F1F5F9; }
+    .prof-radio-card:hover { border-color: #0284C7; background: #F0F9FF; }
     .prof-radio-card.selected {
-        border-color: #0F172A;
-        background: #FFFFFF;
-        box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.14);
+        border: 2.5px solid #0369A1 !important;
+        background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%) !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.35), 0 4px 12px rgba(2, 132, 199, 0.32) !important;
     }
     .prof-dot {
-        width: 20px;
-        height: 20px;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
         border: 2px solid #64748B;
         background: #FFFFFF;
         flex-shrink: 0;
         position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.78rem;
+        font-weight: 900;
+        color: transparent;
         transition: all 0.14s ease;
     }
     .prof-radio-card.selected .prof-dot {
-        border-color: #0F172A;
-        background: #FFFFFF;
+        border-color: #FFFFFF !important;
+        background: #22C55E !important;
+        color: #FFFFFF !important;
     }
     .prof-radio-card.selected .prof-dot::after {
-        content: '';
-        position: absolute;
-        inset: 3px;
-        border-radius: 50%;
-        background: #0F172A;
+        content: '✓';
+        font-size: 0.82rem;
+        font-weight: 900;
+        line-height: 1;
+        color: #FFFFFF;
     }
     .prof-title { font-weight: 800; font-size: 0.95rem; color: #0F172A; line-height: 1.15; }
     .prof-sub { font-size: 0.72rem; color: #64748B; line-height: 1.15; margin-top: 2px; }
+    .prof-radio-card.selected .prof-title { color: #FFFFFF !important; }
+    .prof-radio-card.selected .prof-sub { color: #E0F2FE !important; font-weight: 600; }
+    .prof-sel-tag {
+        display: none;
+        position: absolute;
+        top: 5px;
+        right: 7px;
+        font-size: 0.65rem;
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        background: rgba(255, 255, 255, 0.22);
+        color: #FFFFFF;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        border-radius: 999px;
+        padding: 1px 6px;
+    }
+    .prof-radio-card.selected .prof-sel-tag { display: inline-block; }
     @media (max-width: 576px) {
         .prof-radio-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
         .prof-radio-card { padding: 9px 10px; gap: 8px; }
         .prof-title { font-size: 0.88rem; }
         .prof-sub { font-size: 0.68rem; }
+        .prof-sel-tag { display: none !important; }
+    }
+
+    /* Selector de cantidad de tensiómetros + tarjetas individuales */
+    .tens-qty-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        background: #F8FAFC;
+        border: 1.5px solid #CBD5E1;
+        border-radius: 12px;
+        padding: 10px 12px;
+    }
+    .tens-qty-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .tens-qty-btn {
+        min-width: 46px;
+        min-height: 40px;
+        padding: 6px 13px;
+        border-radius: 10px;
+        border: 2px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #1E293B;
+        font-weight: 800;
+        font-size: 0.92rem;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .tens-qty-btn:hover {
+        border-color: #0284C7;
+        background: #F0F9FF;
+    }
+    .tens-qty-btn.active {
+        background: #0284C7 !important;
+        color: #FFFFFF !important;
+        border: 2.5px solid #38BDF8 !important;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.32), 0 3px 10px rgba(2, 132, 199, 0.30) !important;
+        forced-color-adjust: none;
+    }
+    .tens-qty-btn.active::before {
+        content: '✓ ';
+        font-weight: 900;
+    }
+    .tens-unit-card {
+        background: #FFFFFF;
+        border: 2px solid #CBD5E1;
+        border-radius: 13px;
+        padding: 13px 14px;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .tens-unit-card.multi-mode {
+        border-color: #93C5FD;
+        background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 48px);
+    }
+    .tens-unit-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px dashed #CBD5E1;
+    }
+    .tens-foto-mini {
+        width: 46px;
+        height: 46px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1.5px solid #94A3B8;
+        cursor: pointer;
     }
 
     /* Tarjeta destacada de selección de Bloque (un solo campo: escribe o elige, 100% móvil) */
@@ -1692,67 +1795,37 @@
                         </div>
                     </div>
 
-                    <!-- Selector visual de Profundidad (4 profundidades reales de finca con viñeta circular negra) -->
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-uppercase text-secondary">2. Profundidad del Tensiómetro *</label>
-                        <div class="prof-radio-grid" id="tens-prof-selector">
-                            <div class="prof-radio-card selected" data-val="15" onclick="seleccionarProfundidadTens(15)">
-                                <span class="prof-dot"></span>
-                                <div>
-                                    <div class="prof-title">15 cm</div>
-                                    <div class="prof-sub">Ideal: 8 – 15 kPa</div>
+                    <!-- Paso 2: Cantidad de Tensiómetros enterrados en este bloque -->
+                    <div class="mb-3" id="tens-qty-section">
+                        <div class="tens-qty-bar">
+                            <div class="flex-grow-1">
+                                <div class="fw-bold small text-uppercase text-primary">
+                                    2. ¿Cuántos tensiómetros tiene este bloque?
+                                </div>
+                                <div class="text-muted" style="font-size: 0.76rem;">
+                                    Si el bloque tiene 2 o más tensiómetros enterrados, elige la cantidad para abrir sus casillas y fotos individuales.
                                 </div>
                             </div>
-                            <div class="prof-radio-card" data-val="20" onclick="seleccionarProfundidadTens(20)">
-                                <span class="prof-dot"></span>
-                                <div>
-                                    <div class="prof-title">20 cm</div>
-                                    <div class="prof-sub">Ideal: 8 – 15 kPa</div>
-                                </div>
-                            </div>
-                            <div class="prof-radio-card" data-val="40" onclick="seleccionarProfundidadTens(40)">
-                                <span class="prof-dot"></span>
-                                <div>
-                                    <div class="prof-title">40 cm</div>
-                                    <div class="prof-sub">Ideal: 15 – 25 kPa</div>
-                                </div>
-                            </div>
-                            <div class="prof-radio-card" data-val="60" onclick="seleccionarProfundidadTens(60)">
-                                <span class="prof-dot"></span>
-                                <div>
-                                    <div class="prof-title">60 cm</div>
-                                    <div class="prof-sub">Ideal: 15 – 25 kPa</div>
-                                </div>
+                            <div class="tens-qty-pills" id="tens-qty-pills">
+                                <button type="button" class="tens-qty-btn active" data-qty="1" onclick="setCantidadTensiometros(1)">1</button>
+                                <button type="button" class="tens-qty-btn" data-qty="2" onclick="setCantidadTensiometros(2)">2</button>
+                                <button type="button" class="tens-qty-btn" data-qty="3" onclick="setCantidadTensiometros(3)">3</button>
+                                <button type="button" class="tens-qty-btn" data-qty="4" onclick="setCantidadTensiometros(4)">4</button>
+                                <button type="button" class="tens-qty-btn" id="btn-tens-add-otro" onclick="agregarTensiometroExtra()" title="Agregar otro tensiómetro">+ Otro</button>
                             </div>
                         </div>
-                        <input type="hidden" id="tens-prof" value="15">
                     </div>
 
-                    <div class="row g-3 mb-3 align-items-end">
-                        <div class="col-6 col-md-6">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold mb-0">Tensión (kPa / cb) *</label>
-                                <span class="small fw-semibold text-success" id="tens-ideal-hint">Ideal 15 cm: 8 – 15 kPa</span>
-                            </div>
-                            <input type="number" step="0.1" id="tens-kpa" class="form-control form-control-lg fw-bold" placeholder="Ej: 12.0" required oninput="actualizarHintTensiometro()">
-                        </div>
-                        <div class="col-6 col-md-6">
-                            <label class="form-label small fw-bold">Foto (Opcional)</label>
-                            <div class="d-flex gap-2 align-items-center">
-                                <label class="btn btn-outline-primary fw-bold mb-0" style="min-height: 44px; display: inline-flex; align-items: center;" for="tens-foto-camara">📷 Tomar Foto</label>
-                                <input type="file" id="tens-foto-camara" accept="image/*" capture="environment" class="d-none" onchange="procesarFotoSeleccionada(this, 'tens')">
-                                <span class="small text-success fw-bold d-none" id="tens-foto-ok">✅ Lista</span>
-                            </div>
-                        </div>
-                    </div>
+                    <!-- Contenedor dinámico de tarjetas individuales por tensiómetro -->
+                    <div id="tens-lecturas-container"></div>
 
                     <div class="row g-3 align-items-end">
                         <div class="col-md-9">
-                            <label class="form-label small fw-bold">Observaciones</label>
+                            <label class="form-label small fw-bold">Observaciones generales (Opcional)</label>
                             <input type="text" id="tens-obs" class="form-control" placeholder="Estado del suelo, turno de riego...">
                         </div>
                         <div class="col-md-3 d-grid">
-                            <button type="submit" class="btn btn-primary btn-lg fw-bold">💾 Guardar Tensión</button>
+                            <button type="submit" id="btn-guardar-tens" class="btn btn-primary btn-lg fw-bold">💾 Guardar Tensión</button>
                         </div>
                     </div>
                 </form>
@@ -2360,7 +2433,7 @@ function mostrarToastSR(msg, esError = false) {
     el.style.background = esError ? '#B91C1C' : '#065F46';
     el.style.display = 'block';
     clearTimeout(el._t);
-    el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, esError ? 7500 : 5500);
 }
 
 function cambiarVistaSR(vista) {
@@ -2883,6 +2956,9 @@ async function cargarCamasDeBloque(pref, codigo, valorPreservar = null) {
             }
         }
     }
+    if (pref === 'tens' && typeof refrescarCamasEnTarjetasTensiometros === 'function') {
+        refrescarCamasEnTarjetasTensiometros();
+    }
     return camas;
 }
 
@@ -3119,8 +3195,10 @@ function quitarFotoForm(pref) {
         document.getElementById('cond-btn-quitar-foto').classList.add('d-none');
     } else {
         FOTO_B64_TENS = null;
-        document.getElementById('tens-foto-camara').value = '';
-        document.getElementById('tens-foto-ok').classList.add('d-none');
+        const c = document.getElementById('tens-foto-camara');
+        if (c) c.value = '';
+        const ok = document.getElementById('tens-foto-ok');
+        if (ok) ok.classList.add('d-none');
     }
 }
 
@@ -3343,9 +3421,25 @@ function exportarExcelConductividades() {
 }
 
 // =============================================================================
-// TENSIOMETRÍA
+// TENSIOMETRÍA (SOPORTE 1, 2 O MÁS TENSIÓMETROS INDIVIDUALES POR BLOQUE)
 // =============================================================================
 let CACHE_TENS_ITEMS = [];
+let TENS_UID_SEQ = 1;
+const TENS_PROFS_CATALOGO = [15, 20, 40, 60];
+
+function crearObjetoLecturaTens(profDefault = 15) {
+    return {
+        uid: `tl_${TENS_UID_SEQ++}`,
+        profundidad_cm: Number(profDefault) || 15,
+        tension_kpa: '',
+        ubicacion_punto: '',
+        observaciones: '',
+        foto_b64: null,
+        foto_url_existente: '',
+    };
+}
+
+let TENS_LECTURAS = [crearObjetoLecturaTens(15)];
 
 function obtenerIdealTensiometro(profCm) {
     const p = Number(profCm || 15);
@@ -3355,13 +3449,52 @@ function obtenerIdealTensiometro(profCm) {
     return { min: 8, max: 15 };
 }
 
-function actualizarHintTensiometro() {
-    const prof = Number(document.getElementById('tens-prof')?.value || 15);
-    const hint = document.getElementById('tens-ideal-hint');
+function sugerirSiguienteProfundidadTens() {
+    const usadas = new Set(TENS_LECTURAS.map(x => Number(x.profundidad_cm)));
+    const ordenPreferido = [15, 40, 20, 60];
+    for (const p of ordenPreferido) {
+        if (!usadas.has(p)) return p;
+    }
+    return 15;
+}
+
+function construirOpcionesCamaTensHtml(valorSel = '') {
+    const codU = (document.getElementById('tens-bloque')?.value || '').trim().toUpperCase();
+    const camas = (codU && CAMAS_BLOQUE_CACHE[codU]) ? CAMAS_BLOQUE_CACHE[codU] : [];
+    const esc = s => String(s || '').replace(/"/g, '&quot;');
+    let html = `<option value="">— Igual al bloque / sin cama —</option>`;
+    let existe = !valorSel;
+    camas.forEach(c => {
+        const val = `Cama ${c.num_cama}`;
+        const suf = c.estado_cama === 'VACIA' ? ' (Vacía)' : '';
+        const sel = (val === valorSel) ? 'selected' : '';
+        if (sel) existe = true;
+        html += `<option value="${esc(val)}" ${sel}>${val}${suf}</option>`;
+    });
+    if (valorSel && !existe) {
+        html += `<option value="${esc(valorSel)}" selected>${valorSel}</option>`;
+    }
+    return html;
+}
+
+function refrescarCamasEnTarjetasTensiometros() {
+    TENS_LECTURAS.forEach(item => {
+        const sel = document.getElementById(`tens-cama-${item.uid}`);
+        if (sel) {
+            sel.innerHTML = construirOpcionesCamaTensHtml(item.ubicacion_punto || '');
+        }
+    });
+}
+
+function actualizarHintTensiometroItem(uid) {
+    const item = TENS_LECTURAS.find(x => x.uid === uid);
+    if (!item) return;
+    const hint = document.getElementById(`tens-hint-${uid}`);
     if (!hint) return;
+    const prof = Number(item.profundidad_cm || 15);
     const { min, max } = obtenerIdealTensiometro(prof);
-    const rawV = document.getElementById('tens-kpa')?.value;
-    const val = rawV !== '' && rawV != null ? parseFloat(rawV) : null;
+    const rawV = item.tension_kpa;
+    const val = (rawV !== '' && rawV !== null && rawV !== undefined) ? parseFloat(rawV) : null;
     if (val === null || isNaN(val)) {
         hint.className = 'small fw-semibold text-secondary';
         hint.textContent = `Ideal ${prof} cm: ${min} – ${max} kPa`;
@@ -3380,25 +3513,223 @@ function actualizarHintTensiometro() {
     }
 }
 
-function seleccionarProfundidadTens(val) {
-    const vStr = String(val || 15);
-    const hid = document.getElementById('tens-prof');
-    if (hid) hid.value = vStr;
-    document.querySelectorAll('#tens-prof-selector .prof-radio-card').forEach(c => {
-        c.classList.toggle('selected', c.dataset.val === vStr);
+function seleccionarProfundidadTensItem(uid, profVal) {
+    const item = TENS_LECTURAS.find(x => x.uid === uid);
+    if (!item) return;
+    item.profundidad_cm = Number(profVal) || 15;
+    const grid = document.getElementById(`tens-prof-grid-${uid}`);
+    if (grid) {
+        grid.querySelectorAll('.prof-radio-card').forEach(c => {
+            const sel = Number(c.dataset.val) === item.profundidad_cm;
+            c.classList.toggle('selected', sel);
+            c.setAttribute('aria-checked', sel ? 'true' : 'false');
+        });
+    }
+    actualizarHintTensiometroItem(uid);
+}
+
+function onInputCampoTensItem(uid, campo, valor) {
+    const item = TENS_LECTURAS.find(x => x.uid === uid);
+    if (!item) return;
+    item[campo] = valor;
+    if (campo === 'tension_kpa') {
+        actualizarHintTensiometroItem(uid);
+    }
+}
+
+function procesarFotoTensItem(inputEl, uid) {
+    const file = inputEl.files && inputEl.files[0];
+    const item = TENS_LECTURAS.find(x => x.uid === uid);
+    if (!file || !item) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 1400;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            item.foto_b64 = canvas.toDataURL('image/jpeg', 0.80);
+            item.foto_url_existente = '';
+            renderizarTarjetasTensiometros();
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function quitarFotoTensItem(uid) {
+    const item = TENS_LECTURAS.find(x => x.uid === uid);
+    if (!item) return;
+    item.foto_b64 = null;
+    item.foto_url_existente = '';
+    renderizarTarjetasTensiometros();
+}
+
+function actualizarBotonesCantidadTens() {
+    const n = TENS_LECTURAS.length;
+    const esEdicion = Boolean((document.getElementById('tens-id')?.value || '').trim());
+    const qtySec = document.getElementById('tens-qty-section');
+    if (qtySec) qtySec.classList.toggle('d-none', esEdicion);
+
+    document.querySelectorAll('#tens-qty-pills .tens-qty-btn[data-qty]').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.qty) === n);
     });
-    actualizarHintTensiometro();
+    const btnOtro = document.getElementById('btn-tens-add-otro');
+    if (btnOtro) {
+        btnOtro.classList.toggle('active', n > 4);
+        btnOtro.textContent = n > 4 ? `+ Otro (${n})` : '+ Otro';
+        btnOtro.disabled = n >= 8;
+    }
+    const btnGuardar = document.getElementById('btn-guardar-tens');
+    if (btnGuardar && !btnGuardar.disabled) {
+        if (esEdicion) {
+            btnGuardar.textContent = '💾 Actualizar Tensión';
+        } else {
+            btnGuardar.textContent = n === 1 ? '💾 Guardar Tensión' : `💾 Guardar ${n} Tensiómetros`;
+        }
+    }
+}
+
+function setCantidadTensiometros(n) {
+    const cant = Math.max(1, Math.min(8, Number(n) || 1));
+    while (TENS_LECTURAS.length < cant) {
+        TENS_LECTURAS.push(crearObjetoLecturaTens(sugerirSiguienteProfundidadTens()));
+    }
+    if (TENS_LECTURAS.length > cant) {
+        TENS_LECTURAS = TENS_LECTURAS.slice(0, cant);
+    }
+    renderizarTarjetasTensiometros();
+}
+
+function agregarTensiometroExtra() {
+    if (TENS_LECTURAS.length >= 8) {
+        mostrarToastSR('Máximo 8 tensiómetros por envío.', true);
+        return;
+    }
+    TENS_LECTURAS.push(crearObjetoLecturaTens(sugerirSiguienteProfundidadTens()));
+    renderizarTarjetasTensiometros();
+}
+
+function quitarTensiometroItem(uid) {
+    if (TENS_LECTURAS.length <= 1) return;
+    TENS_LECTURAS = TENS_LECTURAS.filter(x => x.uid !== uid);
+    renderizarTarjetasTensiometros();
+}
+
+function renderizarTarjetasTensiometros() {
+    const cont = document.getElementById('tens-lecturas-container');
+    if (!cont) return;
+    const esMulti = TENS_LECTURAS.length > 1;
+    const esc = s => String(s || '').replace(/"/g, '&quot;');
+
+    cont.innerHTML = TENS_LECTURAS.map((item, idx) => {
+        const num = idx + 1;
+        const profAct = Number(item.profundidad_cm || 15);
+        const fotoSrc = item.foto_b64 || item.foto_url_existente || '';
+        const profCardsHtml = TENS_PROFS_CATALOGO.map(p => {
+            const { min, max } = obtenerIdealTensiometro(p);
+            const isSel = profAct === p;
+            return `
+                <div class="prof-radio-card ${isSel ? 'selected' : ''}" data-val="${p}" role="radio" aria-checked="${isSel ? 'true' : 'false'}" onclick="seleccionarProfundidadTensItem('${item.uid}', ${p})">
+                    <span class="prof-dot"></span>
+                    <div>
+                        <div class="prof-title">${p} cm</div>
+                        <div class="prof-sub">Ideal: ${min} – ${max} kPa</div>
+                    </div>
+                    <span class="prof-sel-tag">ACTIVO</span>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="tens-unit-card ${esMulti ? 'multi-mode' : ''}" id="tens-card-${item.uid}">
+                ${esMulti ? `
+                    <div class="tens-unit-header">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary fs-6">💧 Tensiómetro #${num}</span>
+                            <span class="small text-muted fw-semibold">Lectura y foto individual</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold" onclick="quitarTensiometroItem('${item.uid}')" title="Quitar Tensiómetro #${num}">✕ Quitar</button>
+                    </div>
+                ` : ''}
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-uppercase text-secondary mb-1">
+                        ${esMulti ? `Profundidad Tensiómetro #${num} *` : 'Profundidad del Tensiómetro *'}
+                    </label>
+                    <div class="prof-radio-grid" id="tens-prof-grid-${item.uid}">
+                        ${profCardsHtml}
+                    </div>
+                </div>
+
+                <div class="row g-2 align-items-end">
+                    <div class="${esMulti ? 'col-6 col-md-4' : 'col-6 col-md-6'}">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                            <label class="form-label small fw-bold mb-0">Tensión #${num} (kPa / cb) *</label>
+                            <span class="small fw-semibold text-secondary" id="tens-hint-${item.uid}"></span>
+                        </div>
+                        <input type="number" step="0.1" id="tens-kpa-${item.uid}" class="form-control form-control-lg fw-bold"
+                               placeholder="Ej: 12.0" value="${esc(item.tension_kpa)}" required
+                               oninput="onInputCampoTensItem('${item.uid}', 'tension_kpa', this.value)">
+                    </div>
+
+                    ${esMulti ? `
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-bold mb-1">Cama / Punto #${num} (Opc.)</label>
+                        <select id="tens-cama-${item.uid}" class="form-select" style="min-height: 46px;"
+                                onchange="onInputCampoTensItem('${item.uid}', 'ubicacion_punto', this.value)">
+                            ${construirOpcionesCamaTensHtml(item.ubicacion_punto || '')}
+                        </select>
+                    </div>
+                    ` : ''}
+
+                    <div class="${esMulti ? 'col-12 col-md-5' : 'col-6 col-md-6'}">
+                        <label class="form-label small fw-bold mb-1">Foto ${esMulti ? `#${num}` : ''} (Opcional)</label>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <label class="btn btn-outline-primary fw-bold mb-0" style="min-height: 44px; display: inline-flex; align-items: center;" for="tens-foto-cam-${item.uid}">📷 Tomar Foto</label>
+                            <input type="file" id="tens-foto-cam-${item.uid}" accept="image/*" capture="environment" class="d-none" onchange="procesarFotoTensItem(this, '${item.uid}')">
+                            <label class="btn btn-outline-secondary fw-semibold mb-0" style="min-height: 44px; display: inline-flex; align-items: center;" for="tens-foto-gal-${item.uid}" title="Elegir de galería">🖼️</label>
+                            <input type="file" id="tens-foto-gal-${item.uid}" accept="image/*" class="d-none" onchange="procesarFotoTensItem(this, '${item.uid}')">
+                            ${fotoSrc ? `
+                                <img src="${fotoSrc}" class="tens-foto-mini" alt="Foto Tensiómetro #${num}" onclick="abrirFotoModal('${fotoSrc}', 'Tensiómetro #${num}')">
+                                <span class="small text-success fw-bold">✅ Lista</span>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="quitarFotoTensItem('${item.uid}')" title="Quitar foto">✕</button>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    ${esMulti ? `
+                    <div class="col-12 mt-2">
+                        <input type="text" class="form-control form-control-sm" value="${esc(item.observaciones)}"
+                               placeholder="Nota específica del Tensiómetro #${num} (opcional)..."
+                               oninput="onInputCampoTensItem('${item.uid}', 'observaciones', this.value)">
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    TENS_LECTURAS.forEach(item => actualizarHintTensiometroItem(item.uid));
+    actualizarBotonesCantidadTens();
 }
 
 function limpiarFormTensiometro() {
     document.getElementById('tens-id').value = '';
     document.getElementById('tens-form-titulo').textContent = '💧 Registro de Tensiometría';
     document.getElementById('btn-tens-cancelar-edit').classList.add('d-none');
-    ['tens-bloque-input', 'tens-bloque', 'tens-zona', 'tens-pm', 'tens-variedad', 'tens-edad', 'tens-punto', 'tens-kpa', 'tens-obs'].forEach(id => {
+    ['tens-bloque-input', 'tens-bloque', 'tens-zona', 'tens-pm', 'tens-variedad', 'tens-edad', 'tens-punto', 'tens-obs'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
-    seleccionarProfundidadTens(15);
+    TENS_LECTURAS = [crearObjetoLecturaTens(15)];
     cerrarComboBloque('tens');
     const selCamaT = document.getElementById('tens-punto');
     if (selCamaT) selCamaT.innerHTML = '<option value="">— Sin cama específica —</option>';
@@ -3409,6 +3740,7 @@ function limpiarFormTensiometro() {
     sincronizarTarjetasDesdeInputs('tens');
     renderizarSelectBloques('tens');
     quitarFotoForm('tens');
+    renderizarTarjetasTensiometros();
 }
 
 function editarTensiometro(item) {
@@ -3423,10 +3755,7 @@ function editarTensiometro(item) {
     document.getElementById('tens-edad').value = item.edad_semanas != null ? item.edad_semanas : '';
     const tp = document.getElementById('tens-punto');
     if (tp) tp.value = item.ubicacion_punto || '';
-    seleccionarProfundidadTens(item.profundidad_cm || 15);
-    document.getElementById('tens-kpa').value = item.tension_kpa != null ? item.tension_kpa : '';
     document.getElementById('tens-obs').value = item.observaciones || '';
-    document.getElementById('tens-bloque').value = item.codigo_bloque;
     const inpBT = document.getElementById('tens-bloque-input');
     if (inpBT) inpBT.value = item.codigo_bloque ? `Blq ${item.codigo_bloque}${item.producto_maestro ? ' · ' + item.producto_maestro : ''}` : '';
     renderizarSelectBloques('tens', '');
@@ -3434,6 +3763,13 @@ function editarTensiometro(item) {
     poblarDropdownVariedades('tens', b ? b.variedades : [], item.variedad || '', '—', Boolean(item.ubicacion_punto));
     cargarCamasDeBloque('tens', item.codigo_bloque, item.ubicacion_punto || '');
     sincronizarTarjetasDesdeInputs('tens');
+
+    const editCard = crearObjetoLecturaTens(item.profundidad_cm || 15);
+    editCard.tension_kpa = item.tension_kpa != null ? String(item.tension_kpa) : '';
+    editCard.ubicacion_punto = item.ubicacion_punto || '';
+    editCard.foto_url_existente = item.foto_url || '';
+    TENS_LECTURAS = [editCard];
+    renderizarTarjetasTensiometros();
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -3450,33 +3786,86 @@ async function guardarTensiometro(e) {
         mostrarToastSR('⚠️ Indica el Producto Maestro para este bloque.', true);
         return;
     }
-    const payload = {
-        id: document.getElementById('tens-id').value || null,
-        fecha: document.getElementById('tens-fecha').value,
-        codigo_bloque: blqVal,
-        zona: document.getElementById('tens-zona').value,
-        producto_maestro: pmVal,
-        variedad: document.getElementById('tens-variedad').value,
-        edad_semanas: document.getElementById('tens-edad').value,
-        ubicacion_punto: document.getElementById('tens-punto')?.value || '',
-        profundidad_cm: document.getElementById('tens-prof').value,
-        tension_kpa: document.getElementById('tens-kpa').value,
-        observaciones: document.getElementById('tens-obs').value,
-        foto_base64: FOTO_B64_TENS,
-    };
-    const resp = await fetch('/suelo-riego/api/tensiometros/guardar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-        mostrarToastSR(data.error || 'Error guardando tensión.', true);
-        return;
+
+    for (let i = 0; i < TENS_LECTURAS.length; i++) {
+        const tVal = String(TENS_LECTURAS[i].tension_kpa ?? '').trim();
+        if (tVal === '' || isNaN(parseFloat(tVal))) {
+            mostrarToastSR(`⚠️ Ingresa la tensión (kPa / cb) del Tensiómetro #${i + 1}.`, true);
+            document.getElementById(`tens-kpa-${TENS_LECTURAS[i].uid}`)?.focus();
+            return;
+        }
     }
-    mostrarToastSR(`✅ ${data.mensaje}`);
-    limpiarFormTensiometro();
-    cargarTablaTensiometros();
+
+    const editId = (document.getElementById('tens-id').value || '').trim() || null;
+    const puntoGeneral = document.getElementById('tens-punto')?.value || '';
+    const obsGeneral = document.getElementById('tens-obs').value || '';
+
+    let payload;
+    if (editId) {
+        const uno = TENS_LECTURAS[0];
+        payload = {
+            id: editId,
+            fecha: document.getElementById('tens-fecha').value,
+            codigo_bloque: blqVal,
+            zona: document.getElementById('tens-zona').value,
+            producto_maestro: pmVal,
+            variedad: document.getElementById('tens-variedad').value,
+            edad_semanas: document.getElementById('tens-edad').value,
+            ubicacion_punto: uno.ubicacion_punto || puntoGeneral,
+            profundidad_cm: uno.profundidad_cm,
+            tension_kpa: uno.tension_kpa,
+            observaciones: obsGeneral,
+            foto_base64: uno.foto_b64 || null,
+        };
+    } else {
+        payload = {
+            fecha: document.getElementById('tens-fecha').value,
+            codigo_bloque: blqVal,
+            zona: document.getElementById('tens-zona').value,
+            producto_maestro: pmVal,
+            variedad: document.getElementById('tens-variedad').value,
+            edad_semanas: document.getElementById('tens-edad').value,
+            ubicacion_punto: puntoGeneral,
+            observaciones: obsGeneral,
+            lecturas: TENS_LECTURAS.map(x => ({
+                profundidad_cm: x.profundidad_cm,
+                tension_kpa: x.tension_kpa,
+                ubicacion_punto: x.ubicacion_punto || puntoGeneral,
+                observaciones: x.observaciones || '',
+                foto_base64: x.foto_b64 || null,
+            })),
+        };
+    }
+
+    const btn = document.getElementById('btn-guardar-tens');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = TENS_LECTURAS.length > 1
+            ? `⏳ Guardando ${TENS_LECTURAS.length} tensiómetros...`
+            : '⏳ Guardando tensión...';
+    }
+    try {
+        const resp = await fetch('/suelo-riego/api/tensiometros/guardar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            mostrarToastSR(data.error || 'Error guardando tensión.', true);
+            return;
+        }
+        mostrarToastSR(`✅ ${data.mensaje}`);
+        limpiarFormTensiometro();
+        cargarTablaTensiometros();
+    } catch (err) {
+        mostrarToastSR('⚠️ Error de conexión al guardar tensiómetros. Tus datos siguen en pantalla, intenta de nuevo.', true);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            actualizarBotonesCantidadTens();
+        }
+    }
 }
 
 async function cargarTablaTensiometros() {
@@ -3500,7 +3889,7 @@ async function cargarTablaTensiometros() {
                 <td><strong>${r.codigo_bloque}</strong><div class="text-muted" style="font-size:0.74rem;">${r.zona || '—'}</div></td>
                 <td><strong>${r.producto_maestro}</strong><div class="text-muted" style="font-size:0.74rem;">${r.variedad || '—'}</div></td>
                 <td class="text-center">${r.edad_semanas != null ? `${r.edad_semanas} sem` : '—'}</td>
-                <td class="text-center"><span class="badge bg-secondary">${r.profundidad_cm} cm</span></td>
+                <td class="text-center"><span class="badge bg-secondary">${r.profundidad_cm} cm</span>${r.ubicacion_punto ? `<div class="text-muted" style="font-size:0.72rem;">${r.ubicacion_punto}</div>` : ''}</td>
                 <td class="text-center fw-bold">${Number(r.tension_kpa).toFixed(1)} kPa</td>
                 <td class="text-center"><span class="badge ${stCls}">${r.estado_humedad || '—'}</span></td>
                 <td class="text-center">${r.foto_url ? `<img src="${r.foto_url}" class="foto-thumb" onclick="abrirFotoModal('${r.foto_url}', 'Tensiómetro Bloque ${r.codigo_bloque}')">` : '—'}</td>
@@ -5235,7 +5624,7 @@ function renderizarTablaDetalleDashboard(rows, totalFiltrado = null, page = 1, p
                 <td><strong>${r.codigo_bloque}</strong> · ${r.zona || '—'}</td>
                 <td><strong>${r.producto_maestro}</strong> <span class="text-muted">${r.variedad || ''}</span></td>
                 <td class="text-center">${r.edad_semanas != null ? r.edad_semanas + ' sem' : '—'}</td>
-                <td class="text-center"><span class="badge bg-secondary">${r.profundidad_cm} cm</span></td>
+                <td class="text-center"><span class="badge bg-secondary">${r.profundidad_cm} cm</span>${r.ubicacion_punto ? `<div class="text-muted" style="font-size:0.72rem;">${r.ubicacion_punto}</div>` : ''}</td>
                 <td class="text-center fw-bold">${Number(r.tension_kpa).toFixed(1)} kPa</td>
                 <td class="text-center"><span class="badge ${stCls}">${r.estado_humedad || '—'}</span></td>
                 <td class="text-center">${r.dpv_kpa != null ? `<span class="badge bg-success-subtle text-success border">${Number(r.dpv_kpa).toFixed(2)}</span>` : '<span class="text-muted">—</span>'}</td>
@@ -6890,7 +7279,9 @@ async function guardarPruebaBaldeTecnico() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    renderizarTarjetasTensiometros();
     await inicializarCatalogo();
+    renderizarTarjetasTensiometros();
     cambiarVistaSR(VISTA_INICIAL);
     aplicarModoSondaUI();
     cargarHojasFisicasSonda();

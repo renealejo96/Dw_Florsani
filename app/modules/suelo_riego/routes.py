@@ -1012,17 +1012,108 @@ def api_guardar_tensiometro():
     pm = str(data.get('producto_maestro') or '').strip().upper()
     variedad = str(data.get('variedad') or '').strip().upper()
     edad = parse_int(data.get('edad_semanas'))
-    prof = parse_int(data.get('profundidad_cm')) or 15
     ubic = str(data.get('ubicacion_punto') or '').strip() or None
-    tension = parse_float(data.get('tension_kpa'))
-    obs = str(data.get('observaciones') or '').strip() or None
+    obs_general = str(data.get('observaciones') or '').strip() or None
 
     if not bloque or not pm:
         return jsonify({'ok': False, 'error': 'Debes indicar Bloque y Producto Maestro.'}), 400
+
+    ideales_tens = SueloIdealTensiometro.query.filter_by(activo=True).all()
+    finca_activa = _finca_activa()
+    finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
+    clima_dia = obtener_mapa_clima_diario(finca_st_map.get(finca_activa or 1, 'finca1')).get(fecha_obj)
+
+    # Modo multi-tensiómetro: 1 o más lecturas individuales (con su profundidad, tensión y foto) para el mismo bloque
+    lecturas_raw = data.get('lecturas')
+    if not rec_id and isinstance(lecturas_raw, list) and len(lecturas_raw) > 0:
+        nuevos_regs = []
+        resp_nombre = session.get('full_name') or session.get('username') or 'Técnico'
+        uid_ses = session.get('user_id')
+
+        for idx, it in enumerate(lecturas_raw, start=1):
+            if not isinstance(it, dict):
+                continue
+            prof_i = parse_int(it.get('profundidad_cm')) or 15
+            tension_i = parse_float(it.get('tension_kpa'))
+            if tension_i is None:
+                db.session.rollback()
+                return jsonify({
+                    'ok': False,
+                    'error': f'Ingresa la lectura (kPa / cb) del Tensiómetro #{idx}.',
+                }), 400
+
+            ubic_i = str(it.get('ubicacion_punto') or '').strip() or ubic
+            obs_i = str(it.get('observaciones') or '').strip()
+            if obs_i and obs_general:
+                obs_final = f'{obs_i} | {obs_general}'
+            else:
+                obs_final = obs_i or obs_general or None
+
+            estado_h, _, _ = evaluar_estado_tensiometro(tension_i, prof_i, ideales_tens)
+            reg_i = SueloLecturaTensiometro(
+                id_finca=finca_activa,
+                fecha=fecha_obj,
+                semana=sem_calc,
+                anio=anio_calc,
+                semana_num=sem_num_calc,
+                codigo_bloque=bloque,
+                zona=zona,
+                producto_maestro=pm,
+                variedad=variedad,
+                edad_semanas=edad,
+                profundidad_cm=prof_i,
+                ubicacion_punto=ubic_i,
+                tension_kpa=tension_i,
+                estado_humedad=estado_h,
+                observaciones=obs_final,
+                responsable=resp_nombre,
+                user_id=uid_ses,
+                origen='CAMPO',
+            )
+            if clima_dia:
+                if clima_dia.get('dpv_kpa') is not None:
+                    reg_i.dpv_kpa = clima_dia['dpv_kpa']
+                if clima_dia.get('precipitacion_mm') is not None:
+                    reg_i.precipitacion_mm = clima_dia['precipitacion_mm']
+
+            foto_b64_i = it.get('foto_base64')
+            if foto_b64_i:
+                nueva_foto = guardar_foto_evidencia(
+                    foto_base64=foto_b64_i,
+                    subcarpeta='tensiometros',
+                    prefijo=f'tens_{bloque}_p{prof_i}_n{idx}',
+                )
+                if nueva_foto:
+                    reg_i.foto_path = nueva_foto
+
+            db.session.add(reg_i)
+            nuevos_regs.append(reg_i)
+
+        if not nuevos_regs:
+            return jsonify({'ok': False, 'error': 'Agrega al menos una lectura de tensiómetro.'}), 400
+
+        db.session.commit()
+        n_guard = len(nuevos_regs)
+        msg_ok = (
+            f'Lectura de tensiómetro guardada (Bloque {bloque}).'
+            if n_guard == 1
+            else f'{n_guard} lecturas de tensiómetro guardadas (Bloque {bloque}).'
+        )
+        return jsonify({
+            'ok': True,
+            'guardados': n_guard,
+            'item': nuevos_regs[0].to_dict(),
+            'items': [r.to_dict() for r in nuevos_regs],
+            'mensaje': msg_ok,
+        })
+
+    prof = parse_int(data.get('profundidad_cm')) or 15
+    tension = parse_float(data.get('tension_kpa'))
+    obs = obs_general
+
     if tension is None:
         return jsonify({'ok': False, 'error': 'Ingresa la lectura del tensiómetro (kPa / cb).'}), 400
 
-    ideales_tens = SueloIdealTensiometro.query.filter_by(activo=True).all()
     estado_h, _, _ = evaluar_estado_tensiometro(tension, prof, ideales_tens)
 
     if rec_id:
@@ -1031,7 +1122,7 @@ def api_guardar_tensiometro():
             return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
     else:
         reg = SueloLecturaTensiometro(
-            id_finca=_finca_activa(),
+            id_finca=finca_activa,
             responsable=session.get('full_name') or session.get('username') or 'Técnico',
             user_id=session.get('user_id'),
             origen='CAMPO',
@@ -1054,13 +1145,12 @@ def api_guardar_tensiometro():
     reg.observaciones = obs
 
     # Enriquecer con DPV promedio del día y precipitación desde Estación Meteorológica local
-    finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
-    clima_dia = obtener_mapa_clima_diario(finca_st_map.get(reg.id_finca or 1, 'finca1')).get(fecha_obj)
-    if clima_dia:
-        if clima_dia.get('dpv_kpa') is not None:
-            reg.dpv_kpa = clima_dia['dpv_kpa']
-        if clima_dia.get('precipitacion_mm') is not None:
-            reg.precipitacion_mm = clima_dia['precipitacion_mm']
+    clima_reg = obtener_mapa_clima_diario(finca_st_map.get(reg.id_finca or 1, 'finca1')).get(fecha_obj)
+    if clima_reg:
+        if clima_reg.get('dpv_kpa') is not None:
+            reg.dpv_kpa = clima_reg['dpv_kpa']
+        if clima_reg.get('precipitacion_mm') is not None:
+            reg.precipitacion_mm = clima_reg['precipitacion_mm']
 
     foto_b64 = data.get('foto_base64')
     if foto_file or foto_b64:
@@ -1074,7 +1164,7 @@ def api_guardar_tensiometro():
             reg.foto_path = nueva_foto
 
     db.session.commit()
-    return jsonify({'ok': True, 'item': reg.to_dict(), 'mensaje': f'Lectura de tensiómetro guardada (Bloque {bloque}).'})
+    return jsonify({'ok': True, 'guardados': 1, 'item': reg.to_dict(), 'mensaje': f'Lectura de tensiómetro guardada (Bloque {bloque}).'})
 
 
 @suelo_riego_bp.route('/api/tensiometros/<int:rec_id>/eliminar', methods=['POST'])

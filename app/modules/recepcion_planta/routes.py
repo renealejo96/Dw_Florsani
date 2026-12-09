@@ -7,6 +7,7 @@ import base64
 import datetime
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from flask import (
@@ -1620,6 +1621,49 @@ def api_subir_foto_evidencia(pk):
         'mensaje': f'{len(creadas)} foto(s) guardada(s) correctamente.',
         'fotos_nuevas': creadas,
         'recepcion': serializar_recepcion(guia),
+    })
+
+
+@recepcion_planta_bp.route('/api/fotos/subir-parametro/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_subir_foto_parametro():
+    """Sube 1 sola foto comprimida de parámetro (evita 413 Request Entity Too Large en guardados masivos)."""
+    now_dt = get_local_now()
+    cod = re.sub(r'[^a-zA-Z0-9_-]', '', str(request.form.get('codigo') or ''))[:32]
+    contenido = None
+    ext = 'jpg'
+
+    archivo = request.files.get('foto')
+    if archivo and archivo.filename:
+        contenido = archivo.read()
+        ext_f = os.path.splitext(archivo.filename)[1].lstrip('.').lower()
+        if ext_f in ('jpg', 'jpeg', 'png', 'webp'):
+            ext = ext_f
+    else:
+        payload = request.get_json(silent=True) or {}
+        cod = re.sub(r'[^a-zA-Z0-9_-]', '', str(payload.get('codigo') or cod or 'param'))[:32]
+        foto_b64 = payload.get('foto_base64') or ''
+        if foto_b64 and isinstance(foto_b64, str) and ';base64,' in foto_b64:
+            formato, imgstr = foto_b64.split(';base64,', 1)
+            ext_b = formato.split('/')[-1].lower() if '/' in formato else 'jpg'
+            if ext_b in ('jpg', 'jpeg', 'png', 'webp'):
+                ext = ext_b
+            try:
+                contenido = base64.b64decode(imgstr)
+            except Exception:
+                return jsonify({'ok': False, 'error': 'Imagen base64 inválida.'}), 400
+
+    if not contenido:
+        return jsonify({'ok': False, 'error': 'No se recibió ninguna imagen.'}), 400
+
+    rel_dir = f"parametros/{now_dt.strftime('%Y/%m')}"
+    nombre_archivo = f"evid_{cod or 'param'}_{now_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.{ext}"
+    foto_path_rel = _save_evidence_bytes(rel_dir, nombre_archivo, contenido)
+    return jsonify({
+        'ok': True,
+        'foto_path': foto_path_rel,
+        'foto_url': f'/recepcion-planta/media/{foto_path_rel}',
     })
 
 
