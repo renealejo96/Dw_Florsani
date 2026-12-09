@@ -22,6 +22,7 @@ from app.extensions import db
 from app.modules.auth.routes import login_required, permission_required
 from app.modules.estacion_meteorologica.services.weather_service import obtener_precipitacion_semanal
 from app.shared.models import User
+from app.shared.utils import get_local_today
 from app.modules.suelo_riego import suelo_riego_bp
 from app.modules.suelo_riego.models import (
     SueloHojaEvidencia,
@@ -101,7 +102,7 @@ def _es_modo_operario_sr() -> bool:
 
 
 def _render_modulo(vista_inicial='conductividades'):
-    hoy = date.today()
+    hoy = get_local_today()
     semana_actual, _, _, _ = obtener_semana_por_fecha(hoy)
     es_admin = (session.get('role') == 'ADMIN')
     modo_operario = _es_modo_operario_sr()
@@ -170,7 +171,7 @@ def api_catalogo():
     if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
         return jsonify({'ok': False, 'error': 'Sin permisos para Suelo & Riego.'}), 403
 
-    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    fecha_param = parse_fecha(request.args.get('fecha')) or get_local_today()
     finca_param = parse_int(request.args.get('id_finca'))
     if finca_param is None:
         finca_param = 0 if session.get('role') == 'ADMIN' else _finca_activa()
@@ -307,7 +308,7 @@ def api_catalogo():
 @suelo_riego_bp.route('/api/semana-por-fecha')
 @login_required
 def api_semana_por_fecha():
-    f = parse_fecha(request.args.get('fecha')) or date.today()
+    f = parse_fecha(request.args.get('fecha')) or get_local_today()
     sem, anio, snum, sem_abs = obtener_semana_por_fecha(f)
     return jsonify({'ok': True, 'semana': sem, 'anio': anio, 'semana_num': snum, 'semana_abs': sem_abs})
 
@@ -318,7 +319,7 @@ def api_bloque_camas():
     if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
         return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
     blq = (request.args.get('bloque') or '').strip()
-    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    fecha_param = parse_fecha(request.args.get('fecha')) or get_local_today()
     finca_param = 0 if session.get('role') == 'ADMIN' else _finca_activa()
     camas = obtener_camas_por_bloque(blq, finca_id=finca_param, fecha_ref=fecha_param)
     return jsonify({'ok': True, 'bloque': normalizar_codigo_bloque(blq), 'camas': camas})
@@ -407,7 +408,7 @@ def api_guardar_conductividad():
         foto_file = None
 
     rec_id = parse_int(data.get('id'))
-    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    fecha_obj = parse_fecha(data.get('fecha')) or get_local_today()
     sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
 
     bloque = normalizar_codigo_bloque(data.get('codigo_bloque'))
@@ -535,7 +536,7 @@ def api_guardar_conductividades_lote():
     if not isinstance(filas, list) or not filas:
         return jsonify({'ok': False, 'error': 'No hay filas para guardar.'}), 400
 
-    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    fecha_obj = parse_fecha(data.get('fecha')) or get_local_today()
     sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
     tipo_muestra = normalizar_tipo_muestra(data.get('tipo_muestra') or 'SONDA')
     responsable = session.get('full_name') or session.get('username') or 'Técnico'
@@ -721,7 +722,7 @@ def api_goteros_bloques_por_tecnico():
     if not _user_has_perm('conductividades'):
         return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
 
-    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    fecha_param = parse_fecha(request.args.get('fecha')) or get_local_today()
     sem_param = (request.args.get('semana') or '').strip()
     if sem_param:
         sem_ref = sem_param
@@ -881,7 +882,7 @@ def api_subir_hoja_evidencia():
     if not files and not fotos_b64:
         return jsonify({'ok': False, 'error': 'Selecciona o toma al menos una foto de la hoja física.'}), 400
 
-    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    fecha_obj = parse_fecha(data.get('fecha')) or get_local_today()
     sem_calc, _, _, _ = obtener_semana_por_fecha(fecha_obj)
     tm = normalizar_tipo_muestra(data.get('tipo_muestra') or 'SONDA')
     zona = str(data.get('zona') or '').strip().upper()
@@ -1003,7 +1004,7 @@ def api_guardar_tensiometro():
         foto_file = None
 
     rec_id = parse_int(data.get('id'))
-    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    fecha_obj = parse_fecha(data.get('fecha')) or get_local_today()
     sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
 
     bloque = normalizar_codigo_bloque(data.get('codigo_bloque'))
@@ -1973,7 +1974,7 @@ def api_tensiometros_revision_diaria():
         .all()
         if r[0]
     ]
-    f_der = parse_fecha(request.args.get('fecha_der')) or (fechas_db[0] if fechas_db else date.today())
+    f_der = parse_fecha(request.args.get('fecha_der')) or (fechas_db[0] if fechas_db else get_local_today())
     f_izq = parse_fecha(request.args.get('fecha_izq')) or (
         fechas_db[1] if len(fechas_db) > 1 else (f_der - timedelta(days=1))
     )

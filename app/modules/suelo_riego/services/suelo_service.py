@@ -12,6 +12,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from sqlalchemy import text
 
 from app.extensions import db
+from app.shared.utils import get_local_today
 from app.modules.suelo_riego.models import (
     SueloIdealConductividad,
     SueloIdealTensiometro,
@@ -116,7 +117,7 @@ def normalizar_tipo_muestra(raw, permitir_todos=False):
 
 def obtener_semana_por_fecha(fecha_obj=None):
     """Devuelve (semana_yyww, anio, semana_num, semana_abs) usando dim_calendario_agricola con fallback ISO."""
-    f = fecha_obj or date.today()
+    f = fecha_obj or get_local_today()
     try:
         row = db.session.execute(
             text(
@@ -211,7 +212,7 @@ def obtener_catalogo_bloques(finca_id=None, fecha_ref=None):
     Cada bloque trae su zona intrínseca, producto maestro dominante, variedades activas
     y edad de la planta calculada en vivo para la fecha de referencia.
     """
-    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or date.today())
+    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
     bloques_map = {}
 
     try:
@@ -362,7 +363,7 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
     if not blq_limpio:
         return []
 
-    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or date.today())
+    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
     camas_map = {}
 
     try:

@@ -17,6 +17,11 @@ def get_local_now() -> datetime.datetime:
     """
     return datetime.datetime.now(LOCAL_TZ).replace(tzinfo=None)
 
+
+def get_local_today() -> datetime.date:
+    """Returns today's calendar date in Ecuador (America/Guayaquil, UTC-5)."""
+    return get_local_now().date()
+
 def format_local_datetime(dt, fmt="%Y-%m-%d %H:%M") -> str:
     """Safely formats a datetime object in local time."""
     if not dt:

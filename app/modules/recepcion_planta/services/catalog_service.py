@@ -128,13 +128,64 @@ PARAMETROS_INICIALES = [
 ]
 
 
+_ESQUEMA_ALIAS_VERIFICADO = False
+
+
+def asegurar_esquema_variedades_alias():
+    """
+    Migración automática e idempotente (ejecutada una sola vez por proceso)
+    para garantizar que existan `es_provisional`, `creado_en` y la tabla
+    `recepcion_variedad_alias` aunque el script SQL 11 no se haya corrido todavía.
+    """
+    global _ESQUEMA_ALIAS_VERIFICADO
+    if _ESQUEMA_ALIAS_VERIFICADO:
+        return
+    try:
+        db.session.execute(text("""
+            ALTER TABLE recepcion_variedad_catalogo
+                ADD COLUMN IF NOT EXISTS es_provisional BOOLEAN NOT NULL DEFAULT FALSE
+        """))
+        db.session.execute(text("""
+            ALTER TABLE recepcion_variedad_catalogo
+                ADD COLUMN IF NOT EXISTS creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        """))
+        db.session.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_recepcion_variedad_provisional
+                ON recepcion_variedad_catalogo (es_provisional)
+                WHERE es_provisional = TRUE
+        """))
+        db.session.execute(text("""
+            CREATE TABLE IF NOT EXISTS recepcion_variedad_alias (
+                id SERIAL PRIMARY KEY,
+                alias_nombre VARCHAR(140) NOT NULL,
+                variedad_oficial_id INTEGER NOT NULL
+                    REFERENCES recepcion_variedad_catalogo(id) ON DELETE CASCADE,
+                producto_maestro_nombre VARCHAR(120) NOT NULL DEFAULT '',
+                variedad_oficial_nombre VARCHAR(120) NOT NULL DEFAULT '',
+                creado_por VARCHAR(120) NOT NULL DEFAULT '',
+                creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT uq_recepcion_variedad_alias_nombre UNIQUE (alias_nombre)
+            )
+        """))
+        db.session.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_recepcion_alias_oficial
+                ON recepcion_variedad_alias (variedad_oficial_id)
+        """))
+        db.session.commit()
+        _ESQUEMA_ALIAS_VERIFICADO = True
+    except Exception:
+        db.session.rollback()
+
+
 def asegurar_semilla_catalogos():
     """
     Inicializa de forma idempotente (solo si las tablas están vacías):
-    1. Los 11 parámetros de calidad iniciales.
-    2. Los Productos Maestros y Variedades desde data/cosechas/MAESTRO_PROS.csv
+    1. Asegura esquema de variedades provisionales y alias.
+    2. Los 11 parámetros de calidad iniciales.
+    3. Los Productos Maestros y Variedades desde data/cosechas/MAESTRO_PROS.csv
        (y como respaldo desde cat_variedades_maestro del ERP).
     """
+    asegurar_esquema_variedades_alias()
     changed = False
 
     if RecepcionParametroCatalogo.query.count() == 0:

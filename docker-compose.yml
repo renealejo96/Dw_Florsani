@@ -27,7 +27,10 @@ services:
       -c checkpoint_completion_target=0.9
       -c wal_buffers=16MB
       -c synchronous_commit=off
+      -c timezone=America/Guayaquil
     environment:
+      TZ: America/Guayaquil
+      PGTZ: America/Guayaquil
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-florsani_prod_secure_2026}
       POSTGRES_DB: ${POSTGRES_DB:-florsani}
@@ -62,6 +65,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      TZ: America/Guayaquil
       PORT: ${APP_PORT:-8095}
       APP_PORT: ${APP_PORT:-8095}
       SECRET_KEY: ${SECRET_KEY:-florsani-erp-agricola-2026-vps}
@@ -105,6 +109,7 @@ services:
         condition: service_healthy
     command: ["python", "scripts/recolector_clima_postgres.py", "--loop", "--interval", "300"]
     environment:
+      TZ: America/Guayaquil
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-florsani_prod_secure_2026}@db:5432/${POSTGRES_DB:-florsani}}
       WEATHER_POLL_SECONDS: ${WEATHER_POLL_SECONDS:-300}
       FINCA1_API_KEY: ${FINCA1_API_KEY:-}

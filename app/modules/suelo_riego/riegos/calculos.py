@@ -5,6 +5,7 @@ Portado directamente desde el repositorio oficial `calculo_riegos`.
 """
 import datetime
 import re
+from app.shared.utils import get_local_today
 
 # Parámetros técnicos oficiales de la finca PYGAN
 AREA_CAMA_M2: float = 33.0          # m² por cama estándar
@@ -135,15 +136,15 @@ def calcular_registro_diario_mm(
 
 
 def yyww_actual() -> int:
-    """Retorna la semana ISO actual en formato YYWW (ej. 2649 o 2653)."""
-    hoy = datetime.date.today()
+    """Retorna la semana ISO actual en formato YYWW (ej. 2649 o 2653) en hora Ecuador (UTC-5)."""
+    hoy = get_local_today()
     iso_y, iso_w, _ = hoy.isocalendar()
     return (iso_y % 100) * 100 + iso_w
 
 
 def dia_actual_es() -> str:
-    """Retorna el día de la semana actual en español sin tilde (LUNES..DOMINGO)."""
-    return DIAS_SEMANA[datetime.date.today().weekday()]
+    """Retorna el día de la semana actual en español sin tilde (LUNES..DOMINGO) en hora Ecuador (UTC-5)."""
+    return DIAS_SEMANA[get_local_today().weekday()]
 
 
 def yyww_to_monday(yyww: int) -> datetime.date:

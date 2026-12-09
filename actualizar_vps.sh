@@ -73,10 +73,16 @@ fi
 echo ""
 echo "📥 [PASO B] Descargando últimos cambios desde GitHub (main)..."
 if [ -d .git ]; then
+    OLD_SCRIPT_HASH="$(sha256sum "$0" 2>/dev/null | awk '{print $1}' || true)"
     git fetch origin main
     git checkout main 2>/dev/null || true
     git reset --hard origin/main
     echo "   ✅ Código en commit: $(git rev-parse --short HEAD) — $(git log -1 --pretty=%s)"
+    NEW_SCRIPT_HASH="$(sha256sum "$0" 2>/dev/null | awk '{print $1}' || true)"
+    if [ "${REEXEC_DONE:-0}" != "1" ] && [ -n "$OLD_SCRIPT_HASH" ] && [ "$OLD_SCRIPT_HASH" != "$NEW_SCRIPT_HASH" ]; then
+        echo "   🔄 actualizar_vps.sh se actualizó en GitHub; continuando con la versión nueva (omitiendo respaldo repetido)..."
+        exec env SKIP_PASO_A=1 REEXEC_DONE=1 bash "$0" "$@"
+    fi
 fi
 
 echo ""
@@ -101,7 +107,7 @@ for sql_file in \
     sql/07_conductividades_tensiometria.sql \
     sql/08_estacion_meteorologica.sql \
     sql/09_riegos.sql \
-    sql/10_logistica_transporte.sql
+    sql/10_logistica_transporte.sql \
     sql/11_recepcion_variedades_alias.sql
 do
     if [ -f "$sql_file" ]; then
@@ -109,7 +115,7 @@ do
         docker exec -i dw_florsani_db psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" < "$sql_file" >/dev/null
     fi
 done
-echo "   ✅ Migraciones SQL 06..10 aplicadas sin errores."
+echo "   ✅ Migraciones SQL 06..11 aplicadas sin errores."
 
 echo ""
 echo "🚀 [PASO C] Levantando aplicación web (puerto ${APP_PORT}) y recolector meteorológico..."

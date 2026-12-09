@@ -14,6 +14,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import text
 
 from app.extensions import db
+from app.shared.utils import get_local_today
 from app.modules.estacion_meteorologica.services.local_weather_db import (
     STATION_ELEVATION_M,
     calcular_eto_fao56_desde_stats,
@@ -763,7 +764,7 @@ def obtener_estado_zonas_semana(semana: int, dia: str, zona_activa: str | None =
     """
     sem_i = int(semana)
     dia_n = normalizar_dia(dia)
-    hoy = date.today()
+    hoy = get_local_today()
     fecha_sel = yyww_dia_to_fecha(sem_i, dia_n)
 
     bloques = listar_bloques_activos()

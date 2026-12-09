@@ -3,13 +3,17 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PORT=8095
+    PORT=8095 \
+    TZ=America/Guayaquil
 
 WORKDIR /app
 
-# Herramientas mínimas de sistema (curl para healthcheck/diagnóstico)
+# Herramientas mínimas de sistema (curl para healthcheck + tzdata para hora oficial Ecuador UTC-5)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    tzdata \
+    && ln -snf /usr/share/zoneinfo/America/Guayaquil /etc/localtime \
+    && echo "America/Guayaquil" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
 
 # Instalar requerimientos de Python mediante ruedas binarias precompiladas
