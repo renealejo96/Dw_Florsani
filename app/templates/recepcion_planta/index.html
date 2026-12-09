@@ -7357,8 +7357,7 @@
                 if (btnSubVars) { btnSubVars.style.background = "#F1F5F9"; btnSubVars.style.color = "#334155"; }
                 renderizarPaso3Consolidado();
             } else if (numPaso === 4) {
-                cambiarVista("calidad");
-                if (p4) p4.style.display = "block";
+                cambiarVista("calidad", true);
                 renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
             }
@@ -7732,8 +7731,13 @@
                 if (pasoDestino === 4) {
                     document.getElementById("txt-modo-edicion").textContent =
                         `✏️ Calificando Calidad de ${r.producto_maestro} (Factura #${r.numero_factura || r.codigo_guia}).`;
+                    pasoActual = 4;
                     cambiarVista("calidad", true);
-                    irAPaso(4);
+                    actualizarBotonesBarraInferior();
+                    const p4El = document.getElementById("step-panel-4");
+                    if (p4El) {
+                        p4El.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
                 } else {
                     document.getElementById("txt-modo-edicion").textContent =
                         `✏️ Corrigiendo Conteo de Furgón de Factura #${r.numero_factura || r.codigo_guia} (${r.producto_maestro}).`;
