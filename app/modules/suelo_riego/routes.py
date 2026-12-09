@@ -79,9 +79,32 @@ def _finca_activa():
     return fid if fid > 0 else 1
 
 
+def _es_modo_operario_sr() -> bool:
+    """Devuelve True si el usuario es un operario enfocado en un solo módulo de llenado
+    (no ADMIN, sin dashboard gerencial y con <= 1 permiso explícito en Suelo & Riego).
+    Admin y Agrónomos multi-módulo ven el encabezado completo con todas las pestañas."""
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    user = db.session.get(User, uid)
+    if not user or not user.is_active:
+        return False
+    if user.role == 'ADMIN':
+        return False
+    if user.has_permission('dashboard_gerencial'):
+        return False
+    permisos_sr = [
+        p for p in ('conductividades', 'tensiometros', 'riegos', 'analisis_satelital')
+        if user.has_permission(p)
+    ]
+    return len(permisos_sr) <= 1
+
+
 def _render_modulo(vista_inicial='conductividades'):
     hoy = date.today()
     semana_actual, _, _, _ = obtener_semana_por_fecha(hoy)
+    es_admin = (session.get('role') == 'ADMIN')
+    modo_operario = _es_modo_operario_sr()
     return render_template(
         'suelo_riego/index.html',
         vista_inicial=vista_inicial,
@@ -89,7 +112,10 @@ def _render_modulo(vista_inicial='conductividades'):
         semana_actual=semana_actual,
         puede_conductividades=_user_has_perm('conductividades'),
         puede_tensiometros=_user_has_perm('tensiometros'),
-        es_admin=(session.get('role') == 'ADMIN'),
+        puede_riegos=_puede_riegos(),
+        puede_satelital=_puede_analisis_satelital(),
+        es_admin=es_admin,
+        modo_operario=modo_operario,
         responsable_sesion=(session.get('full_name') or session.get('username') or 'Técnico'),
         finca_activa=_finca_activa(),
         finca_nombre=session.get('finca_nombre') or 'Pyganflor',
@@ -341,6 +367,32 @@ def api_listar_conductividades():
     return jsonify({'ok': True, 'items': items, 'total': len(items)})
 
 
+def _validar_y_normalizar_cama(bloque, punto_raw, tipo_muestra, fecha_obj, cache=None):
+    """Valida que si se indicó una Cama en Sonda/Goteros, exista físicamente en el bloque."""
+    s = str(punto_raw or '').strip()
+    if not s:
+        return True, None, None
+    if tipo_muestra == 'PRUEBA_BALDE' and (s.upper().startswith('CUARTO ') or s.upper().startswith('TECNICO ') or s.upper().startswith('TÉCNICO ')):
+        return True, s, None
+
+    import re as _re
+    m = _re.fullmatch(r'(?:CAMA\s*)?(\d+)', s, flags=_re.IGNORECASE)
+    if not m:
+        return False, None, f'La cama "{s}" no es válida para el Bloque {bloque}. Escribe o elige una cama existente.'
+    num_cama = int(m.group(1))
+    if cache is None:
+        cache = {}
+    if bloque not in cache:
+        camas = obtener_camas_por_bloque(bloque, finca_id=0, fecha_ref=fecha_obj)
+        cache[bloque] = {int(c['num_cama']) for c in camas if c.get('num_cama') is not None}
+    validas = cache[bloque]
+    if validas and num_cama not in validas:
+        return False, None, f'La cama {num_cama} no existe en el Bloque {bloque} (camas válidas: {min(validas)} a {max(validas)}).'
+    if num_cama <= 0:
+        return False, None, f'La cama {num_cama} no es válida en el Bloque {bloque}.'
+    return True, f'Cama {num_cama}', None
+
+
 @suelo_riego_bp.route('/api/conductividades/guardar', methods=['POST'])
 @login_required
 def api_guardar_conductividad():
@@ -397,6 +449,13 @@ def api_guardar_conductividad():
 
     if not bloque:
         return jsonify({'ok': False, 'error': 'Debes seleccionar o escribir un Bloque.'}), 400
+    cat_validos = {str(b['codigo_bloque']).strip().upper() for b in obtener_catalogo_bloques(finca_id=0, fecha_ref=fecha_obj)}
+    if cat_validos and bloque not in cat_validos:
+        return jsonify({'ok': False, 'error': f'El bloque "{bloque}" no existe en el plano de la finca. Elige un bloque válido.'}), 400
+    cama_ok, punto_norm, cama_err = _validar_y_normalizar_cama(bloque, punto, tipo_muestra, fecha_obj)
+    if not cama_ok:
+        return jsonify({'ok': False, 'error': cama_err}), 400
+    punto = punto_norm
     if not pm:
         return jsonify({'ok': False, 'error': 'Debes indicar el Producto Maestro.'}), 400
     if ce is None and ph is None and nho2 is None and nho3 is None and aforo is None:
@@ -462,6 +521,303 @@ def api_guardar_conductividad():
     ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
     item = enriquecer_lectura_con_ideal(reg.to_dict(), ideales)
     return jsonify({'ok': True, 'item': item, 'mensaje': f'Lectura guardada (Bloque {bloque} · Sem {sem_calc}).'})
+
+
+@suelo_riego_bp.route('/api/conductividades/guardar-lote', methods=['POST'])
+@login_required
+def api_guardar_conductividades_lote():
+    """Guardado masivo en tabla PC para Sonda, Goteros (3 puntos + aforo + tipo) y Prueba de Balde."""
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    filas = data.get('filas') or []
+    if not isinstance(filas, list) or not filas:
+        return jsonify({'ok': False, 'error': 'No hay filas para guardar.'}), 400
+
+    fecha_obj = parse_fecha(data.get('fecha')) or date.today()
+    sem_calc, anio_calc, sem_num_calc, _ = obtener_semana_por_fecha(fecha_obj)
+    tipo_muestra = normalizar_tipo_muestra(data.get('tipo_muestra') or 'SONDA')
+    responsable = session.get('full_name') or session.get('username') or 'Técnico'
+    finca_id = _finca_activa()
+
+    # Catálogo vivo para autocompletar Zona / Producto / Variedad / Edad si el usuario solo escribió el Bloque
+    cat_list = obtener_catalogo_bloques(finca_id=0, fecha_ref=fecha_obj)
+    cat_map = {str(b['codigo_bloque']).strip().upper(): b for b in cat_list}
+
+    # Foto opcional de la hoja física (se guarda 1 sola vez y se enlaza a todas las filas + suelo_hoja_evidencia)
+    foto_path_lote = None
+    foto_b64 = data.get('foto_base64')
+    if foto_b64:
+        foto_path_lote = guardar_foto_evidencia(
+            foto_base64=foto_b64,
+            subcarpeta='hojas_sonda' if tipo_muestra == 'SONDA' else 'conductividades',
+            prefijo=f'hoja_{tipo_muestra.lower()}_{sem_calc}',
+        )
+
+    nuevos = []
+    errores = []
+    bloques_guardados = []
+    zonas_set = set()
+    camas_validas_cache = {}
+
+    for idx, row in enumerate(filas, start=1):
+        if not isinstance(row, dict):
+            continue
+        blq_raw = str(row.get('codigo_bloque') or '').strip()
+        ce = parse_float(row.get('ce'))
+        ce_inicio = parse_float(row.get('ce_inicio'))
+        ce_medio = parse_float(row.get('ce_medio'))
+        ce_final = parse_float(row.get('ce_final'))
+
+        ph = parse_float(row.get('ph'))
+        ph_inicio = parse_float(row.get('ph_inicio'))
+        ph_medio = parse_float(row.get('ph_medio'))
+        ph_final = parse_float(row.get('ph_final'))
+
+        nho2 = parse_float(row.get('nho2'))
+        nho3 = parse_float(row.get('nho3'))
+        aforo = parse_float(row.get('aforo'))
+        tipo_gotero = normalizar_tipo_gotero(row.get('tipo_gotero'))
+
+        if tipo_muestra == 'GOTEROS':
+            ce_p = calcular_promedio_tres_puntos(ce_inicio, ce_medio, ce_final)
+            if ce_p is not None:
+                ce = ce_p
+            ph_p = calcular_promedio_tres_puntos(ph_inicio, ph_medio, ph_final)
+            if ph_p is not None:
+                ph = ph_p
+        elif tipo_muestra == 'PRUEBA_BALDE':
+            # En Prueba de Balde NO se miden nitritos ni nitratos
+            nho2 = None
+            nho3 = None
+            ce_inicio = ce_medio = ce_final = None
+            ph_inicio = ph_medio = ph_final = None
+            aforo = None
+            tipo_gotero = None
+        else:
+            ce_inicio = ce_medio = ce_final = None
+            ph_inicio = ph_medio = ph_final = None
+            aforo = None
+            tipo_gotero = None
+
+        # Saltar filas completamente en blanco
+        if not blq_raw and ce is None and ph is None and nho2 is None and nho3 is None and aforo is None:
+            continue
+
+        bloque = normalizar_codigo_bloque(blq_raw)
+        if not bloque:
+            errores.append(f'Fila #{idx}: falta el código de Bloque.')
+            continue
+        if cat_map and bloque not in cat_map:
+            errores.append(f'Fila #{idx}: el bloque "{bloque}" no existe en el plano de la finca.')
+            continue
+        if ce is None and ph is None and nho2 is None and nho3 is None and aforo is None:
+            errores.append(f'Fila #{idx} (Blq {bloque}): ingresa al menos un valor medido.')
+            continue
+        for ph_v in (ph, ph_inicio, ph_medio, ph_final):
+            if ph_v is not None and not (0.0 <= ph_v <= 14.0):
+                errores.append(f'Fila #{idx} (Blq {bloque}): el pH ({ph_v}) debe estar entre 0 y 14.')
+                break
+        if aforo is not None and aforo < 0:
+            errores.append(f'Fila #{idx} (Blq {bloque}): el Aforo no puede ser negativo.')
+            continue
+
+        info = cat_map.get(bloque) or {}
+        zona = str(row.get('zona') or info.get('zona') or '').strip().upper()
+        pm = str(row.get('producto_maestro') or info.get('producto_maestro') or '').strip().upper()
+        variedad = str(row.get('variedad') or info.get('variedad_principal') or '').strip().upper()
+        edad = parse_int(row.get('edad_semanas'))
+        if edad is None and info.get('edad_semanas_sugerida') is not None:
+            edad = int(info['edad_semanas_sugerida'])
+        if not pm:
+            pm = 'SIN CULTIVO'
+
+        punto_raw = str(row.get('punto_muestreo') or '').strip()
+        cama_ok, punto, cama_err = _validar_y_normalizar_cama(
+            bloque, punto_raw, tipo_muestra, fecha_obj, cache=camas_validas_cache
+        )
+        if not cama_ok:
+            errores.append(f'Fila #{idx}: {cama_err}')
+            continue
+        obs = str(row.get('observaciones') or '').strip() or None
+
+        reg = SueloLecturaConductividad(
+            id_finca=finca_id,
+            fecha=fecha_obj,
+            semana=sem_calc,
+            anio=anio_calc,
+            semana_num=sem_num_calc,
+            codigo_bloque=bloque,
+            zona=zona,
+            producto_maestro=pm,
+            variedad=variedad,
+            edad_semanas=edad,
+            tipo_muestra=tipo_muestra,
+            punto_muestreo=punto,
+            ce=ce,
+            ce_inicio=ce_inicio,
+            ce_medio=ce_medio,
+            ce_final=ce_final,
+            ph=ph,
+            ph_inicio=ph_inicio,
+            ph_medio=ph_medio,
+            ph_final=ph_final,
+            nho2=nho2,
+            nho3=nho3,
+            aforo=aforo,
+            tipo_gotero=tipo_gotero,
+            foto_path=foto_path_lote,
+            observaciones=obs,
+            responsable=responsable,
+            user_id=session.get('user_id'),
+            origen='CAMPO',
+        )
+        db.session.add(reg)
+        nuevos.append(reg)
+        bloques_guardados.append(bloque)
+        if zona:
+            zonas_set.add(zona)
+
+    if errores:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': ' · '.join(errores[:5]), 'errores': errores}), 400
+    if not nuevos:
+        return jsonify({'ok': False, 'error': 'Escribe al menos una fila con Bloque y datos válidos.'}), 400
+
+    # Si adjuntó foto de hoja física, registrarla también en la galería suelo_hoja_evidencia
+    if foto_path_lote and tipo_muestra == 'SONDA':
+        hoja = SueloHojaEvidencia(
+            id_finca=finca_id,
+            fecha=fecha_obj,
+            semana=sem_calc,
+            tipo_muestra=tipo_muestra,
+            zona=', '.join(sorted(zonas_set))[:80],
+            bloques_ref=(str(data.get('bloques_ref') or '').strip() or (', '.join(dict.fromkeys(bloques_guardados))))[:200],
+            observaciones=f'Cargada junto con lote de {len(nuevos)} lecturas',
+            foto_path=foto_path_lote,
+            responsable=responsable,
+            user_id=session.get('user_id'),
+        )
+        db.session.add(hoja)
+
+    db.session.commit()
+    return jsonify({
+        'ok': True,
+        'guardados': len(nuevos),
+        'semana': sem_calc,
+        'items': [r.to_dict() for r in nuevos],
+        'mensaje': f'✅ {len(nuevos)} lectura(s) de {tipo_muestra.replace("_", " ")} guardadas en PostgreSQL (Sem {sem_calc}).',
+    })
+
+
+@suelo_riego_bp.route('/api/goteros-bloques-por-tecnico')
+@login_required
+def api_goteros_bloques_por_tecnico():
+    """
+    Para Prueba de Balde: agrupa por Técnico de Riego / Cuarto de Bombeo (C1..C5)
+    los bloques que fueron cargados en GOTEROS en la semana seleccionada (y todos los bloques del técnico).
+    """
+    if not _user_has_perm('conductividades'):
+        return jsonify({'ok': False, 'error': 'Sin permiso de Conductividades.'}), 403
+
+    fecha_param = parse_fecha(request.args.get('fecha')) or date.today()
+    sem_param = (request.args.get('semana') or '').strip()
+    if sem_param:
+        sem_ref = sem_param
+    else:
+        sem_ref, _, _, _ = obtener_semana_por_fecha(fecha_param)
+
+    cat_list = obtener_catalogo_bloques(finca_id=0, fecha_ref=fecha_param)
+    cat_map = {str(b['codigo_bloque']).strip().upper(): b for b in cat_list}
+
+    # Bloques cargados en GOTEROS para esa semana
+    got_rows = (
+        db.session.query(SueloLecturaConductividad.codigo_bloque)
+        .filter(
+            SueloLecturaConductividad.tipo_muestra == 'GOTEROS',
+            SueloLecturaConductividad.semana == sem_ref,
+        )
+        .distinct()
+        .all()
+    )
+    bloques_goteros_sem = {normalizar_codigo_bloque(r[0]) for r in got_rows if r[0]}
+
+    # Bloques que ya tienen PRUEBA_BALDE esa semana
+    balde_rows = (
+        db.session.query(SueloLecturaConductividad.codigo_bloque)
+        .filter(
+            SueloLecturaConductividad.tipo_muestra == 'PRUEBA_BALDE',
+            SueloLecturaConductividad.semana == sem_ref,
+        )
+        .distinct()
+        .all()
+    )
+    bloques_balde_sem = {normalizar_codigo_bloque(r[0]) for r in balde_rows if r[0]}
+
+    # Semanas disponibles con datos de GOTEROS (para selector rápido)
+    sems_got = [
+        r[0]
+        for r in db.session.query(SueloLecturaConductividad.semana)
+        .filter(SueloLecturaConductividad.tipo_muestra == 'GOTEROS')
+        .distinct()
+        .all()
+        if r[0]
+    ]
+    sems_got = sorted(set(sems_got + [sem_ref]), reverse=True)[:30]
+
+    # Agrupar por técnico de riego / cuarto de bombeo
+    import re as _re
+
+    def _nat_blq(s):
+        m = _re.match(r'^(\d+)(.*)$', str(s or ''))
+        return (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(s or ''))
+
+    por_tec = {}
+    for cod, info in cat_map.items():
+        tec = str(info.get('tecnico_riego') or '').strip().upper() or 'SIN_TECNICO'
+        entry = por_tec.setdefault(tec, {
+            'tecnico': tec,
+            'zonas': set(),
+            'bloques_goteros': [],
+            'todos_bloques': [],
+            'bloques_con_balde': [],
+        })
+        if info.get('zona'):
+            entry['zonas'].add(info['zona'])
+        b_item = {
+            'codigo_bloque': cod,
+            'zona': info.get('zona') or '',
+            'producto_maestro': info.get('producto_maestro') or '',
+            'variedad': info.get('variedad_principal') or '',
+            'edad_semanas': info.get('edad_semanas_sugerida'),
+            'tiene_goteros': cod in bloques_goteros_sem,
+            'tiene_balde': cod in bloques_balde_sem,
+        }
+        entry['todos_bloques'].append(b_item)
+        if cod in bloques_goteros_sem:
+            entry['bloques_goteros'].append(b_item)
+        if cod in bloques_balde_sem:
+            entry['bloques_con_balde'].append(cod)
+
+    tecnicos_out = []
+    for tec in sorted(por_tec.keys()):
+        e = por_tec[tec]
+        e['zonas'] = sorted(e['zonas'])
+        e['bloques_goteros'].sort(key=lambda x: _nat_blq(x['codigo_bloque']))
+        e['todos_bloques'].sort(key=lambda x: _nat_blq(x['codigo_bloque']))
+        e['bloques_con_balde'] = sorted(e['bloques_con_balde'], key=_nat_blq)
+        e['total_goteros'] = len(e['bloques_goteros'])
+        e['total_bloques'] = len(e['todos_bloques'])
+        tecnicos_out.append(e)
+
+    return jsonify({
+        'ok': True,
+        'semana': sem_ref,
+        'semanas_goteros': sems_got,
+        'total_bloques_goteros': len(bloques_goteros_sem),
+        'tecnicos': tecnicos_out,
+    })
 
 
 @suelo_riego_bp.route('/api/conductividades/<int:rec_id>/eliminar', methods=['POST'])
@@ -1979,6 +2335,7 @@ def riegos():
         puede_conductividades=_user_has_perm('conductividades'),
         puede_tensiometros=_user_has_perm('tensiometros'),
         puede_satelital=_puede_analisis_satelital(),
+        modo_operario=_es_modo_operario_sr(),
     )
 
 

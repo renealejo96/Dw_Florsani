@@ -11,7 +11,10 @@ import re
 import time
 import urllib.request
 
-from app.modules.recepcion_planta.services.catalog_service import cargar_maestro_pros
+from app.modules.recepcion_planta.services.catalog_service import (
+    cargar_maestro_pros,
+    obtener_mapa_alias_dinamicos,
+)
 
 MAPA_ALIAS_COMERCIALES = {
     # Códigos SN -> COD-S/N (HYPERICUM, NO Craspedia)
@@ -64,6 +67,7 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
     """
     pm_contexto = (pm_contexto or '').strip().upper()
     maestro_dict, _ = cargar_maestro_pros()
+    alias_dinamicos = obtener_mapa_alias_dinamicos()
 
     gemini_key = (os.environ.get('GEMINI_API_KEY') or '').strip()
     if not gemini_key or gemini_key.startswith('tu_api_key'):
@@ -249,6 +253,7 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
                 or (texto_limpio.startswith('SN') and len(texto_limpio) <= 4 and not texto_limpio.startswith('SNO'))
             )
 
+            alias_din_hit = alias_dinamicos.get(texto_leido) or alias_dinamicos.get(texto_limpio) or alias_dinamicos.get(var_ia)
             alias_match = MAPA_ALIAS_COMERCIALES.get(texto_leido) or MAPA_ALIAS_COMERCIALES.get(texto_limpio)
 
             es_sewel_ambiguo = (
@@ -267,7 +272,13 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
                     elif palabras_busq and all(p in cand for p in palabras_busq):
                         coincidencias_subcadena.append(cand)
 
-            if es_sewel_ambiguo:
+            if alias_din_hit and alias_din_hit['variedad'] in mapa_var_a_pm:
+                # Match verde directo usando alias oficial guardado tras fusión de variedad provisional
+                var_final = alias_din_hit['variedad']
+                pm_final = alias_din_hit['producto_maestro'] or mapa_var_a_pm[var_final]
+                sugerencias.append(var_final)
+                requiere_revision = False
+            elif es_sewel_ambiguo:
                 for cand_sw in ('RED SEWEL', 'SUNSET SEWET'):
                     if cand_sw in mapa_var_a_pm and cand_sw not in sugerencias:
                         sugerencias.append(cand_sw)

@@ -4,24 +4,26 @@
 
 {% block extra_css %}
 <style>
+    .cos-slicer-card {
+        overflow: visible !important;
+    }
     .slicer-menu {
-        min-width: 320px;
+        min-width: 300px;
         max-height: 340px;
-        overflow: auto;
+        overflow-y: auto;
         padding: 0.5rem;
+        z-index: 1080 !important;
     }
     .slicer-actions {
         position: sticky;
         top: 0;
         background: #fff;
         z-index: 2;
-        padding-bottom: 0.5rem;
+        padding-bottom: 0.45rem;
         border-bottom: 1px solid #e9ecef;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.45rem;
     }
-    .slicer-item {
-        padding: 0.25rem 0;
-    }
+    .slicer-item { padding: 0.22rem 0; }
     .pbi-option {
         display: flex;
         align-items: center;
@@ -32,14 +34,8 @@
         border: 1px solid transparent;
         transition: all 0.15s;
     }
-    .pbi-option:hover {
-        background: #f8f9fa;
-        border-color: #e9ecef;
-    }
-    .pbi-option.active {
-        background: #e8f5ee;
-        border-color: #b7e4cd;
-    }
+    .pbi-option:hover { background: #f8f9fa; border-color: #e9ecef; }
+    .pbi-option.active { background: #e8f5ee; border-color: #b7e4cd; }
     .pbi-check {
         width: 14px;
         height: 14px;
@@ -49,10 +45,7 @@
         flex: 0 0 14px;
         position: relative;
     }
-    .pbi-option.active .pbi-check {
-        border-color: #0c5d3f;
-        background: #0c5d3f;
-    }
+    .pbi-option.active .pbi-check { border-color: #0c5d3f; background: #0c5d3f; }
     .pbi-option.active .pbi-check::after {
         content: '';
         position: absolute;
@@ -64,23 +57,20 @@
         border-width: 0 2px 2px 0;
         transform: rotate(45deg);
     }
-    .pbi-label {
-        font-size: 0.88rem;
-        line-height: 1.2;
-    }
+    .pbi-label { font-size: 0.86rem; line-height: 1.2; font-weight: 600; color: #1e293b; }
     .week-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.4rem;
+        gap: 0.38rem;
     }
     .week-chip {
         border: 1px solid #ced4da;
         border-radius: 999px;
-        padding: 0.25rem 0.5rem;
+        padding: 0.22rem 0.45rem;
         text-align: center;
         cursor: pointer;
         background: #fff;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         user-select: none;
         transition: all 0.15s;
     }
@@ -90,41 +80,114 @@
         color: #0c5d3f;
         font-weight: 700;
     }
+
+    /* Tarjetas Bento Ejecutivas */
+    .cos-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 16px;
+        height: 100%;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        border-top: 3.5px solid #10b981;
+        transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .cos-kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+    }
+    .cos-kpi-card.accent-emerald { border-top-color: #059669; }
+    .cos-kpi-card.accent-blue { border-top-color: #0284c7; }
+    .cos-kpi-card.accent-amber { border-top-color: #d97706; }
+    .cos-kpi-card.accent-violet { border-top-color: #7c3aed; }
+    .cos-kpi-card.accent-rose { border-top-color: #e11d48; }
+    .cos-kpi-card.accent-teal { border-top-color: #0d9488; }
+    .cos-kpi-lbl {
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+    .cos-kpi-val {
+        font-size: 1.55rem;
+        font-weight: 900;
+        color: #0f172a;
+        line-height: 1.15;
+        margin: 4px 0 3px;
+        font-variant-numeric: tabular-nums;
+    }
+    .cos-kpi-sub {
+        font-size: 0.75rem;
+        color: #475569;
+        line-height: 1.3;
+    }
+    .cos-chart-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        height: 100%;
+    }
+    .cos-chart-title {
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+    .cos-progress {
+        height: 7px;
+        border-radius: 99px;
+        background: #e2e8f0;
+        overflow: hidden;
+        margin-top: 6px;
+    }
+    .cos-progress-fill {
+        height: 100%;
+        border-radius: 99px;
+        transition: width 0.35s ease;
+    }
+    @media (max-width: 575.98px) {
+        .cos-kpi-val { font-size: 1.2rem; }
+        .cos-kpi-card { padding: 11px 12px; }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0">
     <!-- Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-2 border-bottom">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-2 border-bottom">
         <div>
             <h2 class="h3 fw-bold mb-0 text-dark">
                 <i class="fa-solid fa-chart-pie text-primary me-2"></i>
-                Tablero Analítico de Cosecha
+                Tablero de Gestión de Cosechas
             </h2>
-            <p class="text-muted small mb-0">Segmentadores dinámicos tipo Power BI, curva de corte por semana y reportes detallados.</p>
+            <p class="text-muted small mb-0">Indicadores ejecutivos, última semana de corte, cumplimiento vs estimado, barras interactivas por cultivo y comparativa anual.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ url_for('cosechas.exportar_excel') }}" class="btn btn-outline-success btn-sm d-flex align-items-center gap-2 shadow-xs">
+            <a href="{{ url_for('cosechas.exportar_excel') }}" class="btn btn-outline-success btn-sm fw-bold d-flex align-items-center gap-2 shadow-xs">
                 <i class="fa-solid fa-file-excel"></i>
                 <span>Descargar Base Excel</span>
             </a>
         </div>
     </div>
 
-    <!-- Power BI Slicer Board Card with Plotly -->
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
-        <div class="card-header bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center">
+    <!-- Barra de Segmentadores (overflow: visible para que los desplegables nunca se corten) -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-3 cos-slicer-card">
+        <div class="card-header bg-dark text-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="border-radius: 14px 14px 0 0;">
             <div class="d-flex align-items-center gap-2">
-                <i class="fa-solid fa-chart-line text-warning"></i>
-                <span class="fw-bold">Tablero Semanal Interactivo (Plotly Engine)</span>
+                <i class="fa-solid fa-sliders text-warning"></i>
+                <span class="fw-bold small">Segmentadores Dinámicos de Cosecha</span>
             </div>
-            <span class="badge bg-secondary">Segmentador Multi-Filtro</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-warning text-dark fw-bold d-none" id="chip_filtro_activo" style="cursor:pointer;" title="Clic para quitar filtro de producto"></span>
+                <span class="badge bg-secondary" id="badge_productos_reportados">Cargando...</span>
+            </div>
         </div>
-        <div class="card-body p-4">
-            <!-- Slicers Row -->
-            <div class="row g-3 align-items-end mb-4">
-                <div class="col-12 col-sm-6 col-lg-2">
+        <div class="card-body p-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold text-secondary mb-1">
                         <i class="fa-solid fa-calendar me-1 text-info"></i> Año
                     </label>
@@ -134,116 +197,213 @@
                     </select>
                 </div>
 
-                <div class="col-12 col-sm-6 col-lg-3">
+                <div class="col-6 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">
                         <i class="fa-solid fa-boxes-stacked me-1 text-primary"></i> Producto Maestro
                     </label>
                     <div class="dropdown w-100">
-                        <button class="btn btn-outline-primary btn-sm dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerProducto" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                            <span>Seleccionar producto...</span>
+                        <button class="btn btn-outline-primary btn-sm fw-semibold dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerProducto" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <span>Todos los productos...</span>
                         </button>
-                        <div class="dropdown-menu slicer-menu shadow-sm" aria-labelledby="btnSlicerProducto">
+                        <div class="dropdown-menu slicer-menu shadow" aria-labelledby="btnSlicerProducto">
                             <div class="slicer-actions d-flex gap-2">
-                                <button type="button" class="btn btn-xs btn-success btn-sm py-0" id="producto_select_all">Todo</button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary btn-sm py-0" id="producto_clear">Limpiar</button>
+                                <button type="button" class="btn btn-success btn-sm py-0 px-2" id="producto_select_all">Todos</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="producto_clear">Limpiar</button>
                             </div>
                             <div id="producto_list"></div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-12 col-sm-6 col-lg-3">
+                <div class="col-6 col-sm-6 col-lg-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">
                         <i class="fa-solid fa-seedling me-1 text-success"></i> Variedad
                     </label>
                     <div class="dropdown w-100">
-                        <button class="btn btn-outline-primary btn-sm dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerVariedad" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                            <span>Seleccionar variedad...</span>
+                        <button class="btn btn-outline-primary btn-sm fw-semibold dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerVariedad" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <span>Todas las variedades...</span>
                         </button>
-                        <div class="dropdown-menu slicer-menu shadow-sm" aria-labelledby="btnSlicerVariedad">
+                        <div class="dropdown-menu slicer-menu shadow" aria-labelledby="btnSlicerVariedad">
                             <div class="slicer-actions d-flex gap-2">
-                                <button type="button" class="btn btn-xs btn-success btn-sm py-0" id="variedad_select_all">Todo</button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary btn-sm py-0" id="variedad_clear">Limpiar</button>
+                                <button type="button" class="btn btn-success btn-sm py-0 px-2" id="variedad_select_all">Todas</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="variedad_clear">Limpiar</button>
                             </div>
                             <div id="variedad_list"></div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-12 col-sm-6 col-lg-2">
+                <div class="col-6 col-sm-6 col-lg-2">
                     <label class="form-label small fw-semibold text-secondary mb-1">
                         <i class="fa-solid fa-calendar-week me-1 text-warning"></i> Semanas
                     </label>
                     <div class="dropdown w-100">
-                        <button class="btn btn-outline-primary btn-sm dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerSemana" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                            <span>Semanas...</span>
+                        <button class="btn btn-outline-primary btn-sm fw-semibold dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="btnSlicerSemana" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <span>Todas...</span>
                         </button>
-                        <div class="dropdown-menu slicer-menu shadow-sm" aria-labelledby="btnSlicerSemana">
+                        <div class="dropdown-menu slicer-menu shadow" aria-labelledby="btnSlicerSemana">
                             <div class="slicer-actions d-flex gap-2">
-                                <button type="button" class="btn btn-xs btn-success btn-sm py-0" id="semana_select_all">Todas</button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary btn-sm py-0" id="semana_clear">Limpiar</button>
+                                <button type="button" class="btn btn-success btn-sm py-0 px-2" id="semana_select_all">Todas</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="semana_clear">Limpiar</button>
                             </div>
                             <div id="semana_grid" class="week-grid"></div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-12 col-sm-6 col-lg-2 d-flex gap-2">
-                    <button type="button" class="btn btn-primary btn-sm flex-grow-1" id="aplicar_filtros_tablero">
+                <div class="col-12 col-lg-2 d-flex gap-2">
+                    <button type="button" class="btn btn-primary btn-sm fw-bold flex-grow-1" id="aplicar_filtros_tablero">
                         <i class="fa-solid fa-filter me-1"></i> Aplicar
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="limpiar_filtros_tablero" title="Restablecer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="limpiar_filtros_tablero" title="Restablecer filtros">
                         <i class="fa-solid fa-rotate-left"></i>
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
 
-            <!-- KPI Summary Cards (Bento Style) -->
-            <div class="row g-3 mb-4">
-                <div class="col-6 col-lg-3">
-                    <div class="kpi-tile kpi-accent-green">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="kpi-label"><i class="fa-solid fa-scissors text-success me-1"></i> Total Tallos</span>
-                            <span class="kpi-icon-badge kpi-icon-green" style="width:30px; height:30px; font-size: 0.85rem;"><i class="fa-solid fa-chart-simple"></i></span>
-                        </div>
-                        <div class="kpi-value text-success tabular-nums" id="kpi_total_tallos">0</div>
-                        <div class="kpi-subtext">Tallos filtrados (<span id="kpi_sub_anio" class="fw-bold text-success">2026</span>)</div>
+    <!-- 6 TARJETAS KPI EJECUTIVAS (2 filas de 3 en PC / 2x3 en móvil) -->
+    <div class="row g-3 mb-3">
+        <!-- KPI 1: Última Semana de Cosecha -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-emerald">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-bolt text-success me-1"></i> Última Semana (<span id="kpi_ult_sem_tag">—</span>)</span>
+                    <span class="badge bg-success-subtle text-success fw-bold" id="kpi_ult_var_badge">—</span>
+                </div>
+                <div class="cos-kpi-val text-success" id="kpi_ult_tallos">0</div>
+                <div class="cos-kpi-sub" id="kpi_ult_sub">Cargando última semana...</div>
+            </div>
+        </div>
+
+        <!-- KPI 2: Acumulado del Año vs Año Anterior -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-blue">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-scissors text-primary me-1"></i> Total Tallos (<span id="kpi_sub_anio">2026</span>)</span>
+                    <span class="badge bg-primary-subtle text-primary fw-bold" id="kpi_yoy_badge">—</span>
+                </div>
+                <div class="cos-kpi-val text-primary" id="kpi_total_tallos">0</div>
+                <div class="cos-kpi-sub" id="kpi_total_sub">0 semanas activas</div>
+            </div>
+        </div>
+
+        <!-- KPI 3: Cumplimiento vs Estimado -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-amber">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-bullseye text-warning me-1"></i> Cumplimiento vs Estimado</span>
+                    <span class="badge bg-warning-subtle text-dark fw-bold" id="kpi_est_sems_badge">—</span>
+                </div>
+                <div class="cos-kpi-val" style="color:#b45309;" id="kpi_cump_pct">—</div>
+                <div class="cos-kpi-sub" id="kpi_est_sub">Sin estimados en el periodo</div>
+                <div class="cos-progress"><div class="cos-progress-fill bg-warning" id="kpi_cump_bar" style="width:0%;"></div></div>
+            </div>
+        </div>
+
+        <!-- KPI 4: Promedio y Pico Semanal -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-rose">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-fire text-danger me-1"></i> Promedio y Pico Semanal</span>
+                    <span class="badge bg-danger-subtle text-danger fw-bold" id="kpi_pico_sem_badge">—</span>
+                </div>
+                <div class="cos-kpi-val text-danger" id="kpi_promedio_semanal">0</div>
+                <div class="cos-kpi-sub" id="kpi_pico_sub">Pico: <strong id="kpi_pico_semanal">0</strong> tallos</div>
+            </div>
+        </div>
+
+        <!-- KPI 5: Operación (Mallas, Tallos/Malla, Viajes/Día) -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-teal">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-boxes-packing text-info me-1"></i> Operación y Mallas</span>
+                    <span class="badge bg-info-subtle text-dark fw-bold" id="kpi_viajes_badge">—</span>
+                </div>
+                <div class="cos-kpi-val" style="color:#0f766e;" id="kpi_total_mallas">0</div>
+                <div class="cos-kpi-sub" id="kpi_mallas_sub">0 tallos/malla · 0 registros</div>
+            </div>
+        </div>
+
+        <!-- KPI 6: Cultivo y Variedad Líder -->
+        <div class="col-6 col-lg-4">
+            <div class="cos-kpi-card accent-violet">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="cos-kpi-lbl"><i class="fa-solid fa-trophy text-purple me-1" style="color:#7c3aed;"></i> Cultivo & Variedad Líder</span>
+                    <span class="badge bg-light text-dark border fw-bold" id="kpi_lider_pct">—</span>
+                </div>
+                <div class="cos-kpi-val text-truncate" style="color:#6d28d9; font-size:1.3rem;" id="kpi_prod_lider">—</div>
+                <div class="cos-kpi-sub text-truncate" id="kpi_var_lider_sub">Variedad #1: —</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GRÁFICAS PRINCIPALES: Curva/Barras Semanales (8 col) + Barras Producto Maestro estilo Dashboard Gerencial (4 col) -->
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-8">
+            <div class="cos-chart-card">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="cos-chart-title"><i class="fa-solid fa-chart-column text-success me-1"></i> Evolución Semanal de Cosecha vs Año Anterior y Estimado</div>
+                        <div class="small text-muted">Tallos semanales del periodo seleccionado · línea ámbar punteada indica Meta Estimada</div>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-success fw-bold" id="btn_modo_barras" onclick="cambiarModoCurva('bar')">📊 Barras</button>
+                        <button type="button" class="btn btn-outline-success fw-semibold" id="btn_modo_lineas" onclick="cambiarModoCurva('line')">📈 Líneas</button>
                     </div>
                 </div>
-                <div class="col-6 col-lg-3">
-                    <div class="kpi-tile kpi-accent-blue">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="kpi-label"><i class="fa-solid fa-calendar-week text-primary me-1"></i> Semanas</span>
-                            <span class="kpi-icon-badge kpi-icon-blue" style="width:30px; height:30px; font-size: 0.85rem;"><i class="fa-solid fa-calendar"></i></span>
-                        </div>
-                        <div class="kpi-value text-primary tabular-nums" id="kpi_total_semanas">0</div>
-                        <div class="kpi-subtext">Semanas activas en curva</div>
+                <div id="grafico_curva_semanal" style="min-height: 390px; width: 100%;"></div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-4">
+            <div class="cos-chart-card">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="cos-chart-title" id="titulo_barras_producto"><i class="fa-solid fa-chart-bar text-primary me-1"></i> Cosecha por Producto Maestro</div>
+                        <div class="small text-muted"><strong>Clic en una barra</strong> para filtrar el tablero</div>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-primary fw-bold" id="btn_prod_ult" onclick="cambiarModoBarrasProducto('ultima')">Últ. Sem</button>
+                        <button type="button" class="btn btn-outline-primary fw-semibold" id="btn_prod_acum" onclick="cambiarModoBarrasProducto('acumulado')">Año</button>
                     </div>
                 </div>
-                <div class="col-6 col-lg-3">
-                    <div class="kpi-tile kpi-accent-amber">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="kpi-label"><i class="fa-solid fa-calculator text-warning me-1"></i> Promedio</span>
-                            <span class="kpi-icon-badge kpi-icon-amber" style="width:30px; height:30px; font-size: 0.85rem;"><i class="fa-solid fa-chart-line"></i></span>
-                        </div>
-                        <div class="kpi-value text-warning tabular-nums" id="kpi_promedio_semanal">0</div>
-                        <div class="kpi-subtext">Tallos promedio / semana</div>
-                    </div>
-                </div>
-                <div class="col-6 col-lg-3">
-                    <div class="kpi-tile kpi-accent-rose">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="kpi-label"><i class="fa-solid fa-arrow-trend-up text-danger me-1"></i> Pico Semanal</span>
-                            <span class="kpi-icon-badge kpi-icon-rose" style="width:30px; height:30px; font-size: 0.85rem;"><i class="fa-solid fa-fire"></i></span>
-                        </div>
-                        <div class="kpi-value text-danger tabular-nums" id="kpi_pico_semanal">0</div>
-                        <div class="kpi-subtext">Máximo corte en una semana</div>
-                    </div>
+                <div style="height: 365px; position: relative;">
+                    <canvas id="chart_barras_producto"></canvas>
                 </div>
             </div>
+        </div>
+    </div>
 
-            <!-- Chart Div -->
-            <div id="grafico_curva_semanal" style="min-height: 400px; width: 100%;"></div>
+    <!-- GRÁFICAS SECUNDARIAS: Top 10 Variedades + Top 10 Bloques + Distribución por Día de Semana -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-lg-4">
+            <div class="cos-chart-card">
+                <div class="cos-chart-title mb-1"><i class="fa-solid fa-seedling text-success me-1"></i> Top 10 Variedades (Tallos)</div>
+                <div class="small text-muted mb-2">Variedades con mayor aporte en el filtro actual</div>
+                <div style="height: 290px; position: relative;">
+                    <canvas id="chart_top_variedades"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-4">
+            <div class="cos-chart-card">
+                <div class="cos-chart-title mb-1"><i class="fa-solid fa-layer-group text-info me-1"></i> Top 10 Bloques / Módulos</div>
+                <div class="small text-muted mb-2">Bloques más productivos del periodo filtrado</div>
+                <div style="height: 290px; position: relative;">
+                    <canvas id="chart_top_bloques"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-4">
+            <div class="cos-chart-card">
+                <div class="cos-chart-title mb-1"><i class="fa-solid fa-calendar-day text-warning me-1"></i> Distribución por Día de la Semana</div>
+                <div class="small text-muted mb-2">Volumen acumulado por día (carga de corte y postcosecha)</div>
+                <div style="height: 290px; position: relative;">
+                    <canvas id="chart_por_dia"></canvas>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -276,19 +436,18 @@
             </form>
 
             {% if mostrar_resultados %}
-            <div class="alert alert-light border d-flex justify-content-between align-items-center mb-4">
+            <div class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                 <div>
                     <i class="fa-solid fa-circle-check text-success me-2"></i>
                     Resultados desde <strong>{{ fecha_desde }}</strong> hasta <strong>{{ fecha_hasta }}</strong>:
                 </div>
-                <div class="d-flex gap-3">
+                <div class="d-flex gap-3 flex-wrap">
                     <span>Total Tallos: <strong>{{ total_tallos|format_number(0) }}</strong></span>
                     <span>Total Mallas: <strong>{{ total_mallas|format_number(0) }}</strong></span>
                     <span>Variedades: <strong>{{ variedades_unicas }}</strong></span>
                 </div>
             </div>
 
-            <!-- Variety Summary Table -->
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light text-uppercase text-secondary small">
@@ -325,8 +484,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<!-- Plotly JS library -->
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const btnAplicar = document.getElementById('aplicar_filtros_tablero');
@@ -337,8 +496,18 @@ document.addEventListener('DOMContentLoaded', function() {
     const productoList = document.getElementById('producto_list');
     const variedadList = document.getElementById('variedad_list');
     const semanaGrid = document.getElementById('semana_grid');
-
     const slicerAnio = document.getElementById('slicer_anio');
+
+    const PALETA_CULTIVOS = [
+        '#059669', '#0284c7', '#d97706', '#7c3aed', '#e11d48',
+        '#0d9488', '#4f46e5', '#ea580c', '#16a34a', '#2563eb',
+        '#9333ea', '#0891b2', '#ca8a04'
+    ];
+
+    let chartProdInst = null;
+    let chartVarInst = null;
+    let chartBlqInst = null;
+    let chartDiaInst = null;
 
     let state = {
         aniosDisponibles: [2026, 2025],
@@ -350,12 +519,20 @@ document.addEventListener('DOMContentLoaded', function() {
         productosConVariedades: {},
         selectedProductos: new Set(),
         selectedVariedades: new Set(),
-        selectedSemanas: new Set()
+        selectedSemanas: new Set(),
+        modoCurva: 'bar',          // 'bar' | 'line'
+        modoBarrasProd: 'ultima',  // 'ultima' | 'acumulado'
+        lastData: null,
     };
 
+    function fmtNum(v, dec = 0) {
+        return Number(v || 0).toLocaleString('es-EC', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
     function formatSlicerTitle(base, selectedCount, totalCount) {
-        if (selectedCount === 0) return `${base}: ninguno`;
-        if (selectedCount === totalCount) return `${base}: todos (${totalCount})`;
+        if (selectedCount === 0 || selectedCount === totalCount) {
+            return `${base}: Todos (${totalCount})`;
+        }
         return `${base}: ${selectedCount} selec.`;
     }
 
@@ -363,6 +540,17 @@ document.addEventListener('DOMContentLoaded', function() {
         if (btnSlicerProducto) btnSlicerProducto.innerHTML = `<span>${formatSlicerTitle('Producto', state.selectedProductos.size, state.productosDisponibles.length)}</span>`;
         if (btnSlicerVariedad) btnSlicerVariedad.innerHTML = `<span>${formatSlicerTitle('Variedad', state.selectedVariedades.size, state.variedadesDisponibles.length)}</span>`;
         if (btnSlicerSemana) btnSlicerSemana.innerHTML = `<span>${formatSlicerTitle('Semanas', state.selectedSemanas.size, state.semanasDisponibles.length)}</span>`;
+
+        const chip = document.getElementById('chip_filtro_activo');
+        if (chip) {
+            if (state.selectedProductos.size > 0) {
+                const arr = Array.from(state.selectedProductos);
+                chip.textContent = `🔍 ${arr.length <= 2 ? arr.join(' + ') : arr.length + ' cultivos'} ✕`;
+                chip.classList.remove('d-none');
+            } else {
+                chip.classList.add('d-none');
+            }
+        }
     }
 
     function getVariedadesPermitidasPorProducto() {
@@ -382,16 +570,10 @@ document.addEventListener('DOMContentLoaded', function() {
         state.productosDisponibles.forEach((producto) => {
             const wrapper = document.createElement('div');
             wrapper.className = `slicer-item pbi-option ${state.selectedProductos.has(producto) ? 'active' : ''}`;
-            wrapper.innerHTML = `
-                <span class="pbi-check"></span>
-                <span class="pbi-label">${producto}</span>
-            `;
+            wrapper.innerHTML = `<span class="pbi-check"></span><span class="pbi-label">${producto}</span>`;
             wrapper.addEventListener('click', () => {
-                if (state.selectedProductos.has(producto)) {
-                    state.selectedProductos.delete(producto);
-                } else {
-                    state.selectedProductos.add(producto);
-                }
+                if (state.selectedProductos.has(producto)) state.selectedProductos.delete(producto);
+                else state.selectedProductos.add(producto);
                 renderVariedadSlicer();
                 renderProductoSlicer();
                 updateSlicerTitles();
@@ -403,26 +585,16 @@ document.addEventListener('DOMContentLoaded', function() {
     function renderVariedadSlicer() {
         if (!variedadList) return;
         const permitidas = getVariedadesPermitidasPorProducto();
-        state.selectedVariedades = new Set(
-            Array.from(state.selectedVariedades).filter((v) => permitidas.has(v))
-        );
-
+        state.selectedVariedades = new Set(Array.from(state.selectedVariedades).filter((v) => permitidas.has(v)));
         variedadList.innerHTML = '';
         state.variedadesDisponibles.forEach((variedad) => {
             if (!permitidas.has(variedad)) return;
-
             const wrapper = document.createElement('div');
             wrapper.className = `slicer-item pbi-option ${state.selectedVariedades.has(variedad) ? 'active' : ''}`;
-            wrapper.innerHTML = `
-                <span class="pbi-check"></span>
-                <span class="pbi-label">${variedad}</span>
-            `;
+            wrapper.innerHTML = `<span class="pbi-check"></span><span class="pbi-label">${variedad}</span>`;
             wrapper.addEventListener('click', () => {
-                if (state.selectedVariedades.has(variedad)) {
-                    state.selectedVariedades.delete(variedad);
-                } else {
-                    state.selectedVariedades.add(variedad);
-                }
+                if (state.selectedVariedades.has(variedad)) state.selectedVariedades.delete(variedad);
+                else state.selectedVariedades.add(variedad);
                 renderVariedadSlicer();
                 updateSlicerTitles();
             });
@@ -438,11 +610,8 @@ document.addEventListener('DOMContentLoaded', function() {
             chip.className = `week-chip ${state.selectedSemanas.has(semana) ? 'active' : ''}`;
             chip.textContent = semana;
             chip.addEventListener('click', () => {
-                if (state.selectedSemanas.has(semana)) {
-                    state.selectedSemanas.delete(semana);
-                } else {
-                    state.selectedSemanas.add(semana);
-                }
+                if (state.selectedSemanas.has(semana)) state.selectedSemanas.delete(semana);
+                else state.selectedSemanas.add(semana);
                 chip.classList.toggle('active', state.selectedSemanas.has(semana));
                 updateSlicerTitles();
             });
@@ -452,103 +621,389 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function actualizarKpis(kpis, anio) {
         const k = kpis || {};
-        const total = k.total_tallos || 0;
-        const semanas = k.total_semanas || 0;
-        const promedio = k.promedio_semanal || 0;
-        const pico = k.pico_semanal || 0;
+        // 1. Última semana
+        const ult = k.ultima_semana;
+        if (ult) {
+            document.getElementById('kpi_ult_sem_tag').textContent = `Sem ${String(ult.semana).padStart(2, '0')}`;
+            document.getElementById('kpi_ult_tallos').textContent = fmtNum(ult.total_tallos);
+            const vBadge = document.getElementById('kpi_ult_var_badge');
+            if (ult.variacion_pct !== null && ult.variacion_pct !== undefined) {
+                const pos = ult.variacion_pct >= 0;
+                vBadge.className = `badge fw-bold ${pos ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`;
+                vBadge.textContent = `${pos ? '▲ +' : '▼ '}${ult.variacion_pct}% vs S${String(ult.anterior_semana).padStart(2, '0')}`;
+            } else {
+                vBadge.className = 'badge bg-light text-muted border';
+                vBadge.textContent = 'Sin sem. previa';
+            }
+            const estPart = ult.estimado_tallos > 0 ? ` · Est: ${ult.cumplimiento_pct}%` : '';
+            document.getElementById('kpi_ult_sub').textContent = `${fmtNum(ult.mallas)} mallas · ${fmtNum(ult.registros)} reg.${estPart}`;
+        } else {
+            document.getElementById('kpi_ult_sem_tag').textContent = '—';
+            document.getElementById('kpi_ult_tallos').textContent = '0';
+            document.getElementById('kpi_ult_var_badge').textContent = '—';
+            document.getElementById('kpi_ult_sub').textContent = 'Sin cosechas en este filtro';
+        }
 
-        document.getElementById('kpi_total_tallos').textContent = total.toLocaleString('es-EC');
-        document.getElementById('kpi_total_semanas').textContent = semanas.toLocaleString('es-EC');
-        document.getElementById('kpi_promedio_semanal').textContent = promedio.toLocaleString('es-EC', { maximumFractionDigits: 1 });
-        document.getElementById('kpi_pico_semanal').textContent = pico.toLocaleString('es-EC');
-        
-        const subAnio = document.getElementById('kpi_sub_anio');
-        if (subAnio) subAnio.textContent = anio || state.selectedAnio;
+        // 2. Acumulado Año + YoY
+        document.getElementById('kpi_sub_anio').textContent = anio || state.selectedAnio;
+        document.getElementById('kpi_total_tallos').textContent = fmtNum(k.total_tallos);
+        document.getElementById('kpi_total_sub').textContent = `${fmtNum(k.total_semanas)} semanas activas · ${fmtNum(k.dias_cosecha)} días de corte`;
+        const yoyB = document.getElementById('kpi_yoy_badge');
+        if (k.yoy_pct !== null && k.yoy_pct !== undefined) {
+            const pos = k.yoy_pct >= 0;
+            yoyB.className = `badge fw-bold ${pos ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`;
+            yoyB.textContent = `${pos ? '▲ +' : '▼ '}${k.yoy_pct}% vs ${state.anioComparativo}`;
+        } else {
+            yoyB.className = 'badge bg-light text-muted border';
+            yoyB.textContent = `Ref ${state.anioComparativo}: s/d`;
+        }
+
+        // 3. Cumplimiento vs Estimado
+        const bar = document.getElementById('kpi_cump_bar');
+        if (k.cumplimiento_global_pct !== null && k.cumplimiento_global_pct !== undefined) {
+            const pct = Number(k.cumplimiento_global_pct);
+            document.getElementById('kpi_cump_pct').textContent = `${pct.toFixed(1)}%`;
+            document.getElementById('kpi_est_sems_badge').textContent = `${k.semanas_con_estimado} sem. con meta`;
+            const br = Number(k.brecha_estimado || 0);
+            document.getElementById('kpi_est_sub').textContent = `Meta: ${fmtNum(k.estimado_total)} · Brecha: ${br >= 0 ? '+' : ''}${fmtNum(br)}`;
+            bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+            bar.className = `cos-progress-fill ${pct >= 95 ? 'bg-success' : (pct >= 80 ? 'bg-warning' : 'bg-danger')}`;
+        } else {
+            document.getElementById('kpi_cump_pct').textContent = 'S/E';
+            document.getElementById('kpi_est_sems_badge').textContent = 'Sin meta';
+            document.getElementById('kpi_est_sub').textContent = 'Carga estimados semanales para ver %';
+            bar.style.width = '0%';
+        }
+
+        // 4. Promedio y Pico
+        document.getElementById('kpi_promedio_semanal').textContent = fmtNum(k.promedio_semanal, 0);
+        document.getElementById('kpi_pico_semanal').textContent = fmtNum(k.pico_semanal);
+        document.getElementById('kpi_pico_sem_badge').textContent = k.pico_semana ? `Pico: Sem ${String(k.pico_semana).padStart(2, '0')}` : '—';
+
+        // 5. Operación y Mallas
+        document.getElementById('kpi_total_mallas').textContent = `${fmtNum(k.total_mallas)} mallas`;
+        document.getElementById('kpi_mallas_sub').textContent = `${fmtNum(k.tallos_por_malla, 1)} tallos/malla · ${fmtNum(k.total_registros)} registros`;
+        document.getElementById('kpi_viajes_badge').textContent = `${fmtNum(k.promedio_viajes_dia, 1)} viajes/día`;
+
+        // 6. Líder
+        if (k.producto_lider) {
+            document.getElementById('kpi_prod_lider').textContent = k.producto_lider.producto;
+            document.getElementById('kpi_lider_pct').textContent = `${k.producto_lider.pct}% del total`;
+        } else {
+            document.getElementById('kpi_prod_lider').textContent = '—';
+            document.getElementById('kpi_lider_pct').textContent = '—';
+        }
+        document.getElementById('kpi_var_lider_sub').textContent = k.variedad_lider
+            ? `Variedad #1: ${k.variedad_lider.variedad} (${fmtNum(k.variedad_lider.tallos)} · ${k.variedad_lider.pct}%)`
+            : 'Variedad #1: —';
     }
 
-    function renderGrafico(curvaSemanal, anioActivo, anioComparativo) {
-        const xLabels = curvaSemanal.map((item) => `Sem ${String(item.semana).padStart(2, '0')}`);
+    function renderGraficoCurva(curvaSemanal, anioActivo, anioComparativo) {
+        const xLabels = curvaSemanal.map((item) => `S${String(item.semana).padStart(2, '0')}`);
         const yActual = curvaSemanal.map((item) => item.total_tallos || 0);
-        const yAnterior = curvaSemanal.map((item) => item.tallos_anterior !== undefined ? item.tallos_anterior : null);
+        const yAnterior = curvaSemanal.map((item) => item.tallos_anterior || 0);
+        const yEstimado = curvaSemanal.map((item) => item.estimado_tallos > 0 ? item.estimado_tallos : null);
+        const hayEstimado = yEstimado.some((v) => v !== null);
+        const esBar = state.modoCurva === 'bar';
 
-        // Línea 1: Año Seleccionado (ej. 2026 - Año Actual)
-        const traceActual = {
-            name: `Cosecha ${anioActivo} (${anioActivo === 2026 ? 'Año Actual' : anioActivo})`,
-            x: xLabels,
-            y: yActual,
-            type: 'scatter',
-            mode: 'lines+markers',
-            line: {
-                color: '#10b981',
-                width: 3.2,
-                shape: 'spline',
-                smoothing: 0.35
-            },
-            marker: {
-                color: '#10b981',
-                size: 6,
-                line: { color: '#ffffff', width: 1.5 }
-            },
-            fill: 'tozeroy',
-            fillcolor: 'rgba(16, 185, 129, 0.08)',
-            hovertemplate: `<b>%{x} · ${anioActivo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
-        };
+        const traces = [];
+        if (esBar) {
+            traces.push({
+                name: `Cosecha ${anioActivo}`,
+                x: xLabels,
+                y: yActual,
+                type: 'bar',
+                marker: { color: '#10b981', borderRadius: 4 },
+                hovertemplate: `<b>%{x} · ${anioActivo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
+            });
+            traces.push({
+                name: `Año ${anioComparativo}`,
+                x: xLabels,
+                y: yAnterior,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: '#6366f1', width: 2.2, dash: 'dot', shape: 'spline' },
+                marker: { size: 4.5, color: '#6366f1' },
+                hovertemplate: `<b>%{x} · ${anioComparativo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
+            });
+        } else {
+            traces.push({
+                name: `Cosecha ${anioActivo}`,
+                x: xLabels,
+                y: yActual,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: '#10b981', width: 3, shape: 'spline', smoothing: 0.35 },
+                marker: { color: '#10b981', size: 6, line: { color: '#ffffff', width: 1.5 } },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(16, 185, 129, 0.10)',
+                hovertemplate: `<b>%{x} · ${anioActivo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
+            });
+            traces.push({
+                name: `Año ${anioComparativo}`,
+                x: xLabels,
+                y: yAnterior,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: '#6366f1', width: 2, dash: 'dash', shape: 'spline', smoothing: 0.35 },
+                marker: { color: '#6366f1', size: 4.5 },
+                hovertemplate: `<b>%{x} · ${anioComparativo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
+            });
+        }
 
-        // Línea 2: Año Comparativo por Defecto (ej. 2025 - Año Anterior)
-        const traceAnterior = {
-            name: `Cosecha ${anioComparativo} (Año Anterior)`,
-            x: xLabels,
-            y: yAnterior,
-            type: 'scatter',
-            mode: 'lines+markers',
-            line: {
-                color: '#6366f1',
-                width: 2.2,
-                dash: 'dash',
-                shape: 'spline',
-                smoothing: 0.35
-            },
-            marker: {
-                color: '#6366f1',
-                size: 5,
-                line: { color: '#ffffff', width: 1 }
-            },
-            hovertemplate: `<b>%{x} · ${anioComparativo}</b><br>Tallos: <b>%{y:,}</b><extra></extra>`
-        };
+        if (hayEstimado) {
+            traces.push({
+                name: '🎯 Meta Estimada',
+                x: xLabels,
+                y: yEstimado,
+                type: 'scatter',
+                mode: 'lines+markers',
+                connectgaps: false,
+                line: { color: '#f59e0b', width: 2.5, dash: 'dashdot' },
+                marker: { color: '#d97706', size: 6, symbol: 'diamond' },
+                hovertemplate: `<b>%{x} · Estimado</b><br>Meta: <b>%{y:,}</b><extra></extra>`
+            });
+        }
 
         const layout = {
-            margin: { l: 65, r: 25, t: 40, b: 50 },
+            margin: { l: 62, r: 16, t: 32, b: 42 },
             paper_bgcolor: '#ffffff',
             plot_bgcolor: '#ffffff',
+            barmode: 'group',
             font: { family: 'Plus Jakarta Sans, Inter, sans-serif', color: '#334155' },
-            legend: {
-                orientation: 'h',
-                x: 0,
-                y: 1.12,
-                font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }
-            },
-            hoverlabel: {
-                bgcolor: '#0f172a',
-                font: { family: 'Fira Code', color: '#ffffff', size: 12 },
-                bordercolor: '#334155'
-            },
-            xaxis: {
-                title: { text: 'Semana Agrícola (1 a 52)', font: { family: 'Plus Jakarta Sans', size: 12, weight: '600', color: '#475569' } },
-                tickfont: { family: 'Fira Code', size: 10, color: '#64748b' },
-                showgrid: true,
-                gridcolor: '#f8fafc'
-            },
-            yaxis: {
-                title: { text: 'Tallos Cosechados', font: { family: 'Plus Jakarta Sans', size: 12, weight: '600', color: '#475569' } },
-                tickfont: { family: 'Fira Code', size: 11, color: '#64748b' },
-                separatethousands: true,
-                showgrid: true,
-                gridcolor: '#f1f5f9'
-            }
+            legend: { orientation: 'h', x: 0, y: 1.12, font: { size: 11 } },
+            hoverlabel: { bgcolor: '#0f172a', font: { color: '#ffffff', size: 12 } },
+            xaxis: { tickfont: { size: 10, color: '#64748b' }, showgrid: false },
+            yaxis: { separatethousands: true, gridcolor: '#f1f5f9', tickfont: { size: 11, color: '#64748b' } },
         };
-
-        Plotly.newPlot('grafico_curva_semanal', [traceActual, traceAnterior], layout, { responsive: true, displaylogo: false });
+        Plotly.newPlot('grafico_curva_semanal', traces, layout, { responsive: true, displaylogo: false });
     }
+
+    function renderBarrasProducto() {
+        const data = state.lastData;
+        const canvas = document.getElementById('chart_barras_producto');
+        if (!canvas || !data) return;
+
+        const esUlt = state.modoBarrasProd === 'ultima';
+        const lista = esUlt ? (data.por_producto_ultima_semana || []) : (data.por_producto_acumulado || []);
+        const ult = data.kpis?.ultima_semana;
+        const tit = document.getElementById('titulo_barras_producto');
+        if (tit) {
+            tit.innerHTML = esUlt && ult
+                ? `<i class="fa-solid fa-chart-bar text-primary me-1"></i> Cosecha Sem ${String(ult.semana).padStart(2, '0')} (${data.anio_activo})`
+                : `<i class="fa-solid fa-chart-bar text-primary me-1"></i> Acumulado ${data.anio_activo} por Producto`;
+        }
+
+        if (chartProdInst) chartProdInst.destroy();
+        chartProdInst = new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: lista.map(x => x.producto),
+                datasets: [{
+                    label: 'Tallos',
+                    data: lista.map(x => x.tallos),
+                    backgroundColor: lista.map((x, idx) => {
+                        const base = PALETA_CULTIVOS[idx % PALETA_CULTIVOS.length];
+                        if (state.selectedProductos.size > 0 && !state.selectedProductos.has(x.producto)) {
+                            return 'rgba(148, 163, 184, 0.35)';
+                        }
+                        return base;
+                    }),
+                    borderRadius: 6,
+                    maxBarThickness: 28,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (_ev, elems) => {
+                    if (!elems || !elems.length) return;
+                    const prod = lista[elems[0].index]?.producto;
+                    if (!prod) return;
+                    if (state.selectedProductos.size === 1 && state.selectedProductos.has(prod)) {
+                        state.selectedProductos.clear();
+                    } else {
+                        state.selectedProductos = new Set([prod]);
+                    }
+                    cargarTablero(true);
+                },
+                layout: { padding: { right: 56 } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const it = lista[ctx.dataIndex];
+                                return ` ${fmtNum(it.tallos)} tallos (${it.pct}%) · ${fmtNum(it.mallas)} mallas`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { display: false, beginAtZero: true },
+                    y: { ticks: { font: { size: 10.5, weight: '700' }, color: '#1e293b' }, grid: { display: false } },
+                },
+            },
+            plugins: [{
+                id: 'cosProdPctLabels',
+                afterDatasetsDraw(chart) {
+                    const meta = chart.getDatasetMeta(0);
+                    if (!meta || !meta.data) return;
+                    const { ctx } = chart;
+                    ctx.save();
+                    ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    meta.data.forEach((bar, i) => {
+                        const it = lista[i];
+                        if (!it) return;
+                        ctx.fillText(`${it.pct}%`, bar.x + 5, bar.y);
+                    });
+                    ctx.restore();
+                }
+            }]
+        });
+    }
+
+    function renderGraficasSecundarias(data) {
+        // 1. Top 10 Variedades
+        const cVar = document.getElementById('chart_top_variedades');
+        if (cVar) {
+            if (chartVarInst) chartVarInst.destroy();
+            const vars = data.top_variedades || [];
+            chartVarInst = new Chart(cVar.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: vars.map(v => v.variedad),
+                    datasets: [{
+                        data: vars.map(v => v.tallos),
+                        backgroundColor: '#10b981',
+                        borderRadius: 5,
+                        maxBarThickness: 20,
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const it = vars[ctx.dataIndex];
+                                    return ` ${fmtNum(it.tallos)} tallos (${it.pct}%) · ${it.producto}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { ticks: { font: { size: 9.5 } }, grid: { color: '#f1f5f9' } },
+                        y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // 2. Top 10 Bloques
+        const cBlq = document.getElementById('chart_top_bloques');
+        if (cBlq) {
+            if (chartBlqInst) chartBlqInst.destroy();
+            const blqs = data.top_bloques || [];
+            chartBlqInst = new Chart(cBlq.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: blqs.map(b => `Blq ${b.modulo}`),
+                    datasets: [{
+                        data: blqs.map(b => b.tallos),
+                        backgroundColor: '#0284c7',
+                        borderRadius: 5,
+                        maxBarThickness: 20,
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const it = blqs[ctx.dataIndex];
+                                    return ` ${fmtNum(it.tallos)} tallos (${it.pct}%) · ${fmtNum(it.mallas)} mallas`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { ticks: { font: { size: 9.5 } }, grid: { color: '#f1f5f9' } },
+                        y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // 3. Por Día de la Semana
+        const cDia = document.getElementById('chart_por_dia');
+        if (cDia) {
+            if (chartDiaInst) chartDiaInst.destroy();
+            const dias = data.por_dia_semana || [];
+            const maxD = Math.max(1, ...dias.map(d => d.tallos));
+            chartDiaInst = new Chart(cDia.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: dias.map(d => d.dia),
+                    datasets: [{
+                        data: dias.map(d => d.tallos),
+                        backgroundColor: dias.map(d => d.tallos === maxD ? '#f59e0b' : '#38bdf8'),
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const it = dias[ctx.dataIndex];
+                                    return ` ${fmtNum(it.tallos)} tallos (${it.pct}%) · ${fmtNum(it.registros)} reg.`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { font: { size: 9.5 } }, grid: { color: '#f1f5f9' } },
+                        x: { ticks: { font: { size: 11, weight: '700' } }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+    }
+
+    window.cambiarModoCurva = function(modo) {
+        state.modoCurva = modo === 'line' ? 'line' : 'bar';
+        document.getElementById('btn_modo_barras')?.classList.toggle('btn-success', state.modoCurva === 'bar');
+        document.getElementById('btn_modo_barras')?.classList.toggle('btn-outline-success', state.modoCurva !== 'bar');
+        document.getElementById('btn_modo_lineas')?.classList.toggle('btn-success', state.modoCurva === 'line');
+        document.getElementById('btn_modo_lineas')?.classList.toggle('btn-outline-success', state.modoCurva !== 'line');
+        if (state.lastData) {
+            renderGraficoCurva(state.lastData.curva_semanal || [], state.selectedAnio, state.anioComparativo);
+        }
+    };
+
+    window.cambiarModoBarrasProducto = function(modo) {
+        state.modoBarrasProd = modo === 'acumulado' ? 'acumulado' : 'ultima';
+        document.getElementById('btn_prod_ult')?.classList.toggle('btn-primary', state.modoBarrasProd === 'ultima');
+        document.getElementById('btn_prod_ult')?.classList.toggle('btn-outline-primary', state.modoBarrasProd !== 'ultima');
+        document.getElementById('btn_prod_acum')?.classList.toggle('btn-primary', state.modoBarrasProd === 'acumulado');
+        document.getElementById('btn_prod_acum')?.classList.toggle('btn-outline-primary', state.modoBarrasProd !== 'acumulado');
+        renderBarrasProducto();
+    };
 
     function renderAnioSlicer() {
         if (!slicerAnio) return;
@@ -564,10 +1019,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     async function cargarTablero(usarFiltrosActuales = false) {
         const params = new URLSearchParams();
-
-        if (slicerAnio) {
-            state.selectedAnio = parseInt(slicerAnio.value) || 2026;
-        }
+        if (slicerAnio) state.selectedAnio = parseInt(slicerAnio.value) || 2026;
         params.append('anio', state.selectedAnio);
 
         if (usarFiltrosActuales) {
@@ -579,6 +1031,7 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const response = await fetch(`{{ url_for('cosechas.api_reportes_tablero') }}?${params.toString()}`);
             const data = await response.json();
+            state.lastData = data;
 
             state.aniosDisponibles = data.anios_disponibles || [2026, 2025];
             state.selectedAnio = data.anio_activo || state.selectedAnio;
@@ -591,18 +1044,28 @@ document.addEventListener('DOMContentLoaded', function() {
             state.selectedVariedades = new Set(data.filtros_activos?.variedades || []);
             state.selectedSemanas = new Set(data.filtros_activos?.semanas || []);
 
+            const bPr = document.getElementById('badge_productos_reportados');
+            if (bPr) bPr.textContent = `${state.productosDisponibles.length} productos con cosecha`;
+
             renderAnioSlicer();
             renderProductoSlicer();
             renderVariedadSlicer();
             renderSemanaSlicer();
             updateSlicerTitles();
 
-            renderGrafico(data.curva_semanal || [], state.selectedAnio, state.anioComparativo);
             actualizarKpis(data.kpis, state.selectedAnio);
+            renderGraficoCurva(data.curva_semanal || [], state.selectedAnio, state.anioComparativo);
+            renderBarrasProducto();
+            renderGraficasSecundarias(data);
         } catch (e) {
             console.error("Error cargando tablero:", e);
         }
     }
+
+    document.getElementById('chip_filtro_activo')?.addEventListener('click', () => {
+        state.selectedProductos.clear();
+        cargarTablero(true);
+    });
 
     document.getElementById('producto_select_all')?.addEventListener('click', () => {
         state.selectedProductos = new Set(state.productosDisponibles);
@@ -610,32 +1073,27 @@ document.addEventListener('DOMContentLoaded', function() {
         renderVariedadSlicer();
         updateSlicerTitles();
     });
-
     document.getElementById('producto_clear')?.addEventListener('click', () => {
         state.selectedProductos.clear();
         renderProductoSlicer();
         renderVariedadSlicer();
         updateSlicerTitles();
     });
-
     document.getElementById('variedad_select_all')?.addEventListener('click', () => {
         state.selectedVariedades = new Set(getVariedadesPermitidasPorProducto());
         renderVariedadSlicer();
         updateSlicerTitles();
     });
-
     document.getElementById('variedad_clear')?.addEventListener('click', () => {
         state.selectedVariedades.clear();
         renderVariedadSlicer();
         updateSlicerTitles();
     });
-
     document.getElementById('semana_select_all')?.addEventListener('click', () => {
         state.selectedSemanas = new Set(state.semanasDisponibles);
         renderSemanaSlicer();
         updateSlicerTitles();
     });
-
     document.getElementById('semana_clear')?.addEventListener('click', () => {
         state.selectedSemanas.clear();
         renderSemanaSlicer();

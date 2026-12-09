@@ -195,38 +195,77 @@
     .mat-btn.selected .mat-check-badge { opacity: 1; color: #ffffff; }
     .mat-ico { font-size: 1.55rem; display: block; margin-bottom: 2px; }
 
-    /* Chips de Bloques por Zona (selección múltiple) */
-    .blq-zone-panel {
-        background: #f8fafc;
-        border: 1.5px solid #cbd5e1;
-        border-radius: 12px;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-    }
-    .blq-chips-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px;
-        margin-top: 8px;
-    }
-    .blq-chip-btn {
-        border: 2px solid #cbd5e1;
+    /* Lista desplegable multi-selección de Bloques (siempre visible, opcional) */
+    .blq-dd-wrap { position: relative; }
+    .blq-dd-trigger {
+        width: 100%;
+        text-align: left;
         background: #ffffff;
-        color: #1e293b;
-        border-radius: 9px;
-        padding: 6px 12px;
-        font-weight: 800;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 4px 10px;
         font-size: 0.86rem;
+        font-weight: 700;
+        color: #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-height: 31px;
         cursor: pointer;
-        transition: all .12s ease;
+    }
+    .blq-dd-trigger.has-sel {
+        border-color: #4f46e5;
+        background: #eef2ff;
+        color: #312e81;
+    }
+    .blq-dd-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        min-width: 240px;
+        background: #ffffff;
+        border: 1.5px solid #94a3b8;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+        z-index: 1060;
+        padding: 8px;
+        display: none;
+    }
+    .blq-dd-menu.open { display: block; }
+    .blq-dd-list {
+        max-height: 220px;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        margin-top: 6px;
+    }
+    .blq-dd-opt {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        border: 1px solid #e2e8f0;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #1e293b;
+        cursor: pointer;
         user-select: none;
     }
-    .blq-chip-btn:hover { border-color: #4f46e5; background: #eef2ff; }
-    .blq-chip-btn.selected {
+    .blq-dd-opt:hover { background: #eef2ff; border-color: #818cf8; }
+    .blq-dd-opt.checked {
+        background: #4f46e5;
         border-color: #3730a3;
-        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
-        color: #ffffff !important;
-        box-shadow: 0 3px 10px rgba(79, 70, 229, 0.35);
+        color: #ffffff;
+    }
+    .blq-dd-opt input { cursor: pointer; accent-color: #ffffff; }
+    .blq-selected-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
     }
 
     /* Barra Resumen + Botón Gigante Registradora */
@@ -247,10 +286,72 @@
         color: #4ade80;
         line-height: 1;
     }
+    @media (max-width: 575.98px) {
+        .lt-header {
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+        }
+        .lt-header h4 { font-size: 1rem; }
+        .lt-header .lt-sub { font-size: 0.74rem; }
+        .lt-tab-btn { padding: 4px 10px; font-size: 0.78rem; }
+        .lt-card { padding: 12px 12px; }
+    }
+    /* Letrero flotante fijo (siempre visible en teléfono y PC) */
+    .lt-toast-floating {
+        position: fixed;
+        top: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        width: min(92vw, 540px);
+        padding: 14px 18px;
+        border-radius: 14px;
+        font-weight: 800;
+        font-size: 0.95rem;
+        color: #ffffff;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        animation: ltToastIn 0.22s ease-out;
+    }
+    .lt-toast-floating.lt-toast-ok {
+        background: linear-gradient(135deg, #059669 0%, #15803d 100%);
+        border: 2px solid #86efac;
+    }
+    .lt-toast-floating.lt-toast-err {
+        background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+        border: 2px solid #fca5a5;
+    }
+    @keyframes ltToastIn {
+        from { opacity: 0; transform: translate(-50%, -14px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .lt-operario-bar {
+        background: linear-gradient(135deg, #0f172a 0%, #14532d 100%);
+        color: #ffffff;
+        border-radius: 10px;
+        padding: 7px 12px;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.84rem;
+    }
 </style>
 
 <div class="container-fluid py-2">
-    <!-- Encabezado Módulo 12: Logística y Transporte -->
+    {% if modo_operario %}
+    <!-- Barra ultra-compacta de 1 línea para tractoristas (directo a la registradora en teléfono) -->
+    <div class="lt-operario-bar">
+        <strong class="text-white">🚜 Registradora de Viajes</strong>
+        <span class="badge bg-success fw-bold">Sem {{ semana_actual }} · {{ fecha_hoy }}</span>
+    </div>
+    {% else %}
+    <!-- Encabezado Módulo 12: Logística y Transporte (Admin y Supervisores) -->
     <div class="lt-header">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -260,51 +361,26 @@
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-success fs-6 px-3 py-2">
+                <span class="badge bg-success px-2 py-2" style="font-size: 0.82rem;">
                     Sem {{ semana_actual }} · {{ fecha_hoy }}
                 </span>
-                <a href="{{ url_for('logistica_transporte.bitacora') }}" class="btn btn-warning btn-sm fw-bold px-3">
-                    📚 Abrir Bitácora de Viajes →
-                </a>
             </div>
         </div>
         <div class="lt-nav-pills">
             <a href="{{ url_for('logistica_transporte.index') }}" class="lt-tab-btn active">🚜 Registradora de Viajes</a>
-            <a href="{{ url_for('logistica_transporte.bitacora') }}" class="lt-tab-btn">📚 Bitácora de Viajes</a>
+            <a href="{{ url_for('logistica_transporte.bitacora', vista='dashboard') }}" class="lt-tab-btn">📊 Dashboard de Viajes</a>
+            <a href="{{ url_for('logistica_transporte.bitacora', vista='bitacora') }}" class="lt-tab-btn">📚 Bitácora de Viajes</a>
         </div>
     </div>
+    {% endif %}
 
-    <!-- KPIs de Hoy y Semana -->
-    <div class="lt-kpi-grid">
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Viajes Hoy</div>
-            <div class="lt-kpi-val text-primary" id="kpi-viajes-hoy">0</div>
-            <div class="lt-kpi-sub" id="kpi-fecha-hoy">{{ fecha_hoy }}</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Volumen Hoy (m³)</div>
-            <div class="lt-kpi-val text-success" id="kpi-m3-hoy">0.00 m³</div>
-            <div class="lt-kpi-sub" id="kpi-mat-hoy">Sin viajes hoy</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Viajes Semana {{ semana_actual }}</div>
-            <div class="lt-kpi-val text-dark" id="kpi-viajes-sem">0</div>
-            <div class="lt-kpi-sub">Acumulado semanal</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Volumen Semana (m³)</div>
-            <div class="lt-kpi-val" style="color:#0284c7;" id="kpi-m3-sem">0.00 m³</div>
-            <div class="lt-kpi-sub">Total evacuado esta semana</div>
-        </div>
-    </div>
-
-    <div id="lt-toast" class="alert d-none py-2 px-3 mb-3 fw-bold"></div>
+    <div id="lt-toast" class="d-none" role="alert" aria-live="assertive"></div>
 
     <!-- REGISTRADORA DE VIAJE -->
     <div class="lt-card">
-        <!-- Fila 1: Tractorista (NO EDITABLE, automático de sesión) + Fecha/Hora + Zona Opcional -->
+        <!-- Fila 1: Tractorista (NO EDITABLE, automático de sesión) + Fecha/Hora + Zona + Bloques (ambos opcionales) -->
         <div class="row g-2 mb-3 pb-3 border-bottom align-items-end">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
                 <label class="form-label small fw-bold mb-1">👷 Tractorista (Usuario en sesión)</label>
                 <div class="lt-driver-readonly" title="Se registra automáticamente con el usuario que inició sesión">
                     <span><i class="fa-solid fa-user-lock text-success me-1"></i> {{ usuario_actual_nombre }}</span>
@@ -315,35 +391,43 @@
                 <label class="form-label small fw-bold mb-1">📅 Fecha</label>
                 <input type="date" class="form-control form-control-sm fw-bold" id="reg-fecha" value="{{ fecha_hoy }}">
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-1">
                 <label class="form-label small fw-bold mb-1">🕐 Hora</label>
                 <input type="time" class="form-control form-control-sm fw-bold" id="reg-hora" value="{{ hora_actual }}">
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-bold mb-1">📍 Zona Origen</label>
+                <label class="form-label small fw-bold mb-1">📍 Zona Origen <span class="text-muted fw-normal">(opc.)</span></label>
                 <select class="form-select form-select-sm fw-bold" id="reg-zona" onchange="onCambioZonaRegistradora()">
-                    <option value="">— Seleccionar Zona —</option>
+                    <option value="">— Opcional —</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-bold mb-1">📝 Observación (opc.)</label>
+                <label class="form-label small fw-bold mb-1">🧩 Bloque(s) <span class="text-muted fw-normal">(opc. múltiple)</span></label>
+                <div class="blq-dd-wrap" id="wrap-blq-dd">
+                    <button type="button" class="blq-dd-trigger" id="btn-reg-bloques-dd" onclick="toggleDropdownBloques(event)">
+                        <span class="text-truncate" id="lbl-reg-bloques-dd">— Opcional —</span>
+                        <span>▾</span>
+                    </button>
+                    <div class="blq-dd-menu" id="menu-reg-bloques-dd" onclick="event.stopPropagation()">
+                        <div class="d-flex gap-1 align-items-center">
+                            <input type="text" class="form-control form-control-sm" id="search-reg-bloques" placeholder="Buscar bloque..." oninput="renderDropdownBloquesLista()">
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="limpiarBloquesSeleccionados()" title="Limpiar selección">🧹</button>
+                        </div>
+                        <div class="small text-muted mt-1" id="sub-reg-bloques-zona">Todos los bloques</div>
+                        <div class="blq-dd-list" id="list-reg-bloques-dd"></div>
+                        <div class="d-grid mt-2">
+                            <button type="button" class="btn btn-primary btn-sm fw-bold py-1" onclick="cerrarDropdownBloques()">Listo</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-bold mb-1">📝 Observación <span class="text-muted fw-normal">(opc.)</span></label>
                 <input type="text" class="form-control form-control-sm" id="reg-obs" placeholder="Ej. Desecho húmedo...">
             </div>
-        </div>
-
-        <!-- Selector Múltiple de Bloques según la Zona seleccionada -->
-        <div id="wrap-reg-bloques" class="blq-zone-panel d-none">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="small fw-bold text-uppercase" style="color:#3730a3;">
-                    🧩 Bloques de la Zona <span id="lbl-zona-bloques" class="badge bg-primary ms-1"></span>
-                    <span class="text-muted text-lowercase fw-semibold ms-1">(selección múltiple)</span>
-                    <span id="lbl-count-bloques" class="badge bg-indigo text-white ms-1 d-none" style="background:#4f46e5;">0 sel.</span>
-                </div>
-                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="limpiarBloquesSeleccionados()">
-                    🧹 Limpiar bloques
-                </button>
+            <div class="col-12 d-none" id="wrap-blq-selected-pills">
+                <div class="blq-selected-pills" id="blq-selected-pills"></div>
             </div>
-            <div class="blq-chips-grid" id="grid-bloques-zona"></div>
         </div>
 
         <!-- Paso 1: Seleccionar Carreta (orden 0, 1, 2, 3, 4, 5) -->
@@ -414,42 +498,47 @@
 let CATALOGO_CARRETAS = [];
 let CARRETA_MAP = {};
 let BLOQUES_POR_ZONA = {};
+let TODOS_BLOQUES = [];
 let selCarreta = null;
 let selCapacidad = null;
 let selMateriales = new Set();
 let selBloques = new Set();
 
+function hideLtToast() {
+    const el = document.getElementById('lt-toast');
+    if (el) el.className = 'd-none';
+}
+
 function showLtToast(msg, isError = false) {
     const el = document.getElementById('lt-toast');
-    el.className = `alert ${isError ? 'alert-danger' : 'alert-success'} py-2 px-3 mb-3 fw-bold`;
-    el.textContent = msg;
-    el.classList.remove('d-none');
+    if (!el) return;
+    el.className = `lt-toast-floating ${isError ? 'lt-toast-err' : 'lt-toast-ok'}`;
+    el.innerHTML = '<span style="line-height:1.3;"></span><button type="button" class="btn-close btn-close-white flex-shrink-0" aria-label="Cerrar" onclick="hideLtToast()"></button>';
+    el.firstElementChild.textContent = msg;
     clearTimeout(window._ltToast);
-    window._ltToast = setTimeout(() => el.classList.add('d-none'), 5000);
+    window._ltToast = setTimeout(hideLtToast, isError ? 6000 : 4500);
 }
 
 async function initRegistradora() {
     try {
-        const [cat, res] = await Promise.all([
-            fetch('/logistica-transporte/api/catalogo').then(r => r.json()),
-            fetch('/logistica-transporte/api/resumen-hoy').then(r => r.json()),
-        ]);
+        const cat = await fetch('/logistica-transporte/api/catalogo').then(r => r.json());
 
         if (cat.ok) {
             CATALOGO_CARRETAS = cat.carretas || [];
             CARRETA_MAP = {};
             CATALOGO_CARRETAS.forEach(c => { CARRETA_MAP[c.carreta] = c; });
             BLOQUES_POR_ZONA = cat.bloques_por_zona || {};
+            TODOS_BLOQUES = cat.todos_bloques || Array.from(new Set(Object.values(BLOQUES_POR_ZONA).flat()));
 
             const selZ = document.getElementById('reg-zona');
-            selZ.innerHTML = '<option value="">— Seleccionar Zona —</option>' +
+            selZ.innerHTML = '<option value="">— Opcional —</option>' +
                 (cat.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
 
+            renderDropdownBloquesLista();
+            actualizarEtiquetaBloques();
             renderCarretas();
             actualizarResumenSeleccion();
         }
-
-        if (res.ok) renderResumenHoy(res);
     } catch (e) {
         showLtToast('Error cargando catálogo: ' + e.message, true);
     }
@@ -495,65 +584,113 @@ function seleccionarCapacidad(cap) {
     actualizarResumenSeleccion();
 }
 
+function toggleDropdownBloques(ev) {
+    if (ev) ev.stopPropagation();
+    const menu = document.getElementById('menu-reg-bloques-dd');
+    if (!menu) return;
+    const isOpen = menu.classList.contains('open');
+    if (isOpen) {
+        menu.classList.remove('open');
+    } else {
+        renderDropdownBloquesLista();
+        menu.classList.add('open');
+        document.getElementById('search-reg-bloques')?.focus();
+    }
+}
+
+function cerrarDropdownBloques() {
+    document.getElementById('menu-reg-bloques-dd')?.classList.remove('open');
+}
+
+document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('wrap-blq-dd');
+    if (wrap && !wrap.contains(e.target)) cerrarDropdownBloques();
+});
+
 function onCambioZonaRegistradora() {
     const zona = (document.getElementById('reg-zona')?.value || '').trim();
-    selBloques.clear();
-    const wrap = document.getElementById('wrap-reg-bloques');
-    const grid = document.getElementById('grid-bloques-zona');
-    const lblZ = document.getElementById('lbl-zona-bloques');
-    if (!zona) {
-        if (wrap) wrap.classList.add('d-none');
-        if (grid) grid.innerHTML = '';
-        actualizarBadgeBloques();
-        actualizarResumenSeleccion();
+    const permitidos = new Set(zona ? (BLOQUES_POR_ZONA[zona] || []) : TODOS_BLOQUES);
+    // Conservar solo bloques que pertenezcan a la zona elegida (o limpiar si cambia de zona)
+    for (const b of Array.from(selBloques)) {
+        if (!permitidos.has(b)) selBloques.delete(b);
+    }
+    const sInp = document.getElementById('search-reg-bloques');
+    if (sInp) sInp.value = '';
+    renderDropdownBloquesLista();
+    actualizarEtiquetaBloques();
+    actualizarResumenSeleccion();
+}
+
+function renderDropdownBloquesLista() {
+    const zona = (document.getElementById('reg-zona')?.value || '').trim();
+    const q = (document.getElementById('search-reg-bloques')?.value || '').trim().toUpperCase().replace(/^BLQ?\s*/, '');
+    const listEl = document.getElementById('list-reg-bloques-dd');
+    const subEl = document.getElementById('sub-reg-bloques-zona');
+    if (!listEl) return;
+
+    const base = zona ? (BLOQUES_POR_ZONA[zona] || []) : TODOS_BLOQUES;
+    if (subEl) {
+        subEl.textContent = zona
+            ? `Zona ${zona}: ${base.length} bloques`
+            : `Todos los bloques (${base.length}) · elige una zona para filtrar`;
+    }
+    const filtrados = q ? base.filter(b => b.toUpperCase().includes(q)) : base;
+    if (!filtrados.length) {
+        listEl.innerHTML = '<div class="small text-muted p-1" style="grid-column:1/-1;">Sin coincidencias</div>';
         return;
     }
-    const blqs = BLOQUES_POR_ZONA[zona] || [];
-    if (lblZ) lblZ.textContent = `${zona} (${blqs.length})`;
-    if (wrap) wrap.classList.remove('d-none');
-    if (!blqs.length) {
-        grid.innerHTML = '<span class="small text-muted">No hay bloques registrados para esta zona.</span>';
-    } else {
-        grid.innerHTML = blqs.map(b => `
-            <button type="button" class="blq-chip-btn" data-blq="${b}" onclick="toggleBloqueViaje('${b}')">
-                Blq ${b}
-            </button>
-        `).join('');
-    }
-    actualizarBadgeBloques();
-    actualizarResumenSeleccion();
+    listEl.innerHTML = filtrados.map(b => {
+        const chk = selBloques.has(b);
+        return `
+            <label class="blq-dd-opt ${chk ? 'checked' : ''}">
+                <input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleBloqueViaje('${b}')">
+                <span>Blq ${b}</span>
+            </label>
+        `;
+    }).join('');
 }
 
 function toggleBloqueViaje(blq) {
     if (selBloques.has(blq)) selBloques.delete(blq);
     else selBloques.add(blq);
-    document.querySelectorAll('.blq-chip-btn').forEach(btn => {
-        const active = selBloques.has(btn.dataset.blq);
-        btn.classList.toggle('selected', active);
-        btn.textContent = active ? `✓ Blq ${btn.dataset.blq}` : `Blq ${btn.dataset.blq}`;
-    });
-    actualizarBadgeBloques();
+    renderDropdownBloquesLista();
+    actualizarEtiquetaBloques();
     actualizarResumenSeleccion();
 }
 
 function limpiarBloquesSeleccionados() {
     selBloques.clear();
-    document.querySelectorAll('.blq-chip-btn').forEach(btn => {
-        btn.classList.remove('selected');
-        btn.textContent = `Blq ${btn.dataset.blq}`;
-    });
-    actualizarBadgeBloques();
+    renderDropdownBloquesLista();
+    actualizarEtiquetaBloques();
     actualizarResumenSeleccion();
 }
 
-function actualizarBadgeBloques() {
-    const badge = document.getElementById('lbl-count-bloques');
-    if (!badge) return;
-    if (selBloques.size > 0) {
-        badge.textContent = `${selBloques.size} sel.`;
-        badge.classList.remove('d-none');
-    } else {
-        badge.classList.add('d-none');
+function actualizarEtiquetaBloques() {
+    const btn = document.getElementById('btn-reg-bloques-dd');
+    const lbl = document.getElementById('lbl-reg-bloques-dd');
+    const pillsWrap = document.getElementById('wrap-blq-selected-pills');
+    const pillsEl = document.getElementById('blq-selected-pills');
+    const arr = Array.from(selBloques);
+
+    if (btn) btn.classList.toggle('has-sel', arr.length > 0);
+    if (lbl) {
+        if (arr.length === 0) lbl.textContent = '— Opcional —';
+        else if (arr.length <= 3) lbl.textContent = `Blq ${arr.join(', ')}`;
+        else lbl.textContent = `${arr.length} bloques (${arr.slice(0, 2).join(', ')}...)`;
+    }
+    if (pillsWrap && pillsEl) {
+        if (arr.length > 0) {
+            pillsWrap.classList.remove('d-none');
+            pillsEl.innerHTML = arr.map(b => `
+                <span class="badge text-white d-inline-flex align-items-center gap-1" style="background:#4f46e5;font-size:0.78rem;">
+                    Blq ${b}
+                    <button type="button" class="btn-close btn-close-white" style="font-size:0.55rem;" onclick="toggleBloqueViaje('${b}')" aria-label="Quitar"></button>
+                </span>
+            `).join('');
+        } else {
+            pillsWrap.classList.add('d-none');
+            pillsEl.innerHTML = '';
+        }
     }
 }
 
@@ -601,6 +738,13 @@ function limpiarSeleccionRegistradora() {
     selCarreta = null;
     selCapacidad = null;
     selMateriales.clear();
+    const zonaEl = document.getElementById('reg-zona');
+    if (zonaEl) zonaEl.value = '';
+    const obsEl = document.getElementById('reg-obs');
+    if (obsEl) obsEl.value = '';
+    const sBlq = document.getElementById('search-reg-bloques');
+    if (sBlq) sBlq.value = '';
+    cerrarDropdownBloques();
     limpiarBloquesSeleccionados();
     document.querySelectorAll('.carreta-btn, .cap-btn, .mat-btn').forEach(b => b.classList.remove('selected'));
     ['13', '23', '33'].forEach(code => {
@@ -610,18 +754,6 @@ function limpiarSeleccionRegistradora() {
         if (dEl) dEl.textContent = 'Elige carreta';
     });
     actualizarResumenSeleccion();
-}
-
-function renderResumenHoy(res) {
-    document.getElementById('kpi-viajes-hoy').textContent = (res.viajes_hoy || 0).toLocaleString('es-EC');
-    document.getElementById('kpi-m3-hoy').textContent = `${Number(res.m3_hoy || 0).toFixed(2)} m³`;
-    document.getElementById('kpi-viajes-sem').textContent = (res.viajes_semana || 0).toLocaleString('es-EC');
-    document.getElementById('kpi-m3-sem').textContent = `${Number(res.m3_semana || 0).toFixed(2)} m³`;
-
-    const mats = res.por_material_hoy || [];
-    document.getElementById('kpi-mat-hoy').textContent = mats.length
-        ? mats.map(m => `${m.icono} ${m.m3.toFixed(1)} m³`).join(' · ')
-        : 'Sin viajes hoy';
 }
 
 async function registrarViaje() {
@@ -662,13 +794,10 @@ async function registrarViaje() {
             return;
         }
         const v = res.viaje;
-        showLtToast(`✅ Viaje #${v.id} registrado: Carreta ${v.carreta} (${v.capacidad}) = ${v.volumen_m3.toFixed(2)} m³ (${v.tipo_material_label}) · Tractorista: ${v.tractorista_nombre}`);
-        document.getElementById('reg-obs').value = '';
+        showLtToast(`✅ ¡Viaje #${v.id} guardado! Carreta ${v.carreta} (${v.capacidad}) · ${v.volumen_m3.toFixed(2)} m³ · ${v.tipo_material_label}`);
         document.getElementById('reg-hora').value = hhmm;
         limpiarSeleccionRegistradora();
-
-        const rHoy = await fetch('/logistica-transporte/api/resumen-hoy').then(x => x.json());
-        if (rHoy.ok) renderResumenHoy(rHoy);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
         showLtToast('Error registrando viaje: ' + e.message, true);
     } finally {

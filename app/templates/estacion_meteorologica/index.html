@@ -20,24 +20,28 @@
     <script src="https://cdn.jsdelivr.net/npm/date-fns@3.0.0/cdn.min.js"></script>
 
     <!-- Custom Stylesheet & Chart Theme -->
-    <link rel="stylesheet" href="/static/css/weatherlink_theme.css">
+    <link rel="stylesheet" href="/static/css/weatherlink_theme.css?v=20261208">
     <script src="/static/js/weatherlink_chart_theme.js?v=3.2"></script>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-custom mb-5">
-        <div class="container-fluid px-4">
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom mb-4">
+        <div class="container-fluid px-3 px-md-4">
             <a class="navbar-brand" href="/estacion-meteorologica/">
                 <i class="fas fa-cloud-sun me-2 text-primary"></i> <strong>Florsani</strong>
             </a>
-            <button class="navbar-toggler bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
+            <div class="d-flex align-items-center gap-2 ms-auto d-lg-none">
+                <a class="btn-erp-return" href="/"><i class="fas fa-arrow-left"></i> ERP</a>
+                <button class="navbar-toggler navbar-toggler-weather" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="Menú">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
+                <ul class="navbar-nav ms-auto align-items-lg-center gap-1 mt-2 mt-lg-0">
                     <li class="nav-item"><a class="nav-link active" href="/estacion-meteorologica/"><i class="fas fa-chart-pie me-1"></i> Dashboard</a></li>
                     <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/rain/events"><i class="fas fa-tint me-1"></i> Lluvia</a></li>
                     <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/compare"><i class="fas fa-balance-scale me-1"></i> Comparativa</a></li>
-                    <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li><li class="nav-item"><a class="nav-link text-info fw-semibold" href="/"><i class="fas fa-arrow-left me-1"></i> Volver al ERP</a></li>
+                    <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li>
+                    <li class="nav-item ms-lg-2 d-none d-lg-block"><a class="btn-erp-return" href="/"><i class="fas fa-arrow-left"></i> Volver al ERP</a></li>
                 </ul>
             </div>
         </div>

@@ -102,6 +102,7 @@ for sql_file in \
     sql/08_estacion_meteorologica.sql \
     sql/09_riegos.sql \
     sql/10_logistica_transporte.sql
+    sql/11_recepcion_variedades_alias.sql
 do
     if [ -f "$sql_file" ]; then
         echo "   📐 Aplicando ${sql_file}..."

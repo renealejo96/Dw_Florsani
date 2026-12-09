@@ -688,3 +688,174 @@ h1, h2, h3, h4, h5, h6, .navbar-brand {
     font-weight: 700;
     box-shadow: 0 0 12px rgba(79, 172, 254, 0.4);
 }
+
+/* Botón Volver al ERP y menú hamburguesa alto contraste en modo oscuro */
+.btn-erp-return {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    color: #ffffff !important;
+    border: 1px solid rgba(125, 211, 252, 0.55);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+.btn-erp-return:hover {
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+    color: #0f172a !important;
+    transform: translateY(-1px);
+}
+.navbar-toggler-weather {
+    border: 1.5px solid rgba(255, 255, 255, 0.32) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #ffffff !important;
+    padding: 6px 10px !important;
+    border-radius: 9px !important;
+    line-height: 1;
+}
+.navbar-toggler-weather:hover,
+.navbar-toggler-weather:focus {
+    background: rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+}
+
+.station-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* ==========================================================================
+   Optimización Móvil (<= 767.98px) — Lluvia, Eventos y Estaciones
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .navbar-custom {
+        padding: 10px 0 !important;
+        margin-bottom: 1.25rem !important;
+    }
+    .navbar-custom .container-fluid {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+    .navbar-custom .navbar-brand {
+        font-size: 1.2rem;
+    }
+    .weather-page-wrap {
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+    .weather-hero {
+        margin-bottom: 1.25rem !important;
+    }
+    .weather-hero h1.display-4 {
+        font-size: 1.65rem !important;
+        line-height: 1.2;
+    }
+    .weather-hero .lead {
+        font-size: 0.86rem !important;
+        margin-bottom: 0;
+    }
+    .glass-card {
+        padding: 14px 10px !important;
+        border-radius: 14px !important;
+    }
+    .glass-card:hover {
+        transform: none;
+    }
+    .nav-tabs-custom {
+        display: flex;
+        flex-wrap: nowrap;
+        width: 100%;
+    }
+    .nav-tabs-custom .nav-item {
+        flex: 1 1 50%;
+    }
+    .nav-tabs-custom .nav-link {
+        width: 100%;
+        padding: 9px 6px !important;
+        font-size: 0.8rem !important;
+        text-align: center;
+        white-space: nowrap;
+    }
+    .table-custom {
+        border-spacing: 0 4px !important;
+    }
+    .table-custom thead th {
+        padding: 8px 6px !important;
+        font-size: 0.66rem !important;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+    }
+    .table-custom tbody td {
+        padding: 8px 6px !important;
+        font-size: 0.76rem !important;
+        white-space: nowrap;
+    }
+    .table-custom tbody td .badge,
+    .table-custom tbody td .fs-5,
+    .table-custom tbody td .fs-6 {
+        font-size: 0.76rem !important;
+        padding: 3px 6px !important;
+    }
+    .station-filter {
+        width: 100%;
+    }
+    .station-filter .btn-outline-custom {
+        padding: 5px 10px !important;
+        font-size: 0.75rem !important;
+        flex: 1 1 auto;
+    }
+    .active-rain-card {
+        padding: 18px 14px !important;
+        border-radius: 16px !important;
+    }
+    .dataTables_wrapper .row > div {
+        margin-bottom: 8px;
+    }
+    .dataTables_wrapper .dataTables_filter {
+        text-align: left !important;
+    }
+    .dataTables_wrapper .dataTables_filter label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+    .dataTables_wrapper .dataTables_filter input {
+        flex: 1;
+        min-width: 0;
+        width: 100% !important;
+        margin-left: 0 !important;
+    }
+    .dataTables_wrapper .dataTables_paginate {
+        display: flex;
+        justify-content: center;
+    }
+    .page-item .page-link {
+        padding: 5px 9px !important;
+        font-size: 0.78rem !important;
+    }
+    table.dataTable.dtr-inline.collapsed > tbody > tr > td.dtr-control::before {
+        background-color: #0284c7 !important;
+        border-color: #7dd3fc !important;
+    }
+    table.dataTable > tbody > tr.child ul.dtr-details {
+        width: 100%;
+        display: block;
+    }
+    table.dataTable > tbody > tr.child ul.dtr-details > li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 6px 0;
+        white-space: normal;
+    }
+}

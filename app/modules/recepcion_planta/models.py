@@ -62,9 +62,41 @@ class RecepcionVariedadCatalogo(db.Model):
     )
     nombre = db.Column(db.String(120), nullable=False)
     activo = db.Column(db.Boolean, default=True, nullable=False)
+    es_provisional = db.Column(db.Boolean, default=False, nullable=False)
+    creado_en = db.Column(db.DateTime, default=get_local_now)
 
     def __repr__(self):
         return f"<RecepcionVariedadCatalogo {self.nombre}>"
+
+
+class RecepcionVariedadAlias(db.Model):
+    __tablename__ = 'recepcion_variedad_alias'
+
+    id = db.Column(db.Integer, primary_key=True)
+    alias_nombre = db.Column(db.String(140), unique=True, nullable=False)
+    variedad_oficial_id = db.Column(
+        db.Integer,
+        db.ForeignKey('recepcion_variedad_catalogo.id', ondelete='CASCADE'),
+        nullable=False,
+        index=True,
+    )
+    producto_maestro_nombre = db.Column(db.String(120), default='', nullable=False)
+    variedad_oficial_nombre = db.Column(db.String(120), default='', nullable=False)
+    creado_por = db.Column(db.String(120), default='', nullable=False)
+    creado_en = db.Column(db.DateTime, default=get_local_now)
+
+    variedad_oficial = db.relationship('RecepcionVariedadCatalogo', lazy='joined')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'alias_nombre': self.alias_nombre,
+            'variedad_oficial_id': self.variedad_oficial_id,
+            'variedad_oficial_nombre': self.variedad_oficial_nombre or (self.variedad_oficial.nombre if self.variedad_oficial else ''),
+            'producto_maestro_nombre': self.producto_maestro_nombre,
+            'creado_por': self.creado_por,
+            'creado_en': self.creado_en.strftime('%Y-%m-%d %H:%M') if self.creado_en else '',
+        }
 
 
 class RecepcionParametroCatalogo(db.Model):

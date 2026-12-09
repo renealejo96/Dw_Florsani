@@ -19,6 +19,7 @@ from flask import (
     send_from_directory,
     session,
 )
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
@@ -36,6 +37,7 @@ from app.modules.recepcion_planta.models import (
     RecepcionParametroCatalogo,
     RecepcionPerfilUsuario,
     RecepcionProductoMaestro,
+    RecepcionVariedadAlias,
     RecepcionVariedadCatalogo,
     calcular_semana_comercial,
     fecha_actual_local,
@@ -46,7 +48,11 @@ from app.modules.recepcion_planta.services.catalog_service import (
     cargar_maestro_pros,
     cargar_responsables,
     guardar_en_csv_maestro,
+    listar_provisionales_y_alias,
+    obtener_mapa_alias_dinamicos,
     obtener_parametros_activos,
+    obtener_variedades_provisionales_nombres,
+    sincronizar_catalogo_recepcion_con_erp,
 )
 from app.modules.recepcion_planta.services.excel_service import (
     generar_csv_recepciones,
@@ -335,6 +341,7 @@ def _render_modulo_recepcion(vista_inicial: str = None):
         'recepcion_planta/index.html',
         productos_maestros=list(maestro_dict.keys()),
         maestro_variedades_json=json.dumps(maestro_dict, ensure_ascii=False),
+        variedades_provisionales_json=json.dumps(obtener_variedades_provisionales_nombres(), ensure_ascii=False),
         responsable_actual=responsable_actual,
         rol_usuario=rol_usuario,
         vista_inicial=vista_default,
@@ -403,8 +410,251 @@ def api_catalogo():
 
     return jsonify({
         'productos_maestros': maestro_dict,
+        'variedades_provisionales': obtener_variedades_provisionales_nombres(),
         'responsables': cargar_responsables(),
         'parametros': obtener_parametros_activos(),
+    })
+
+
+@recepcion_planta_bp.route('/api/variedades/crear-provisional/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_crear_variedad_provisional():
+    """Crea una variedad de ensayo/provisional directo desde el escaneo IA sin bloquear la recepción."""
+    asegurar_semilla_catalogos()
+    data = request.get_json(silent=True) or {}
+    nombre_pm = (data.get('producto_maestro') or '').strip().upper()
+    nombre_var = (data.get('variedad') or '').strip().upper()
+
+    if not nombre_pm:
+        return jsonify({'ok': False, 'error': 'Selecciona el Producto Maestro para la variedad provisional.'}), 400
+    if not nombre_var or len(nombre_var) < 2:
+        return jsonify({'ok': False, 'error': 'Escribe un nombre válido para la variedad provisional.'}), 400
+
+    # Si ese nombre ya existe como ALIAS oficial, devolver directo la variedad oficial
+    alias_map = obtener_mapa_alias_dinamicos()
+    if nombre_var in alias_map:
+        hit = alias_map[nombre_var]
+        maestro_dict, _ = cargar_maestro_pros()
+        return jsonify({
+            'ok': True,
+            'ya_mapeada_por_alias': True,
+            'variedad': hit['variedad'],
+            'producto_maestro': hit['producto_maestro'] or nombre_pm,
+            'es_provisional': False,
+            'mensaje': f"'{nombre_var}' ya está mapeada como alias de '{hit['variedad']}' ({hit['producto_maestro']}).",
+            'maestro_variedades': maestro_dict,
+            'variedades_provisionales': obtener_variedades_provisionales_nombres(),
+        })
+
+    pm_obj = RecepcionProductoMaestro.query.filter_by(nombre=nombre_pm).first()
+    if not pm_obj:
+        pm_obj = RecepcionProductoMaestro(nombre=nombre_pm, activo=True)
+        db.session.add(pm_obj)
+        db.session.flush()
+    else:
+        pm_obj.activo = True
+
+    v_obj = RecepcionVariedadCatalogo.query.filter_by(
+        producto_maestro_id=pm_obj.id,
+        nombre=nombre_var,
+    ).first()
+    if not v_obj:
+        v_obj = RecepcionVariedadCatalogo(
+            producto_maestro_id=pm_obj.id,
+            nombre=nombre_var,
+            activo=True,
+            es_provisional=True,
+        )
+        db.session.add(v_obj)
+        es_prov_final = True
+        msg = f"🧪 Variedad provisional '{nombre_var}' creada en {nombre_pm} (pendiente de oficializar con el plano)."
+    else:
+        v_obj.activo = True
+        es_prov_final = bool(v_obj.es_provisional)
+        msg = (
+            f"🧪 Variedad provisional '{nombre_var}' ya estaba activa en {nombre_pm}."
+            if es_prov_final
+            else f"✅ '{nombre_var}' ya existe como variedad oficial en {nombre_pm}."
+        )
+
+    db.session.commit()
+    maestro_dict, _ = cargar_maestro_pros()
+    return jsonify({
+        'ok': True,
+        'ya_mapeada_por_alias': False,
+        'variedad': v_obj.nombre,
+        'producto_maestro': pm_obj.nombre,
+        'es_provisional': es_prov_final,
+        'mensaje': msg,
+        'maestro_variedades': maestro_dict,
+        'variedades_provisionales': obtener_variedades_provisionales_nombres(),
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/provisionales/', methods=['GET'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_admin_listar_provisionales():
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede gestionar variedades provisionales y alias.'}), 403
+    sync_flag = (request.args.get('sincronizar') or '0').strip() in ('1', 'true', 'yes')
+    sync_info = sincronizar_catalogo_recepcion_con_erp() if sync_flag else {'nuevas': 0, 'auto_promovidas': 0}
+    data = listar_provisionales_y_alias()
+    maestro_dict, _ = cargar_maestro_pros()
+    return jsonify({
+        'ok': True,
+        'provisionales': data['provisionales'],
+        'alias': data['alias'],
+        'sincronizacion': sync_info,
+        'maestro_variedades': maestro_dict,
+        'variedades_provisionales': obtener_variedades_provisionales_nombres(),
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/provisionales/oficializar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_admin_oficializar_provisional():
+    """Promueve una variedad provisional a oficial o la fusiona con una variedad oficial del plano,
+    migrando todo el histórico de evaluaciones y guardando un alias permanente para la IA."""
+    user = _get_current_user()
+    if not verificar_es_admin(user):
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede oficializar o fusionar variedades.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    prov_id = data.get('provisional_id')
+    accion = (data.get('accion') or 'fusionar').strip().lower()
+
+    prov = RecepcionVariedadCatalogo.query.get(prov_id)
+    if not prov:
+        return jsonify({'ok': False, 'error': 'Variedad provisional no encontrada.'}), 404
+
+    pm_prov_nom = prov.producto_maestro.nombre if prov.producto_maestro else ''
+    nombre_prov = prov.nombre.strip().upper()
+    resp_nom = obtener_nombre_responsable(user)
+
+    if accion == 'promover':
+        prov.es_provisional = False
+        prov.activo = True
+        if pm_prov_nom:
+            guardar_en_csv_maestro(pm_prov_nom, prov.nombre)
+        db.session.commit()
+        res_data = listar_provisionales_y_alias()
+        maestro_dict, _ = cargar_maestro_pros()
+        return jsonify({
+            'ok': True,
+            'mensaje': f"✅ '{prov.nombre}' fue oficializada en {pm_prov_nom}.",
+            'provisionales': res_data['provisionales'],
+            'alias': res_data['alias'],
+            'maestro_variedades': maestro_dict,
+            'variedades_provisionales': obtener_variedades_provisionales_nombres(),
+        })
+
+    # Acción: FUSIONAR (ej. KOLSTER LEMON -> KOLSTER LEMON GREEN)
+    oficial_id = data.get('variedad_oficial_id')
+    oficial_nombre = (data.get('variedad_oficial_nombre') or '').strip().upper()
+    oficial = None
+    if oficial_id:
+        oficial = RecepcionVariedadCatalogo.query.get(int(oficial_id))
+    elif oficial_nombre:
+        oficial = (
+            RecepcionVariedadCatalogo.query
+            .filter(
+                RecepcionVariedadCatalogo.producto_maestro_id == prov.producto_maestro_id,
+                func.upper(RecepcionVariedadCatalogo.nombre) == oficial_nombre,
+            )
+            .first()
+        )
+        if not oficial:
+            oficial = RecepcionVariedadCatalogo(
+                producto_maestro_id=prov.producto_maestro_id,
+                nombre=oficial_nombre,
+                activo=True,
+                es_provisional=False,
+            )
+            db.session.add(oficial)
+            db.session.flush()
+            if pm_prov_nom:
+                guardar_en_csv_maestro(pm_prov_nom, oficial.nombre)
+
+    if not oficial or oficial.id == prov.id:
+        return jsonify({'ok': False, 'error': 'Selecciona una variedad oficial destino distinta a la provisional.'}), 400
+
+    oficial.activo = True
+    oficial.es_provisional = False
+    pm_of_nom = oficial.producto_maestro.nombre if oficial.producto_maestro else pm_prov_nom
+
+    # 1. Migrar TODO el histórico de evaluaciones donde decía el nombre provisional
+    evals_afectadas = (
+        RecepcionEvaluacionVariedad.query
+        .filter(func.upper(func.trim(RecepcionEvaluacionVariedad.variedad)) == nombre_prov)
+        .all()
+    )
+    migradas = 0
+    for ev in evals_afectadas:
+        ev.variedad = oficial.nombre
+        migradas += 1
+
+    # 2. Guardar o actualizar el Alias permanente para futuras lecturas IA
+    alias_obj = RecepcionVariedadAlias.query.filter(
+        func.upper(RecepcionVariedadAlias.alias_nombre) == nombre_prov
+    ).first()
+    if not alias_obj:
+        alias_obj = RecepcionVariedadAlias(
+            alias_nombre=nombre_prov,
+            variedad_oficial_id=oficial.id,
+            producto_maestro_nombre=pm_of_nom,
+            variedad_oficial_nombre=oficial.nombre,
+            creado_por=resp_nom,
+        )
+        db.session.add(alias_obj)
+    else:
+        alias_obj.variedad_oficial_id = oficial.id
+        alias_obj.producto_maestro_nombre = pm_of_nom
+        alias_obj.variedad_oficial_nombre = oficial.nombre
+        alias_obj.creado_por = resp_nom
+
+    # 3. Desactivar la provisional para eliminar duplicados en los desplegables
+    prov.activo = False
+    prov.es_provisional = False
+
+    db.session.commit()
+    res_data = listar_provisionales_y_alias()
+    maestro_dict, _ = cargar_maestro_pros()
+
+    return jsonify({
+        'ok': True,
+        'evaluaciones_migradas': migradas,
+        'mensaje': (
+            f"🔗 Fusionado: '{nombre_prov}' → '{oficial.nombre}' ({pm_of_nom}). "
+            f"{migradas} registro(s) histórico(s) migrado(s) y alias guardado para futuros escaneos IA."
+        ),
+        'provisionales': res_data['provisionales'],
+        'alias': res_data['alias'],
+        'maestro_variedades': maestro_dict,
+        'variedades_provisionales': obtener_variedades_provisionales_nombres(),
+    })
+
+
+@recepcion_planta_bp.route('/api/admin/alias/<int:alias_id>/eliminar/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_admin_eliminar_alias(alias_id):
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede eliminar alias.'}), 403
+    alias_obj = RecepcionVariedadAlias.query.get(alias_id)
+    if not alias_obj:
+        return jsonify({'ok': False, 'error': 'Alias no encontrado.'}), 404
+    nom = alias_obj.alias_nombre
+    db.session.delete(alias_obj)
+    db.session.commit()
+    res_data = listar_provisionales_y_alias()
+    return jsonify({
+        'ok': True,
+        'mensaje': f"Alias '{nom}' eliminado.",
+        'provisionales': res_data['provisionales'],
+        'alias': res_data['alias'],
     })
 
 
@@ -860,9 +1110,14 @@ def api_detalle_recepcion(pk):
 @login_required
 @permission_required('recepcion_planta')
 def api_eliminar_recepcion(pk):
-    if not verificar_es_admin(_get_current_user()):
-        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede eliminar facturas o guías.'}), 403
+    user = _get_current_user()
+    es_admin = verificar_es_admin(user)
     guia = RecepcionGuia.query.filter_by(id=pk).first_or_404()
+    if not es_admin and guia.estado_flujo not in ('EN_CONTEO', 'VALIDADO_DESCARGUE'):
+        return jsonify({
+            'ok': False,
+            'error': 'Esta guía ya fue auditada por Calidad. Solo el Administrador puede eliminarla.',
+        }), 403
     codigo = guia.codigo_guia
     for f in guia.fotos:
         _delete_evidence_file(f.imagen_path)
@@ -880,11 +1135,13 @@ def api_eliminar_recepcion(pk):
 @permission_required('recepcion_planta')
 def api_eliminar_factura_lote():
     """
-    Permite al Admin eliminar una factura completa (todos sus Productos Maestros / guías asociadas)
-    directamente desde el menú principal de Cargar Facturas.
+    Permite eliminar una factura completa (todos sus Productos Maestros / guías asociadas):
+    - Admin: en cualquier estado.
+    - Personal de Recepción / Descargue: mientras la factura aún NO haya sido auditada/cerrada
+      por Calidad (estados 'EN_CONTEO' o 'VALIDADO_DESCARGUE').
     """
-    if not verificar_es_admin(_get_current_user()):
-        return jsonify({'ok': False, 'error': 'Permiso denegado. Solo el Administrador puede eliminar facturas.'}), 403
+    user = _get_current_user()
+    es_admin = verificar_es_admin(user)
 
     data = request.get_json(silent=True) or {}
     ids_raw = data.get('ids') or []
@@ -897,6 +1154,14 @@ def api_eliminar_factura_lote():
     guias = RecepcionGuia.query.filter(RecepcionGuia.id.in_(ids)).all()
     if not guias:
         return jsonify({'ok': False, 'error': 'La factura ya no existe en la base de datos.'}), 404
+
+    if not es_admin:
+        ya_auditadas = [g.codigo_guia for g in guias if g.estado_flujo not in ('EN_CONTEO', 'VALIDADO_DESCARGUE')]
+        if ya_auditadas:
+            return jsonify({
+                'ok': False,
+                'error': 'Esta factura ya fue auditada por Calidad. Solo el Administrador puede eliminarla.',
+            }), 403
 
     codigos = []
     for guia in guias:

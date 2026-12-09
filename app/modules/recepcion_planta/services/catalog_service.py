@@ -5,13 +5,16 @@ integrado con data/cosechas/MAESTRO_PROS.csv y la BD PostgreSQL del ERP.
 """
 
 import csv
+import difflib
 from pathlib import Path
-from sqlalchemy import text
+from sqlalchemy import func, text
 from app.extensions import db
 from app.shared.models import User
 from app.modules.recepcion_planta.models import (
+    RecepcionEvaluacionVariedad,
     RecepcionParametroCatalogo,
     RecepcionProductoMaestro,
+    RecepcionVariedadAlias,
     RecepcionVariedadCatalogo,
 )
 
@@ -272,3 +275,202 @@ def cargar_responsables():
         if nombre and nombre not in nombres:
             nombres.append(nombre)
     return nombres
+
+
+def obtener_variedades_provisionales_nombres() -> list[str]:
+    """Devuelve lista ordenada de nombres de variedades activas marcadas como provisionales/ensayo."""
+    try:
+        rows = (
+            RecepcionVariedadCatalogo.query
+            .filter_by(activo=True, es_provisional=True)
+            .order_by(RecepcionVariedadCatalogo.nombre.asc())
+            .all()
+        )
+        return [r.nombre for r in rows]
+    except Exception:
+        db.session.rollback()
+        return []
+
+
+def obtener_mapa_alias_dinamicos() -> dict[str, dict]:
+    """Devuelve mapa {ALIAS_UPPER: {'variedad': OFICIAL, 'producto_maestro': PM}} desde recepcion_variedad_alias."""
+    out = {}
+    try:
+        rows = RecepcionVariedadAlias.query.all()
+        for a in rows:
+            key = (a.alias_nombre or '').strip().upper()
+            v_of = (a.variedad_oficial_nombre or (a.variedad_oficial.nombre if a.variedad_oficial else '')).strip().upper()
+            pm_of = (a.producto_maestro_nombre or '').strip().upper()
+            if not pm_of and a.variedad_oficial and a.variedad_oficial.producto_maestro:
+                pm_of = (a.variedad_oficial.producto_maestro.nombre or '').strip().upper()
+            if key and v_of:
+                out[key] = {'variedad': v_of, 'producto_maestro': pm_of}
+    except Exception:
+        db.session.rollback()
+    return out
+
+
+def sincronizar_catalogo_recepcion_con_erp() -> dict:
+    """
+    Sincroniza variedades oficiales nuevas del plano de cultivo (mrt_estado_cultivo_actual
+    y cat_variedades_maestro) hacia recepcion_variedad_catalogo.
+    Si una variedad provisional coincide exactamente con una variedad oficial nueva del plano,
+    se promueve automáticamente a oficial (es_provisional = False).
+    """
+    asegurar_semilla_catalogos()
+    pares_erp = set()
+    for sql_q in (
+        """
+        SELECT DISTINCT UPPER(TRIM(producto_maestro)) AS pm, UPPER(TRIM(variedad)) AS v
+        FROM mrt_estado_cultivo_actual
+        WHERE producto_maestro IS NOT NULL AND TRIM(producto_maestro) <> ''
+          AND variedad IS NOT NULL AND TRIM(variedad) <> ''
+          AND UPPER(TRIM(producto_maestro)) NOT IN ('VACIO', 'ERRADICADO')
+          AND UPPER(TRIM(variedad)) NOT IN ('VACIO', 'ERRADICADO', 'SIN VARIEDAD')
+        """,
+        """
+        SELECT DISTINCT UPPER(TRIM(producto_maestro)) AS pm, UPPER(TRIM(variedad)) AS v
+        FROM cat_variedades_maestro
+        WHERE producto_maestro IS NOT NULL AND TRIM(producto_maestro) <> ''
+          AND variedad IS NOT NULL AND TRIM(variedad) <> ''
+          AND UPPER(TRIM(producto_maestro)) NOT IN ('VACIO', 'ERRADICADO')
+        """,
+    ):
+        try:
+            for r in db.session.execute(text(sql_q)).mappings().all():
+                pm, v = (r['pm'] or '').strip(), (r['v'] or '').strip()
+                if pm and v:
+                    pares_erp.add((pm, v))
+        except Exception:
+            db.session.rollback()
+
+    if not pares_erp:
+        return {'nuevas': 0, 'auto_promovidas': 0}
+
+    pms_exist = {pm.nombre.upper(): pm for pm in RecepcionProductoMaestro.query.all()}
+    vars_exist = {
+        (v.producto_maestro_id, v.nombre.upper()): v
+        for v in RecepcionVariedadCatalogo.query.all()
+    }
+    alias_exist = {a.alias_nombre.upper() for a in RecepcionVariedadAlias.query.all()}
+
+    nuevas = 0
+    auto_promovidas = 0
+    for pm_nom, var_nom in sorted(pares_erp):
+        # Si ya fue mapeada como alias de otro nombre oficial, no la volvemos a duplicar
+        if var_nom in alias_exist:
+            continue
+        pm_obj = pms_exist.get(pm_nom)
+        if not pm_obj:
+            pm_obj = RecepcionProductoMaestro(nombre=pm_nom, activo=True)
+            db.session.add(pm_obj)
+            db.session.flush()
+            pms_exist[pm_nom] = pm_obj
+        elif not pm_obj.activo:
+            pm_obj.activo = True
+
+        key = (pm_obj.id, var_nom)
+        v_obj = vars_exist.get(key)
+        if not v_obj:
+            v_obj = RecepcionVariedadCatalogo(
+                producto_maestro_id=pm_obj.id,
+                nombre=var_nom,
+                activo=True,
+                es_provisional=False,
+            )
+            db.session.add(v_obj)
+            vars_exist[key] = v_obj
+            nuevas += 1
+        elif v_obj.es_provisional and v_obj.activo:
+            v_obj.es_provisional = False
+            auto_promovidas += 1
+
+    if nuevas or auto_promovidas:
+        db.session.commit()
+
+    return {'nuevas': nuevas, 'auto_promovidas': auto_promovidas}
+
+
+def listar_provisionales_y_alias() -> dict:
+    """Lista variedades provisionales activas con sugerencias inteligentes de fusión y alias guardados."""
+    provs = (
+        RecepcionVariedadCatalogo.query
+        .filter_by(activo=True, es_provisional=True)
+        .order_by(RecepcionVariedadCatalogo.id.desc())
+        .all()
+    )
+    oficiales = (
+        RecepcionVariedadCatalogo.query
+        .filter_by(activo=True, es_provisional=False)
+        .order_by(RecepcionVariedadCatalogo.nombre.asc())
+        .all()
+    )
+
+    oficiales_por_pm = {}
+    for of in oficiales:
+        pm_nom = of.producto_maestro.nombre if of.producto_maestro else ''
+        oficiales_por_pm.setdefault(pm_nom, []).append({
+            'id': of.id,
+            'nombre': of.nombre,
+            'producto_maestro': pm_nom,
+        })
+
+    # Conteo de evaluaciones históricas por variedad
+    uso_map = {}
+    try:
+        rows_uso = (
+            db.session.query(
+                func.upper(func.trim(RecepcionEvaluacionVariedad.variedad)),
+                func.count(RecepcionEvaluacionVariedad.id),
+            )
+            .group_by(func.upper(func.trim(RecepcionEvaluacionVariedad.variedad)))
+            .all()
+        )
+        for v_up, cnt in rows_uso:
+            if v_up:
+                uso_map[v_up] = int(cnt)
+    except Exception:
+        db.session.rollback()
+
+    provisionales_out = []
+    for p in provs:
+        pm_nom = p.producto_maestro.nombre if p.producto_maestro else ''
+        cands_pm = oficiales_por_pm.get(pm_nom, [])
+        nombres_pm = [c['nombre'] for c in cands_pm]
+        p_up = p.nombre.upper()
+
+        # Priorizar subcadena directa (ej. KOLSTER LEMON -> KOLSTER LEMON GREEN) y luego difflib
+        sugerencias = []
+        vistos = set()
+        for c in cands_pm:
+            cn = c['nombre'].upper()
+            if p_up in cn or cn in p_up:
+                if cn not in vistos:
+                    vistos.add(cn)
+                    sugerencias.append(c)
+        for m_nom in difflib.get_close_matches(p_up, nombres_pm, n=5, cutoff=0.45):
+            if m_nom.upper() not in vistos:
+                obj = next((c for c in cands_pm if c['nombre'] == m_nom), None)
+                if obj:
+                    vistos.add(m_nom.upper())
+                    sugerencias.append(obj)
+
+        provisionales_out.append({
+            'id': p.id,
+            'nombre': p.nombre,
+            'producto_maestro': pm_nom,
+            'producto_maestro_id': p.producto_maestro_id,
+            'creado_en': p.creado_en.strftime('%Y-%m-%d %H:%M') if p.creado_en else '',
+            'usos_evaluaciones': uso_map.get(p_up, 0),
+            'sugerencias_oficiales': sugerencias[:5],
+            'todas_oficiales_pm': cands_pm,
+        })
+
+    alias_out = [
+        a.to_dict()
+        for a in RecepcionVariedadAlias.query.order_by(RecepcionVariedadAlias.id.desc()).all()
+    ]
+    return {
+        'provisionales': provisionales_out,
+        'alias': alias_out,
+    }

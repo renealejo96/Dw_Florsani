@@ -1329,22 +1329,47 @@ def api_variedades_por_producto(producto_maestro):
 
 @cosechas_bp.route('/api/reportes/tablero', methods=['GET'])
 def api_reportes_tablero():
-    """Datos para tablero analítico semanal con filtros dinámicos, segmentación por año y comparativa anual"""
+    """Datos para tablero analítico semanal con filtros dinámicos, KPIs ejecutivos,
+    estimados, comparativa anual, desglose por producto/variedad/bloque y última semana."""
     registros = RegistroCosecha.query.order_by(RegistroCosecha.fecha.asc()).all()
-    productos_con_variedades = construir_productos_con_variedades()
     maestro_productos = cargar_maestro_productos()
+    mp_upper = {
+        str(k).strip().upper(): str(v).strip().upper()
+        for k, v in maestro_productos.items()
+        if k and v
+    }
+
+    def _resolver_pm(var_raw):
+        v = str(var_raw or '').strip()
+        if not v:
+            return 'SIN CLASIFICAR'
+        pm = maestro_productos.get(v) or mp_upper.get(v.upper()) or 'SIN CLASIFICAR'
+        return str(pm).strip().upper() or 'SIN CLASIFICAR'
 
     parsed_records = []
     anios_set = set()
     semanas_set_total = set()
+    productos_con_cosecha = set()
+    variedades_por_producto_real = defaultdict(set)
+    variedades_con_cosecha = set()
 
     for r in registros:
-        y = r.fecha.isocalendar()[0] if r.fecha else (2000 + int(str(r.semana)[:2]) if r.semana and int(r.semana) >= 100 else 2026)
+        y = r.fecha.isocalendar()[0] if r.fecha else (
+            2000 + int(str(r.semana)[:2]) if r.semana and int(r.semana) >= 100 else 2026
+        )
         w = int(r.semana) % 100 if r.semana else (r.fecha.isocalendar()[1] if r.fecha else 1)
         w_str = str(w)
+        pm = _resolver_pm(r.variedad)
+        var_clean = str(r.variedad or '').strip()
+
         anios_set.add(int(y))
         semanas_set_total.add(w_str)
-        parsed_records.append((r, int(y), w_str))
+        if (r.total_tallos or 0) > 0:
+            productos_con_cosecha.add(pm)
+            if var_clean:
+                variedades_con_cosecha.add(var_clean)
+                variedades_por_producto_real[pm].add(var_clean)
+        parsed_records.append((r, int(y), w_str, pm, var_clean))
 
     anios_disponibles = sorted(list(anios_set), reverse=True)
     if not anios_disponibles:
@@ -1363,12 +1388,16 @@ def api_reportes_tablero():
         key=lambda x: int(x) if x.isdigit() else 0
     )
 
+    # Solo productos maestros que realmente tienen cosechas reportadas (SIN CLASIFICAR al final)
     productos_disponibles = sorted(
-        set(productos_con_variedades.keys()) |
-        {maestro_productos.get(r.variedad, 'SIN CLASIFICAR') for r in registros},
-        key=lambda v: v.upper()
+        productos_con_cosecha,
+        key=lambda v: (1 if v == 'SIN CLASIFICAR' else 0, v.upper())
     )
-    variedades_disponibles = sorted({r.variedad for r in registros}, key=lambda v: v.upper())
+    productos_con_variedades = {
+        p: sorted(list(vars_set), key=lambda v: v.upper())
+        for p, vars_set in variedades_por_producto_real.items()
+    }
+    variedades_disponibles = sorted(variedades_con_cosecha, key=lambda v: v.upper())
 
     if not semanas_disponibles:
         return jsonify({
@@ -1381,54 +1410,254 @@ def api_reportes_tablero():
             'productos_con_variedades': productos_con_variedades,
             'filtros_activos': {'anio': anio_filtro, 'productos': [], 'variedades': [], 'semanas': []},
             'curva_semanal': [],
-            'kpis': {'total_tallos': 0, 'total_semanas': 0, 'promedio_semanal': 0, 'pico_semanal': 0}
+            'por_producto_acumulado': [],
+            'por_producto_ultima_semana': [],
+            'top_variedades': [],
+            'top_bloques': [],
+            'por_dia_semana': [],
+            'kpis': {'total_tallos': 0, 'total_semanas': 0, 'promedio_semanal': 0, 'pico_semanal': 0},
         })
 
-    productos_filtro = [p.strip() for p in request.args.getlist('producto_maestro') if p.strip()]
+    productos_filtro = [p.strip().upper() for p in request.args.getlist('producto_maestro') if p.strip()]
+    productos_filtro_set = set(productos_filtro)
     variedades_filtro = [v.strip() for v in request.args.getlist('variedad') if v.strip()]
+    variedades_filtro_upper = {v.upper() for v in variedades_filtro}
     semanas_filtro_param = [s.strip() for s in request.args.getlist('semana') if s.strip()]
 
     if semanas_filtro_param:
-        semanas_filtro = [s for s in semanas_disponibles if s in set(semanas_filtro_param)]
+        semanas_filtro = sorted(
+            [s for s in semanas_disponibles if s in set(semanas_filtro_param)],
+            key=lambda x: int(x) if x.isdigit() else 0
+        )
     else:
         max_sem = max([int(s) for s in semanas_disponibles if s.isdigit()] or [52])
         semanas_filtro = [str(w) for w in range(1, max(52, max_sem) + 1)]
 
     semanas_set = set(semanas_filtro)
+
+    # Cargar Estimados del año activo (formato semana YYWW, ej. '2611')
+    prefijo_anio = str(anio_filtro)[-2:]
+    estimado_por_sem = defaultdict(int)
+    for est in Estimado.query.filter(Estimado.semana.like(f'{prefijo_anio}%')).all():
+        sem_s = str(est.semana or '').strip()
+        if len(sem_s) < 3 or not sem_s[-2:].isdigit():
+            continue
+        w_est = str(int(sem_s[-2:]))
+        if w_est not in semanas_set:
+            continue
+        pm_est = str(est.producto_maestro or '').strip().upper()
+        var_est = str(est.variedad or '').strip()
+        if not pm_est and var_est:
+            pm_est = _resolver_pm(var_est)
+        if productos_filtro_set and pm_est not in productos_filtro_set:
+            continue
+        if variedades_filtro_upper and var_est.upper() not in variedades_filtro_upper:
+            continue
+        estimado_por_sem[w_est] += int(est.cantidad_estimada or 0)
+
     acumulado_actual = defaultdict(int)
+    mallas_actual = defaultdict(int)
+    regs_actual = defaultdict(int)
     acumulado_anterior = defaultdict(int)
 
-    for registro, y, semana in parsed_records:
+    por_prod_acum = defaultdict(lambda: {'tallos': 0, 'mallas': 0, 'registros': 0})
+    por_prod_sem = defaultdict(lambda: defaultdict(lambda: {'tallos': 0, 'mallas': 0}))
+    por_var_acum = defaultdict(lambda: {'producto': '', 'tallos': 0, 'mallas': 0})
+    por_blq_acum = defaultdict(lambda: {'tallos': 0, 'mallas': 0, 'registros': 0})
+    por_dia = defaultdict(lambda: {'tallos': 0, 'registros': 0})
+    fechas_activas = set()
+    viajes_por_fecha = defaultdict(set)
+    total_mallas_act = 0
+    total_regs_act = 0
+
+    for registro, y, semana, producto, var_clean in parsed_records:
         if semana not in semanas_set:
             continue
-        producto = maestro_productos.get(registro.variedad, 'SIN CLASIFICAR')
+        if productos_filtro_set and producto not in productos_filtro_set:
+            continue
+        if variedades_filtro_upper and var_clean.upper() not in variedades_filtro_upper:
+            continue
 
-        if productos_filtro and producto not in productos_filtro:
-            continue
-        if variedades_filtro and registro.variedad not in variedades_filtro:
-            continue
+        tallos = int(registro.total_tallos or 0)
+        mallas = int(registro.mallas or 0)
 
         if y == anio_filtro:
-            acumulado_actual[semana] += (registro.total_tallos or 0)
+            acumulado_actual[semana] += tallos
+            mallas_actual[semana] += mallas
+            regs_actual[semana] += 1
+            total_mallas_act += mallas
+            total_regs_act += 1
+
+            por_prod_acum[producto]['tallos'] += tallos
+            por_prod_acum[producto]['mallas'] += mallas
+            por_prod_acum[producto]['registros'] += 1
+
+            por_prod_sem[semana][producto]['tallos'] += tallos
+            por_prod_sem[semana][producto]['mallas'] += mallas
+
+            if var_clean:
+                por_var_acum[var_clean]['producto'] = producto
+                por_var_acum[var_clean]['tallos'] += tallos
+                por_var_acum[var_clean]['mallas'] += mallas
+
+            mod = str(registro.modulo or '').strip().upper()
+            if mod:
+                por_blq_acum[mod]['tallos'] += tallos
+                por_blq_acum[mod]['mallas'] += mallas
+                por_blq_acum[mod]['registros'] += 1
+
+            if registro.fecha:
+                fechas_activas.add(registro.fecha)
+                wd = registro.fecha.weekday()
+                por_dia[wd]['tallos'] += tallos
+                por_dia[wd]['registros'] += 1
+                if registro.viaje is not None:
+                    viajes_por_fecha[registro.fecha].add(str(registro.viaje))
         elif y == anio_anterior:
-            acumulado_anterior[semana] += (registro.total_tallos or 0)
+            acumulado_anterior[semana] += tallos
 
     curva_semanal = []
     for sem in semanas_filtro:
         val_act = acumulado_actual.get(sem, 0)
         val_ant = acumulado_anterior.get(sem, 0)
+        val_est = estimado_por_sem.get(sem, 0)
+        cump = round((val_act / val_est) * 100.0, 1) if val_est > 0 else None
         curva_semanal.append({
             'semana': sem,
             'semana_num': int(sem) if sem.isdigit() else 0,
             'total_tallos': val_act,
-            'tallos_anterior': val_ant
+            'tallos_anterior': val_ant,
+            'estimado_tallos': val_est,
+            'cumplimiento_pct': cump,
+            'mallas': mallas_actual.get(sem, 0),
         })
 
+    semanas_activas_list = [s for s in semanas_filtro if acumulado_actual.get(s, 0) > 0]
     total_tallos_actual = sum(acumulado_actual[s] for s in semanas_filtro)
-    semanas_con_cosecha = len([s for s in semanas_filtro if acumulado_actual.get(s, 0) > 0])
+    semanas_con_cosecha = len(semanas_activas_list)
     promedio_semanal = round(total_tallos_actual / semanas_con_cosecha, 1) if semanas_con_cosecha > 0 else 0
-    pico_semanal = max([acumulado_actual.get(s, 0) for s in semanas_filtro] or [0])
-    total_tallos_anterior = sum(acumulado_anterior[s] for s in semanas_filtro)
+
+    pico_semanal = 0
+    pico_semana = None
+    for s in semanas_activas_list:
+        v = acumulado_actual.get(s, 0)
+        if v >= pico_semanal:
+            pico_semanal = v
+            pico_semana = s
+
+    # Comparativo YoY justo (mismas semanas activas del año actual vs año anterior)
+    total_tallos_anterior = sum(acumulado_anterior.get(s, 0) for s in semanas_filtro)
+    total_anterior_mismas_sems = sum(acumulado_anterior.get(s, 0) for s in semanas_activas_list)
+    yoy_pct = (
+        round(((total_tallos_actual - total_anterior_mismas_sems) / total_anterior_mismas_sems) * 100.0, 1)
+        if total_anterior_mismas_sems > 0 else None
+    )
+
+    # Última semana con cosecha reportada en el filtro
+    ultima_sem_info = None
+    if semanas_activas_list:
+        ult_s = max(semanas_activas_list, key=lambda x: int(x) if x.isdigit() else 0)
+        ult_num = int(ult_s) if ult_s.isdigit() else 0
+        # Buscar la semana previa con corte (idealmente ult_num - 1, o la inmediatamente anterior con datos)
+        prev_candidates = [s for s in semanas_activas_list if (int(s) if s.isdigit() else 0) < ult_num]
+        prev_s = max(prev_candidates, key=lambda x: int(x) if x.isdigit() else 0) if prev_candidates else None
+        ult_tallos = acumulado_actual.get(ult_s, 0)
+        prev_tallos = acumulado_actual.get(prev_s, 0) if prev_s else 0
+        var_ult_pct = round(((ult_tallos - prev_tallos) / prev_tallos) * 100.0, 1) if prev_tallos > 0 else None
+        est_ult = estimado_por_sem.get(ult_s, 0)
+        cump_ult = round((ult_tallos / est_ult) * 100.0, 1) if est_ult > 0 else None
+        ultima_sem_info = {
+            'semana': ult_s,
+            'semana_yyww': f'{prefijo_anio}{int(ult_s):02d}' if ult_s.isdigit() else ult_s,
+            'total_tallos': ult_tallos,
+            'mallas': mallas_actual.get(ult_s, 0),
+            'registros': regs_actual.get(ult_s, 0),
+            'anterior_semana': prev_s,
+            'anterior_tallos': prev_tallos,
+            'variacion_pct': var_ult_pct,
+            'estimado_tallos': est_ult,
+            'cumplimiento_pct': cump_ult,
+        }
+
+    # Cumplimiento global vs estimado (solo en semanas que tienen estimado cargado)
+    sems_con_est = [s for s in semanas_filtro if estimado_por_sem.get(s, 0) > 0]
+    estimado_total = sum(estimado_por_sem[s] for s in sems_con_est)
+    real_en_sems_est = sum(acumulado_actual.get(s, 0) for s in sems_con_est)
+    cumplimiento_global_pct = (
+        round((real_en_sems_est / estimado_total) * 100.0, 1) if estimado_total > 0 else None
+    )
+    brecha_estimado = (real_en_sems_est - estimado_total) if estimado_total > 0 else 0
+
+    # Desglose por Producto Maestro (Acumulado y Última Semana) estilo Dashboard Gerencial
+    por_producto_acumulado = []
+    for p, vals in sorted(por_prod_acum.items(), key=lambda x: x[1]['tallos'], reverse=True):
+        if vals['tallos'] <= 0:
+            continue
+        por_producto_acumulado.append({
+            'producto': p,
+            'tallos': vals['tallos'],
+            'mallas': vals['mallas'],
+            'registros': vals['registros'],
+            'pct': round((vals['tallos'] / total_tallos_actual) * 100.0, 1) if total_tallos_actual > 0 else 0.0,
+        })
+
+    por_producto_ultima_semana = []
+    if ultima_sem_info:
+        ult_s = ultima_sem_info['semana']
+        ult_tot = ultima_sem_info['total_tallos']
+        for p, vals in sorted(por_prod_sem.get(ult_s, {}).items(), key=lambda x: x[1]['tallos'], reverse=True):
+            if vals['tallos'] <= 0:
+                continue
+            por_producto_ultima_semana.append({
+                'producto': p,
+                'tallos': vals['tallos'],
+                'mallas': vals['mallas'],
+                'pct': round((vals['tallos'] / ult_tot) * 100.0, 1) if ult_tot > 0 else 0.0,
+            })
+
+    # Top 10 Variedades y Top 10 Bloques
+    top_variedades = [
+        {
+            'variedad': v,
+            'producto': vals['producto'],
+            'tallos': vals['tallos'],
+            'mallas': vals['mallas'],
+            'pct': round((vals['tallos'] / total_tallos_actual) * 100.0, 1) if total_tallos_actual > 0 else 0.0,
+        }
+        for v, vals in sorted(por_var_acum.items(), key=lambda x: x[1]['tallos'], reverse=True)[:10]
+        if vals['tallos'] > 0
+    ]
+
+    top_bloques = [
+        {
+            'modulo': b,
+            'tallos': vals['tallos'],
+            'mallas': vals['mallas'],
+            'registros': vals['registros'],
+            'pct': round((vals['tallos'] / total_tallos_actual) * 100.0, 1) if total_tallos_actual > 0 else 0.0,
+        }
+        for b, vals in sorted(por_blq_acum.items(), key=lambda x: x[1]['tallos'], reverse=True)[:10]
+        if vals['tallos'] > 0
+    ]
+
+    dias_labels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+    por_dia_semana = [
+        {
+            'dia': dias_labels[i],
+            'tallos': por_dia[i]['tallos'],
+            'registros': por_dia[i]['registros'],
+            'pct': round((por_dia[i]['tallos'] / total_tallos_actual) * 100.0, 1) if total_tallos_actual > 0 else 0.0,
+        }
+        for i in range(7)
+    ]
+
+    dias_cosecha = len(fechas_activas)
+    total_viajes_dia = sum(len(s) for s in viajes_por_fecha.values())
+    prom_viajes_dia = round(total_viajes_dia / dias_cosecha, 1) if dias_cosecha > 0 else 0.0
+    tallos_por_malla = round(total_tallos_actual / total_mallas_act, 1) if total_mallas_act > 0 else 0.0
+
+    prod_lider = por_producto_acumulado[0] if por_producto_acumulado else None
+    var_lider = top_variedades[0] if top_variedades else None
 
     return jsonify({
         'anios_disponibles': anios_disponibles,
@@ -1442,16 +1671,36 @@ def api_reportes_tablero():
             'anio': anio_filtro,
             'productos': productos_filtro,
             'variedades': variedades_filtro,
-            'semanas': semanas_filtro_param
+            'semanas': semanas_filtro_param,
         },
         'curva_semanal': curva_semanal,
+        'por_producto_acumulado': por_producto_acumulado,
+        'por_producto_ultima_semana': por_producto_ultima_semana,
+        'top_variedades': top_variedades,
+        'top_bloques': top_bloques,
+        'por_dia_semana': por_dia_semana,
         'kpis': {
             'total_tallos': total_tallos_actual,
             'total_semanas': semanas_con_cosecha or len(semanas_filtro_param) or len(curva_semanal),
             'promedio_semanal': promedio_semanal,
             'pico_semanal': pico_semanal,
-            'total_tallos_anterior': total_tallos_anterior
-        }
+            'pico_semana': pico_semana,
+            'total_tallos_anterior': total_tallos_anterior,
+            'yoy_pct': yoy_pct,
+            'ultima_semana': ultima_sem_info,
+            'estimado_total': estimado_total,
+            'real_en_sems_estimado': real_en_sems_est,
+            'semanas_con_estimado': len(sems_con_est),
+            'cumplimiento_global_pct': cumplimiento_global_pct,
+            'brecha_estimado': brecha_estimado,
+            'total_mallas': total_mallas_act,
+            'tallos_por_malla': tallos_por_malla,
+            'total_registros': total_regs_act,
+            'dias_cosecha': dias_cosecha,
+            'promedio_viajes_dia': prom_viajes_dia,
+            'producto_lider': prod_lider,
+            'variedad_lider': var_lider,
+        },
     })
 
 

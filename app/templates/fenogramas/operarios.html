@@ -469,11 +469,65 @@
     .excel-table {
         width: 100%;
         min-width: 880px !important;
-        border-collapse: collapse;
+        border-collapse: separate;
+        border-spacing: 0;
         font-size: 0.71rem;
         line-height: 1.15;
         color: #1e293b;
         table-layout: fixed;
+    }
+    /* Inmovilizar las 2 primeras columnas (Blq y Camas) al deslizar horizontalmente */
+    .excel-table th:nth-child(1),
+    .excel-table td:nth-child(1) {
+        position: sticky;
+        left: 0;
+        width: 38px;
+        min-width: 38px;
+        max-width: 38px;
+    }
+    .excel-table th:nth-child(2),
+    .excel-table td:nth-child(2) {
+        position: sticky;
+        left: 38px;
+        width: 66px;
+        min-width: 66px;
+        max-width: 66px;
+        border-right: 2px solid #94a3b8 !important;
+        box-shadow: 3px 0 6px -2px rgba(15, 23, 42, 0.14);
+    }
+    .excel-table thead th:nth-child(1),
+    .excel-table thead th:nth-child(2) {
+        z-index: 25 !important;
+        background: #f1f5f9 !important;
+    }
+    .excel-table tbody td:nth-child(1),
+    .excel-table tbody td:nth-child(2) {
+        z-index: 6;
+        background-color: #ffffff;
+    }
+    .excel-table tbody tr:nth-child(even) td:nth-child(1),
+    .excel-table tbody tr:nth-child(even) td:nth-child(2) {
+        background-color: #f8fafc;
+    }
+    .excel-table tbody tr.row-arrastre td:nth-child(1),
+    .excel-table tbody tr.row-arrastre td:nth-child(2) {
+        background-color: #fffbeb;
+    }
+    .excel-table tbody tr.row-calificada td:nth-child(1),
+    .excel-table tbody tr.row-calificada td:nth-child(2) {
+        background-color: #fef3c7 !important;
+    }
+    .excel-table tbody tr.row-calificada:hover td:nth-child(1),
+    .excel-table tbody tr.row-calificada:hover td:nth-child(2) {
+        background-color: #fde68a !important;
+    }
+    .excel-table tbody tr.row-dirty td:nth-child(1),
+    .excel-table tbody tr.row-dirty td:nth-child(2) {
+        background-color: #fef9c3 !important;
+    }
+    .excel-table tbody tr:hover td:nth-child(1),
+    .excel-table tbody tr:hover td:nth-child(2) {
+        background-color: #eff6ff;
     }
     .excel-table thead th {
         position: sticky;
@@ -519,6 +573,7 @@
     .excel-table td {
         padding: 1px 5px;
         border-right: 1px solid #e2e8f0;
+        border-bottom: 1px solid #e2e8f0;
         vertical-align: middle;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -758,6 +813,18 @@
             white-space: nowrap !important;
             flex-shrink: 0 !important;
         }
+        .feno-top-bar {
+            padding: 0.35rem 0.45rem;
+            gap: 0.35rem;
+        }
+        .feno-week-form {
+            width: 100%;
+            flex-wrap: wrap !important;
+        }
+        .feno-week-form .btn,
+        .feno-week-form select {
+            font-size: 0.71rem !important;
+        }
     }
     @keyframes fenoSlideUpMobile {
         from {
@@ -786,7 +853,7 @@
 <!-- FILA 1: Semana + Botón Generar/Proyectar Semana + Zonas + Resumen en línea + Guardar -->
 <div class="feno-top-bar">
     <div class="feno-top-left">
-        <form method="GET" action="{{ url_for('fenogramas.index') }}" class="m-0 flex-shrink-0 d-flex align-items-center gap-1">
+        <form method="GET" action="{{ url_for('fenogramas.index') }}" class="m-0 d-flex align-items-center flex-wrap gap-1 feno-week-form">
             <input type="hidden" name="zona" value="{{ zona_sel }}">
             <select name="semana" class="feno-ctrl-sm fw-bold" onchange="this.form.submit()" aria-label="Seleccionar semana">
                 {% for s in semanas %}
@@ -801,13 +868,13 @@
                     id="btn-sync-current-plano"
                     onclick="ejecutarSincronizarPlanoActual({{ semana }})"
                     title="Sincronizar camas y edades desde el último Estado de Cultivo para la Semana {{ semana }} (Conserva el 100% de las calificaciones hechas)">
-                <i class="fa-solid fa-arrows-rotate me-1 text-success"></i>Sincronizar Plano Actual
+                <i class="fa-solid fa-arrows-rotate me-1 text-success"></i>Sincronizar Plano
             </button>
             <a href="{{ url_for('fenogramas.dashboard', semana=semana) }}"
                class="btn btn-outline-info btn-sm py-0 px-2 fw-semibold text-nowrap shadow-xs"
                style="height: 27px; font-size: 0.73rem;"
                title="Ver Dashboard Ejecutivo de Cumplimiento">
-                <i class="fa-solid fa-chart-pie me-1 text-info"></i>Dashboard Fenogramas
+                <i class="fa-solid fa-chart-pie me-1 text-info"></i>Dashboard
             </a>
             {% if session.get('role') == 'ADMIN' %}
             <button type="button"
@@ -816,7 +883,7 @@
                     id="btn-project-new-week"
                     onclick="abrirModalGenerarSemanaFeno({{ semana }})"
                     title="Proyectar y generar una nueva semana de fenograma (Semana {{ semana + 1 }})">
-                <i class="fa-solid fa-calendar-plus me-1 text-primary"></i>Proyectar Nueva Semana
+                <i class="fa-solid fa-calendar-plus me-1 text-primary"></i>Proyectar Sem.
             </button>
             {% endif %}
             {% if session.get('role') == 'ADMIN' %}
@@ -825,7 +892,7 @@
                style="height: 27px; font-size: 0.72rem;"
                onclick="try{ localStorage.removeItem('feno_offline_sync_{{ semana }}'); localStorage.removeItem('feno_backup_hist_{{ semana }}'); if(window.FenoIndexedDB) FenoIndexedDB.clear({{ semana }}); }catch(e){} return confirm('¿Confirmas como ADMINISTRADOR borrar todas las calificaciones de prueba de la Semana {{ semana }} y regenerar las camas consolidadas en cero?')"
                title="Solo Administrador: Limpiar calificaciones y regenerar Semana {{ semana }} en cero">
-                <i class="fa-solid fa-rotate-left me-1"></i>Resetear Semana {{ semana }}
+                <i class="fa-solid fa-rotate-left me-1"></i>Resetear {{ semana }}
             </a>
             {% endif %}
         </form>
@@ -857,25 +924,10 @@
             {% endfor %}
         </div>
 
-        <!-- Búsqueda rápida integrada en la barra superior -->
-        <div class="d-flex align-items-center gap-1 ms-1">
-            <input type="text" id="search-input" class="feno-search-input"
-                   placeholder="Buscar bloque, labor, persona..." oninput="applyAllFilters()" aria-label="Buscar">
-            <button type="button" id="btn-clear-filters" class="btn btn-outline-danger btn-sm py-0 px-1.5 fw-semibold"
-                    style="height: 27px; font-size: 0.7rem; display: none;" onclick="resetAllFilters()" title="Restablecer todos los filtros">
-                <i class="fa-solid fa-filter-circle-xmark me-1"></i>Limpiar
-            </button>
-        </div>
-
-        <!-- Selector de Modo de Vista (Bloques vs Matriz) -->
-        <div class="btn-group btn-group-sm ms-1" role="group" aria-label="Modo de vista">
-            <button type="button" id="btn-mode-grid" class="btn btn-outline-secondary btn-sm py-0 px-2 active" style="height: 27px; font-size: 0.72rem;" onclick="setWorkspaceMode('grid')">
-                <i class="fa-solid fa-table-cells me-1"></i>Bloques
-            </button>
-            <button type="button" id="btn-mode-all" class="btn btn-outline-secondary btn-sm py-0 px-2" style="height: 27px; font-size: 0.72rem;" onclick="setWorkspaceMode('all-matrix')">
-                <i class="fa-solid fa-table-list me-1"></i>Matriz Zona
-            </button>
-        </div>
+        <button type="button" id="btn-clear-filters" class="btn btn-outline-danger btn-sm py-0 px-1.5 fw-semibold"
+                style="height: 27px; font-size: 0.7rem; display: none;" onclick="resetAllFilters()" title="Restablecer todos los filtros">
+            <i class="fa-solid fa-filter-circle-xmark me-1"></i>Limpiar filtros
+        </button>
     </div>
 
     <div class="d-flex align-items-center gap-2 flex-wrap">

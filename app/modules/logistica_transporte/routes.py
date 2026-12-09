@@ -1,5 +1,5 @@
 import re
-from datetime import date, datetime, time as dt_time
+from datetime import date, datetime, time as dt_time, timedelta
 from io import BytesIO
 
 from flask import abort, jsonify, redirect, render_template, request, send_file, session, url_for
@@ -184,6 +184,11 @@ def index():
     ahora = get_local_now()
     sem_actual, _, _, _ = obtener_semana_por_fecha(ahora.date())
     u_actual = User.query.get(session.get('user_id'))
+    es_admin = (u_actual.role == 'ADMIN') if u_actual else False
+    modo_operario = False
+    if u_actual and not es_admin and not u_actual.has_permission('dashboard_gerencial'):
+        perms_u = [p for p in (u_actual.permissions or []) if p]
+        modo_operario = ((u_actual.role or '').upper() == 'TRACTORISTA') or (len(perms_u) <= 1)
     return render_template(
         'logistica_transporte/index.html',
         fecha_hoy=ahora.date().isoformat(),
@@ -191,7 +196,8 @@ def index():
         semana_actual=sem_actual,
         usuario_actual_id=u_actual.id if u_actual else None,
         usuario_actual_nombre=(u_actual.full_name or u_actual.username) if u_actual else '',
-        es_admin=(u_actual.role == 'ADMIN') if u_actual else False,
+        es_admin=es_admin,
+        modo_operario=modo_operario,
         tipos_material=TIPOS_MATERIAL,
     )
 
@@ -203,11 +209,14 @@ def bitacora():
         return redirect(url_for('dashboard'))
     ahora = get_local_now()
     sem_actual, _, _, _ = obtener_semana_por_fecha(ahora.date())
+    vista_req = (request.args.get('vista') or 'dashboard').strip().lower()
+    vista_inicial = 'bitacora' if vista_req == 'bitacora' else 'dashboard'
     return render_template(
         'logistica_transporte/bitacora.html',
         fecha_hoy=ahora.date().isoformat(),
         semana_actual=sem_actual,
         tipos_material=TIPOS_MATERIAL,
+        vista_inicial=vista_inicial,
     )
 
 
@@ -221,6 +230,7 @@ def api_catalogo():
         return jsonify({'ok': False, 'error': 'Sin permisos para Logística y Transporte.'}), 403
     cat = _catalogo_carretas()
     bloques_por_zona = _bloques_por_zona()
+    todos_bloques = sorted({b for blqs in bloques_por_zona.values() for b in blqs}, key=_orden_bloque)
     try:
         zonas = sorted(set(obtener_zonas()) | set(bloques_por_zona.keys()))
     except Exception:
@@ -233,6 +243,7 @@ def api_catalogo():
         'tractoristas': _listar_tractoristas(),
         'zonas': zonas,
         'bloques_por_zona': bloques_por_zona,
+        'todos_bloques': todos_bloques,
     })
 
 
@@ -452,6 +463,199 @@ def api_listar_viajes():
         'por_carreta': sorted(por_car.values(), key=lambda x: _orden_carreta(x['carreta'])),
         'semanas': semanas_disp,
         'items': [r.to_dict() for r in rows],
+    })
+
+
+@logistica_transporte_bp.route('/api/dashboard-series')
+@login_required
+def api_dashboard_series():
+    if not _puede_logistica():
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    ahora = get_local_now()
+    hoy = ahora.date()
+    sem_actual, _, _, _ = obtener_semana_por_fecha(hoy)
+    mat_codigos = [m['codigo'] for m in TIPOS_MATERIAL]
+
+    # 1. KPIs en tiempo real: Hoy y Semana actual (movidos desde Registradora)
+    viajes_hoy = LogisticaViaje.query.filter(LogisticaViaje.fecha == hoy).all()
+    viajes_sem = LogisticaViaje.query.filter(LogisticaViaje.semana == sem_actual).all()
+    m3_hoy = round(sum(float(v.volumen_m3 or 0) for v in viajes_hoy), 2)
+    m3_sem = round(sum(float(v.volumen_m3 or 0) for v in viajes_sem), 2)
+
+    por_mat_hoy = {}
+    for v in viajes_hoy:
+        cods = _parse_materiales(v.tipo_material) or [v.tipo_material]
+        share = float(v.volumen_m3 or 0) / max(1, len(cods))
+        for mk in cods:
+            info = TIPOS_MATERIAL_MAP.get(mk, {})
+            por_mat_hoy.setdefault(mk, {
+                'codigo': mk,
+                'label': info.get('label', mk),
+                'icono': info.get('icono', '📦'),
+                'viajes': 0,
+                'm3': 0.0,
+            })
+            por_mat_hoy[mk]['viajes'] += 1
+            por_mat_hoy[mk]['m3'] = round(por_mat_hoy[mk]['m3'] + share, 2)
+
+    # 2. Datos filtrados para gráficas (corte semanal + corte diario para zoom)
+    rows = (
+        _aplicar_filtros_viajes(request.args)
+        .with_entities(
+            LogisticaViaje.fecha,
+            LogisticaViaje.semana,
+            LogisticaViaje.anio,
+            LogisticaViaje.semana_num,
+            LogisticaViaje.tipo_material,
+            LogisticaViaje.carreta,
+            LogisticaViaje.volumen_m3,
+        )
+        .order_by(LogisticaViaje.fecha.asc())
+        .all()
+    )
+
+    sem_acc = {}
+    dia_acc = {}
+    por_mat_flt = {}
+    por_car_flt = {}
+    total_m3_flt = 0.0
+    fechas_vistas = []
+
+    for f_dt, sem_s, anio_i, sem_n, tm_raw, car_s, vol_raw in rows:
+        if not f_dt:
+            continue
+        fechas_vistas.append(f_dt)
+        v_f = float(vol_raw or 0)
+        total_m3_flt += v_f
+
+        if not sem_s or not anio_i or not sem_n:
+            sem_s, anio_i, sem_n, _ = obtener_semana_por_fecha(f_dt)
+
+        cods = _parse_materiales(tm_raw)
+        if not cods and tm_raw:
+            cods = [str(tm_raw).strip().upper()]
+        share = v_f / max(1, len(cods)) if cods else 0.0
+
+        # Acumulador semanal
+        if sem_s not in sem_acc:
+            lunes = f_dt - timedelta(days=f_dt.weekday())
+            domingo = lunes + timedelta(days=6)
+            sem_acc[sem_s] = {
+                'semana': sem_s,
+                'label': f'Sem {sem_s}',
+                'anio': int(anio_i or f_dt.isocalendar()[0]),
+                'semana_num': int(sem_n or f_dt.isocalendar()[1]),
+                'fecha_inicio': lunes.isoformat(),
+                'fecha_fin': domingo.isoformat(),
+                'total_m3': 0.0,
+                'viajes': 0,
+                'por_material': {c: 0.0 for c in mat_codigos},
+            }
+        sa = sem_acc[sem_s]
+        sa['total_m3'] += v_f
+        sa['viajes'] += 1
+
+        # Acumulador diario
+        f_iso = f_dt.isoformat()
+        if f_iso not in dia_acc:
+            dia_acc[f_iso] = {
+                'fecha': f_iso,
+                'semana': sem_s,
+                'label': f"{f_dt.strftime('%d/%m/%y')} (S{sem_s})",
+                'label_corto': f_dt.strftime('%d/%m'),
+                'total_m3': 0.0,
+                'viajes': 0,
+                'por_material': {c: 0.0 for c in mat_codigos},
+            }
+        da = dia_acc[f_iso]
+        da['total_m3'] += v_f
+        da['viajes'] += 1
+
+        for mk in cods:
+            sa['por_material'][mk] = sa['por_material'].get(mk, 0.0) + share
+            da['por_material'][mk] = da['por_material'].get(mk, 0.0) + share
+            info = TIPOS_MATERIAL_MAP.get(mk, {})
+            por_mat_flt.setdefault(mk, {
+                'codigo': mk,
+                'label': info.get('label', mk),
+                'icono': info.get('icono', '📦'),
+                'viajes': 0,
+                'm3': 0.0,
+            })
+            por_mat_flt[mk]['viajes'] += 1
+            por_mat_flt[mk]['m3'] = round(por_mat_flt[mk]['m3'] + share, 2)
+
+        por_car_flt.setdefault(car_s, {'carreta': car_s, 'viajes': 0, 'm3': 0.0})
+        por_car_flt[car_s]['viajes'] += 1
+        por_car_flt[car_s]['m3'] = round(por_car_flt[car_s]['m3'] + v_f, 2)
+
+    serie_semanal = []
+    for item in sorted(sem_acc.values(), key=lambda x: (x['anio'], x['semana_num'], x['semana'])):
+        item['total_m3'] = round(item['total_m3'], 2)
+        item['por_material'] = {k: round(val, 2) for k, val in item['por_material'].items()}
+        serie_semanal.append(item)
+
+    # Rellenar días calendario con 0 cuando el rango sea manejable (<= 185 días)
+    # para que al hacer zoom a nivel diario se vean claramente todos los días de la semana.
+    serie_diaria = []
+    if fechas_vistas:
+        f_min = min(fechas_vistas)
+        f_max = max(fechas_vistas)
+        lunes_ini = f_min - timedelta(days=f_min.weekday())
+        domingo_fin = f_max - timedelta(days=f_max.weekday()) + timedelta(days=6)
+        techo_fin = min(domingo_fin, max(hoy, f_max))
+        if (techo_fin - lunes_ini).days <= 185:
+            cur = lunes_ini
+            while cur <= techo_fin:
+                c_iso = cur.isoformat()
+                if c_iso in dia_acc:
+                    d_item = dia_acc[c_iso]
+                    d_item['total_m3'] = round(d_item['total_m3'], 2)
+                    d_item['por_material'] = {k: round(val, 2) for k, val in d_item['por_material'].items()}
+                    serie_diaria.append(d_item)
+                else:
+                    s_c, _, _, _ = obtener_semana_por_fecha(cur)
+                    serie_diaria.append({
+                        'fecha': c_iso,
+                        'semana': s_c,
+                        'label': f"{cur.strftime('%d/%m/%y')} (S{s_c})",
+                        'label_corto': cur.strftime('%d/%m'),
+                        'total_m3': 0.0,
+                        'viajes': 0,
+                        'por_material': {c: 0.0 for c in mat_codigos},
+                    })
+                cur += timedelta(days=1)
+        else:
+            for c_iso in sorted(dia_acc.keys()):
+                d_item = dia_acc[c_iso]
+                d_item['total_m3'] = round(d_item['total_m3'], 2)
+                d_item['por_material'] = {k: round(val, 2) for k, val in d_item['por_material'].items()}
+                serie_diaria.append(d_item)
+
+    return jsonify({
+        'ok': True,
+        'fecha_hoy': hoy.isoformat(),
+        'semana_actual': sem_actual,
+        'hoy': {
+            'viajes': len(viajes_hoy),
+            'm3': m3_hoy,
+            'por_material': list(por_mat_hoy.values()),
+        },
+        'semana_actual_resumen': {
+            'semana': sem_actual,
+            'viajes': len(viajes_sem),
+            'm3': m3_sem,
+        },
+        'filtro': {
+            'total_viajes': len(rows),
+            'total_m3': round(total_m3_flt, 2),
+            'por_material': list(por_mat_flt.values()),
+            'por_carreta': sorted(por_car_flt.values(), key=lambda x: _orden_carreta(x['carreta'])),
+        },
+        'materiales': TIPOS_MATERIAL,
+        'serie_semanal': serie_semanal,
+        'serie_diaria': serie_diaria,
     })
 
 

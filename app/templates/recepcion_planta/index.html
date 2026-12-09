@@ -401,8 +401,41 @@
         }
 
         @media (max-width: 640px) {
-            .card-header { padding: 14px 16px; }
-            .card-body { padding: 16px; }
+            .card-header { padding: 12px 12px; }
+            .card-body { padding: 12px !important; }
+            .field-select, .field-input {
+                max-width: 100%;
+                min-width: 0 !important;
+                box-sizing: border-box;
+            }
+            .slicer-controls {
+                flex-direction: column !important;
+                align-items: stretch !important;
+            }
+            #contenedor-etapa-ocr-A { padding: 10px !important; }
+        }
+        .wiz-var-row-grid {
+            display: grid;
+            grid-template-columns: minmax(140px, 1fr) minmax(200px, 2fr) auto;
+            gap: 8px;
+            align-items: center;
+            width: 100%;
+            min-width: 0;
+        }
+        .wiz-var-row-grid > * { min-width: 0; max-width: 100%; }
+        @media (max-width: 640px) {
+            .wiz-var-row-grid {
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 6px;
+            }
+            .wiz-var-row-grid .wiz-var-search {
+                grid-column: 1 / -1;
+                width: 100%;
+            }
+            .wiz-var-row-grid .field-select {
+                width: 100%;
+                min-width: 0;
+            }
         }
 
         .form-stack {
@@ -1320,6 +1353,190 @@
         .pm-slicer-card:active {
             transform: scale(0.985);
         }
+
+        /* =========================================================
+           REPORTE EJECUTIVO DE CALIDAD (MÓVIL + EXPORTACIÓN PDF)
+           ========================================================= */
+        .rep-doc-wrap {
+            background: #FFFFFF;
+            color: #0F172A;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+            border: 1px solid #CBD5E1;
+            font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+        }
+        .rep-header-banner {
+            background: linear-gradient(135deg, #064E3B 0%, #0F2942 55%, #0F172A 100%);
+            color: #FFFFFF;
+            padding: 18px 20px;
+        }
+        .rep-header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .rep-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .rep-kpi-card {
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 10px;
+            padding: 9px 10px;
+            text-align: center;
+        }
+        .rep-section {
+            padding: 16px 18px;
+        }
+        .rep-section-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #0F172A;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+            border-bottom: 2px solid #E2E8F0;
+        }
+        .rep-charts-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+        .rep-chart-box {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 11px;
+            padding: 12px 14px;
+        }
+        .rep-chart-title {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #1E293B;
+            margin-bottom: 2px;
+        }
+        .rep-chart-sub {
+            font-size: 11px;
+            color: #64748B;
+            margin-bottom: 8px;
+        }
+        .rep-vbar-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 6px;
+        }
+        .rep-vbar-row {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .rep-vbar-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 4px;
+            flex-wrap: wrap;
+        }
+        .rep-vbar-name {
+            font-size: 12px;
+            font-weight: 800;
+            color: #0F172A;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+        .rep-vbar-pm {
+            display: inline-block;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #0369A1;
+            background: #E0F2FE;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+        .rep-vbar-val {
+            font-size: 11.5px;
+            font-weight: 800;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .rep-vbar-track {
+            position: relative;
+            width: 100%;
+            height: 12px;
+            background: #E2E8F0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .rep-vbar-fill {
+            height: 100%;
+            border-radius: 999px;
+            min-width: 3px;
+        }
+        .rep-vbar-meta-line {
+            position: absolute;
+            left: 86.6%;
+            top: 0;
+            bottom: 0;
+            width: 1.5px;
+            background: rgba(15, 23, 42, 0.35);
+        }
+        .rep-vbar-axis {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #64748B;
+            margin-top: 8px;
+            padding-top: 4px;
+            border-top: 1px dashed #CBD5E1;
+        }
+        .rep-pm-block {
+            background: #FFFFFF;
+            border: 1.5px solid #E2E8F0;
+            border-radius: 11px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+        }
+        .rep-photo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+            gap: 10px;
+        }
+        .rep-photo-item {
+            background: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-radius: 9px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .rep-photo-item img {
+            width: 100%;
+            height: 140px;
+            object-fit: cover;
+            display: block;
+            background: #E2E8F0;
+        }
+        @media (max-width: 640px) {
+            .rep-header-banner { padding: 14px 14px; }
+            .rep-section { padding: 12px 12px; }
+            .rep-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .rep-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            .rep-photo-item img { height: 115px; }
+        }
     </style>
 </head>
 <body>
@@ -1473,6 +1690,9 @@
                                             <button type="button" onclick="agregarFilaManualBorrador()" class="btn-action" style="background: #334155; color: #F8FAFC; height: 34px; padding: 0 11px; font-size: 11.5px; font-weight: 800; border-radius: 7px;">
                                                 ➕ Fila Manual
                                             </button>
+                                            <button type="button" onclick="descartarBorradorFactura2Pasos()" class="btn-action" style="background: #DC2626; color: #FFFFFF; height: 34px; padding: 0 11px; font-size: 11.5px; font-weight: 800; border-radius: 7px;" title="Eliminar / descartar esta factura escaneada si te equivocaste de foto">
+                                                🗑️ Descartar Factura
+                                            </button>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
@@ -1555,19 +1775,22 @@
                 </div>
 
                 <!-- Barra de Selección de Facturas Cargadas (filtrable por Semana) -->
-                <div style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0; padding: 14px 20px;">
+                <div style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0; padding: 12px 14px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 280px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; width: 100%;">
                             <label for="sel-semana-descargue" style="font-size: 12.5px; font-weight: 800; color: #334155; white-space: nowrap;">
                                 📅 Semana:
                             </label>
-                            <select id="sel-semana-descargue" class="field-select tabular" style="width: auto; min-width: 125px; font-weight: 800; font-size: 13px; height: 42px; border: 1.5px solid #CBD5E1; background: #FFFFFF; border-radius: 8px;" onchange="cambiarSemanaDescargue(this.value)">
+                            <select id="sel-semana-descargue" class="field-select tabular" style="width: auto; min-width: 115px; font-weight: 800; font-size: 13px; height: 40px; border: 1.5px solid #CBD5E1; background: #FFFFFF; border-radius: 8px;" onchange="cambiarSemanaDescargue(this.value)">
                             </select>
                             <label for="sel-factura-descargue" style="font-size: 13px; font-weight: 800; color: #334155; white-space: nowrap;">
                                 📄 Factura:
                             </label>
-                            <select id="sel-factura-descargue" class="field-select" style="flex: 1; min-width: 200px; font-weight: 800; font-size: 13.5px; height: 42px; border: 2px solid #0284C7; background: #FFFFFF; border-radius: 8px;" onchange="seleccionarFacturaParaDescargue(this.value)">
+                            <select id="sel-factura-descargue" class="field-select" style="flex: 1 1 180px; min-width: 0; max-width: 100%; font-weight: 800; font-size: 13px; height: 40px; border: 2px solid #0284C7; background: #FFFFFF; border-radius: 8px;" onchange="seleccionarFacturaParaDescargue(this.value)">
                             </select>
+                            <button type="button" id="btn-eliminar-factura-descargue" class="btn-remove" style="height: 42px; padding: 0 12px; font-size: 12px; font-weight: 800; border-radius: 8px; white-space: nowrap; display: none;" onclick="eliminarFacturaActivaDescargue()" title="Eliminar esta factura si fue escaneada por error">
+                                🗑️ Eliminar Factura
+                            </button>
                         </div>
                         <div id="pills-facturas-descargue" style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;"></div>
                     </div>
@@ -1698,9 +1921,9 @@
             </div>
 
             <!-- Panel de Auditoría Técnica y Parámetros (Paso 4) -->
-            <div id="step-panel-4" style="display: block; width: 100%;">
+            <div id="step-panel-4" style="display: none; width: 100%;">
                 <div class="card" style="box-shadow: 0 4px 16px rgba(0,0,0,0.06); border-radius: 14px; overflow: hidden;">
-                    <div class="card-header" style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0; padding: 14px 18px;">
+                    <div id="header-paso4-calificacion" class="card-header" style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0; padding: 14px 18px;">
                         <span class="step-tag" id="tag-paso4-pm" style="background: #0F172A; color: #38BDF8;">Paso 4 de 4 · Muestreo (10%) y Calificación</span>
                         <h2 class="card-title" id="titulo-paso4-pm" style="font-size: 18px; margin-top: 4px;">Calificación por Producto Maestro y Variedad</h2>
                         <p class="card-subtitle" id="subtitulo-paso4-pm" style="font-size: 12.5px; color: #475569;">Toca cualquiera de las tarjetas de Producto Maestro en la botonera de arriba para comenzar.</p>
@@ -1907,6 +2130,42 @@
                 </div>
             </div>
 
+            <!-- 2.5 Gestión de Variedades Provisionales (Ensayo) y Alias de IA -->
+            <div class="card" style="border-color: #F59E0B;">
+                <div class="card-header" style="background: #FFFBEB;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <div>
+                            <span class="step-tag" style="background: #D97706;">Administración · Ensayos &amp; Alias Inteligentes</span>
+                            <h2 class="card-title" style="color: #92400E;">🧪 Variedades Provisionales y Fusión con el Plano de Cultivo</h2>
+                            <p class="card-subtitle" style="color: #78350F;">
+                                Cuando llegue el plano de cultivo nuevo (ej. Sem 50), sincroniza aquí: si una variedad de ensayo cambió de nombre (ej. <strong>KOLSTER LEMON → KOLSTER LEMON GREEN</strong>), fusiónala en 1 clic para migrar todo su histórico y enseñarle el alias a la IA.
+                            </p>
+                        </div>
+                        <button type="button" class="btn-action" style="background: #0284C7; color: #FFFFFF; height: 40px; padding: 0 14px; font-size: 12.5px; white-space: nowrap;" onclick="cargarProvisionalesAdmin(true)">
+                            🔄 Sincronizar con Plano de Cultivo
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div style="margin-bottom: 14px;">
+                        <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; color: #92400E; margin-bottom: 8px;">
+                            Variedades Provisionales / Ensayo pendientes de oficializar
+                        </div>
+                        <div id="lista-provisionales-admin" style="display: flex; flex-direction: column; gap: 8px;">
+                            <div style="font-size: 12.5px; color: #64748B;">Cargando variedades provisionales...</div>
+                        </div>
+                    </div>
+                    <div style="border-top: 1px solid var(--border-hairline); padding-top: 12px;">
+                        <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; color: #0369A1; margin-bottom: 8px;">
+                            🔗 Alias Guardados (la IA los mapea en verde automáticamente)
+                        </div>
+                        <div id="lista-alias-admin" style="display: flex; flex-direction: column; gap: 6px;">
+                            <div style="font-size: 12.5px; color: #64748B;">Aún no hay alias registrados.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- 3. Limpieza de Recepciones de Prueba (Sin borrar Usuarios ni Catálogos) -->
             <div class="card" style="border-color: #FDA4AF;">
                 <div class="card-header" style="background: #FFF1F2;">
@@ -1948,8 +2207,8 @@
                     <p class="card-subtitle" id="modal-subtitulo" style="color: #A7F3D0;"></p>
                 </div>
                 <div style="display: flex; gap: 6px;">
-                    <button type="button" class="btn-action" id="btn-modal-wa" style="height: 32px; font-size: 12px; background: #25D366; color: #052E16; font-weight: 800;">
-                        📲 Ficha WhatsApp
+                    <button type="button" class="btn-action" id="btn-modal-wa" style="height: 32px; font-size: 12px; background: #0284C7; color: #FFFFFF; font-weight: 800;">
+                        📄 Ver Reporte
                     </button>
                     <button type="button" class="btn-action" id="btn-modal-editar" style="height: 32px; font-size: 12px; background: #2563EB;">
                         ✏️ Editar / Corregir
@@ -1961,40 +2220,37 @@
         </div>
     </div>
 
-    <!-- Modal de Ficha Resumen y Collage para WhatsApp (Soporta Múltiples Productos de Recepción) -->
-    <div id="modal-ficha-whatsapp" class="modal-backdrop" style="display: none; align-items: center; justify-content: center; z-index: 10000;" onclick="if(event.target===this) cerrarFichaResumenWhatsapp()">
-        <div class="modal-dialog" style="max-width: 640px; width: 95%; max-height: 92vh; display: flex; flex-direction: column; background: #0F172A; border: 2px solid #38BDF8; border-radius: 16px; color: #FFFFFF; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.7);">
-            <div class="card-header" style="background: #1E293B; border-bottom: 1.5px solid #334155; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; flex-shrink: 0;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 22px;">📲</span>
-                    <div>
-                        <h3 class="card-title" style="color: #FFFFFF; font-size: 15.5px; margin: 0;">Ficha Resumen para WhatsApp</h3>
-                        <p class="card-subtitle" style="color: #38BDF8; font-size: 11px; margin: 2px 0 0;">Captura infográfica limpia y reporte técnico para enviar al grupo</p>
+    <!-- Modal de Reporte Ejecutivo de Calidad (Vista Móvil + Exportación PDF + Gráficas Semanales) -->
+    <div id="modal-ficha-whatsapp" class="modal-backdrop" style="display: none; align-items: center; justify-content: center; z-index: 10000; padding: 8px;" onclick="if(event.target===this) cerrarFichaResumenWhatsapp()">
+        <div class="modal-dialog" style="max-width: 860px; width: 98%; max-height: 94vh; display: flex; flex-direction: column; background: #F1F5F9; border: 2px solid #0F766E; border-radius: 16px; color: #0F172A; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,0.55);">
+            <div class="card-header" style="background: #0F172A; border-bottom: 2px solid #1E293B; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 11px 15px; flex-shrink: 0;">
+                <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                    <span style="font-size: 20px;">📄</span>
+                    <div style="min-width: 0;">
+                        <h3 class="card-title" style="color: #FFFFFF; font-size: 15px; margin: 0;">Reporte de Calidad de Planta</h3>
+                        <p class="card-subtitle" style="color: #94A3B8; font-size: 11px; margin: 2px 0 0;">Vista ejecutiva móvil · Gráficas semanales · Exportación PDF y Excel</p>
                     </div>
                 </div>
                 <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                    <button type="button" class="btn-action" style="height: 34px; font-size: 12px; background: #25D366; color: #052E16; font-weight: 800; border-radius: 8px; box-shadow: 0 2px 6px rgba(37, 211, 102, 0.4);" onclick="copiarReporteTextoWhatsapp()">
-                        📋 Copiar Texto
+                    <button type="button" id="btn-rep-exportar-pdf" class="btn-action" style="height: 34px; font-size: 12px; background: #DC2626; color: #FFFFFF; font-weight: 800; border-radius: 8px; padding: 0 12px; box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);" onclick="exportarReporteCalidadPDF()" title="Guardar o imprimir este informe completo como archivo PDF">
+                        📥 Exportar PDF
                     </button>
-                    <a id="btn-modal-excel-dl" href="/recepcion-planta/exportar/excel/" class="btn-action" style="height: 34px; font-size: 12px; background: #15803D; color: #FFFFFF; font-weight: 700; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;" title="Descargar informe en Excel (.xlsx)">
+                    <a id="btn-modal-excel-dl" href="/recepcion-planta/exportar/excel/" class="btn-action" style="height: 34px; font-size: 12px; background: #15803D; color: #FFFFFF; font-weight: 700; border-radius: 8px; padding: 0 12px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;" title="Descargar informe en Excel (.xlsx)">
                         📊 Excel (.xlsx)
                     </a>
                     <button type="button" class="btn-remove" style="height: 34px; padding: 0 10px; border-radius: 8px;" onclick="cerrarFichaResumenWhatsapp()">✕</button>
                 </div>
             </div>
-            <div class="card-body" style="padding: 14px; background: #070D18; overflow-y: auto; flex: 1;">
-                <!-- Tarjeta Infográfica Dinámica por Producto para Captura -->
+            <div class="card-body" style="padding: 12px; background: #E2E8F0; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch;">
+                <!-- Documento Ejecutivo del Reporte -->
                 <div id="contenedor-tarjeta-captura-whatsapp"></div>
-
-                <div style="text-align: center; margin-top: 12px; font-size: 11.5px; color: #94A3B8;">
-                    📸 <em>Haz captura de pantalla a la tarjeta de arriba para compartir la imagen en WhatsApp, o usa el botón "Copiar Texto".</em>
-                </div>
             </div>
         </div>
     </div>
 
     <script>
         let MAESTRO_VARIEDADES = {{ maestro_variedades_json|safe }};
+        let VARIEDADES_PROVISIONALES = new Set({{ variedades_provisionales_json|default('[]')|safe }});
         let PARAMETROS_CALIDAD = {{ parametros_json|safe }};
         let TODOS_PARAMETROS_ADMIN = {{ todos_parametros_json|safe }};
         let USUARIOS_ADMIN = {{ usuarios_json|safe }};
@@ -2613,8 +2869,8 @@
                                     placeholder="🔍 Escribe aquí para filtrar (ej: crep, red, s-n, g3)..."
                                     oninput="filtrarSelectorVariedadEnTarjeta(${vIdx}, this.value)">
                             </div>
-                            <div style="display: flex; gap: 6px; align-items: center;">
-                                <select id="sel-rev-${vIdx}" class="field-select" style="height: 36px; font-size: 12.5px; flex: 1; min-width: 140px; border-color: #D97706;"
+                            <div style="display: flex; gap: 6px; align-items: center; max-width: 100%;">
+                                <select id="sel-rev-${vIdx}" class="field-select" style="height: 36px; font-size: 12.5px; flex: 1; min-width: 0; max-width: 100%; border-color: #D97706;"
                                     onchange="preseleccionarVariedadEnSelector(${vIdx}, this.value)">
                                     <option value="">— Selecciona variedad oficial —</option>
                                     ${opcionesCat}
@@ -2626,12 +2882,34 @@
                                     ✓ OK
                                 </button>
                             </div>
+                            <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #F59E0B;">
+                                <button type="button" onclick="toggleFormProvisionalPaso2(${vIdx})"
+                                    style="background: #FEF3C7; color: #92400E; border: 1px solid #D97706; border-radius: 6px; padding: 4px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+                                    + Agregar nueva
+                                </button>
+                                <div id="box-prov-p2-${vIdx}" style="display: none; margin-top: 6px; background: #FFFFFF; border: 1.5px solid #D97706; border-radius: 8px; padding: 7px;">
+                                    <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                                        <input type="text" id="inp-prov-p2-var-${vIdx}" class="field-input" style="height: 34px; font-size: 12px; font-weight: 800; flex: 1 1 130px;"
+                                            value="${String(item.texto_leido || item.variedad || '').replace(/"/g, '&quot;')}" placeholder="Nombre variedad">
+                                        <select id="sel-prov-p2-pm-${vIdx}" class="field-select" style="height: 34px; font-size: 12px; font-weight: 700; flex: 1 1 120px;">
+                                            ${construirOpcionesPMProvisional(item.producto_maestro || productoMaestroActual)}
+                                        </select>
+                                        <button type="button" onclick="guardarProvisionalDesdePaso2(${vIdx})"
+                                            style="height: 34px; padding: 0 12px; border-radius: 6px; background: #D97706; color: #FFFFFF; border: none; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap;">
+                                            💾 Guardar
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     `;
                 } else {
+                    const esProvTag = VARIEDADES_PROVISIONALES.has((item.variedad || '').toUpperCase())
+                        ? '<span style="background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; padding:1px 6px; border-radius:999px; font-size:10px; font-weight:800;">🧪 ENSAYO</span>'
+                        : '';
                     bannerRevisionHtml = `
                         <div style="background: #F0FDF4; border: 1px solid #86EFAC; color: #065F46; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; font-size: 11.5px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                            <span>✅ ${item.origen_factura ? `En guía: <strong>"${item.texto_leido || item.variedad}"</strong> &rarr; Mapeado: <strong>${item.variedad}</strong>` : 'Variedad confirmada'}</span>
+                            <span>✅ ${item.origen_factura ? `En guía: <strong>"${item.texto_leido || item.variedad}"</strong> &rarr; Mapeado: <strong>${item.variedad}</strong>` : 'Variedad confirmada'} ${esProvTag}</span>
                             <div style="display: flex; align-items: center; gap: 6px;">
                                 <span style="background: #DCFCE7; color: #166534; padding: 2px 7px; border-radius: 999px; font-size: 10.5px;">🌿 ${pmBadge}</span>
                                 <button type="button"
@@ -3012,14 +3290,22 @@
                     mostrarToast(data.error || "No se pudo finalizar la factura.", true);
                     return;
                 }
-                (data.recepciones || []).forEach(r => actualizarOInsertarEnHistorialLocal(r));
+                const recsCerradas = data.recepciones || prodsFac;
+                recsCerradas.forEach(r => actualizarOInsertarEnHistorialLocal(r));
+                ultimasRecepcionesFinalizadas = recsCerradas;
                 modoEdicionAdminCalidad = false;
+                recepcionIdActual = null;
+                variedadesAgregadas = [];
+                try { localStorage.removeItem(STORAGE_DRAFT_KEY); } catch (_) {}
+                const bannerEdFin = document.getElementById("banner-modo-edicion");
+                if (bannerEdFin) bannerEdFin.style.display = "none";
                 renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
                 renderizarListaFacturasCargadas();
                 renderizarGraficaYTablaReportes();
                 renderizarPanelAdmin();
                 actualizarBadgesNavegacion();
+                window.scrollTo({ top: 0, behavior: "smooth" });
                 mostrarToast(data.mensaje || `🔒 Factura #${cleanFac} finalizada y cerrada.`);
             } catch (err) {
                 mostrarToast("⚠️ Error de red al finalizar la factura.", true);
@@ -3237,11 +3523,39 @@
             }
 
             const numFacActual = (document.getElementById("input-numero-factura")?.value || "").trim();
-            const prodsFac = (historialRecepciones || []).filter(r => (r.numero_factura || r.codigo_guia || "").trim() === numFacActual);
-            const pendientesFac = prodsFac.filter(r => r.estado_flujo === "VALIDADO_DESCARGUE" && r.id !== recepcionIdActual);
+            const semActualPM = String((recActivaPrev && recActivaPrev.semana) || semanaFiltroCalidad || SEMANA_ACTUAL_SISTEMA || "").trim();
+            const prodsFac = (historialRecepciones || []).filter(r =>
+                (r.numero_factura || r.codigo_guia || "").trim() === numFacActual &&
+                (!semActualPM || String(r.semana || "").trim() === semActualPM)
+            );
+            const pendientesFac = prodsFac
+                .filter(r => r.estado_flujo === "VALIDADO_DESCARGUE" && r.id !== recepcionIdActual)
+                .sort((a, b) => (a.producto_maestro || "").localeCompare(b.producto_maestro || "") || (a.id - b.id));
 
             renderizarBannerGuiasPendientesCalidad();
             actualizarBadgesNavegacion();
+
+            if (pendientesFac.length > 0 && !modoEdicionAdminCalidad) {
+                const sigPend = pendientesFac[0];
+                mostrarToast(`✅ ${pm} guardado. Pasando al siguiente producto: ${sigPend.producto_maestro} (${pendientesFac.length} pendiente${pendientesFac.length > 1 ? 's' : ''})...`);
+                await cargarRecepcionParaEditar(sigPend.id, 4, null, false);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                return true;
+            }
+
+            if (pendientesFac.length === 0 && !modoEdicionAdminCalidad) {
+                ultimasRecepcionesFinalizadas = prodsFac;
+                recepcionIdActual = null;
+                variedadesAgregadas = [];
+                try { localStorage.removeItem(STORAGE_DRAFT_KEY); } catch (_) {}
+                const bannerEdGuard = document.getElementById("banner-modo-edicion");
+                if (bannerEdGuard) bannerEdGuard.style.display = "none";
+                renderizarBannerGuiasPendientesCalidad();
+                renderizarPaso4Calificacion();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                mostrarToast(`🎉 ¡Todos los productos de la Factura #${numFacActual || 'actual'} están guardados! Pulsa "Finalizar Calificación" para cerrar.`);
+                return true;
+            }
 
             if (pendientesFac.length > 0) {
                 mostrarToast(`✅ Calificación de ${pm} guardada con éxito. Quedan ${pendientesFac.length} producto(s) pendientes.`);
@@ -4294,63 +4608,85 @@
             const tituloEl = document.getElementById("titulo-paso4-pm");
             const subtituloEl = document.getElementById("subtitulo-paso4-pm");
 
+            const stepPanel4 = document.getElementById("step-panel-4");
+            const headerPaso4 = document.getElementById("header-paso4-calificacion");
+
             if (!recepcionIdActual || variedadesAgregadas.length === 0) {
                 if (strip) strip.innerHTML = "";
                 const barraPM = document.getElementById("barra-filtro-pm-paso3");
                 if (barraPM) { barraPM.innerHTML = ""; barraPM.style.display = "none"; }
                 const bannerNovedades = document.getElementById("alerta-novedades-en-paso4");
                 if (bannerNovedades) bannerNovedades.style.display = "none";
-                if (tagEl) tagEl.textContent = "Paso 4 de 4 · Muestreo (10%) y Calificación";
-                if (tituloEl) tituloEl.textContent = "Calificación por Producto Maestro y Variedad";
-                if (subtituloEl) subtituloEl.textContent = "Toca cualquiera de las tarjetas de Producto Maestro en la botonera de arriba para comenzar.";
+                const tieneFinalizadas = ultimasRecepcionesFinalizadas && ultimasRecepcionesFinalizadas.length > 0;
+
+                if (!tieneFinalizadas) {
+                    // Sin producto seleccionado ni banner de factura por finalizar: ocultar completamente el panel inferior
+                    if (stepPanel4) stepPanel4.style.display = "none";
+                    if (contenedor) contenedor.innerHTML = "";
+                    return;
+                }
+
+                if (stepPanel4) stepPanel4.style.display = "block";
+                if (headerPaso4) headerPaso4.style.display = "none";
+
                 if (contenedor) {
-                    const pendientes = (historialRecepciones || []).filter(r => r.estado_flujo === "VALIDADO_DESCARGUE");
-                    const tieneFinalizadas = ultimasRecepcionesFinalizadas && ultimasRecepcionesFinalizadas.length > 0;
-                    const idsFinalizadas = tieneFinalizadas ? ultimasRecepcionesFinalizadas.map(r => r.id).filter(Boolean).join(",") : "";
+                    const idsFinalizadas = ultimasRecepcionesFinalizadas.map(r => r.id).filter(Boolean).join(",");
                     const fechaVal = document.getElementById("input-fecha")?.value || FECHA_HOY_ISO;
                     const semActual = String(document.getElementById("lbl-semana-calculada")?.textContent || calcularSemanaYYWW(fechaVal) || "{{ semana_actual }}").trim();
                     const urlExcel = idsFinalizadas ? `/recepcion-planta/exportar/excel/?ids=${idsFinalizadas}` : `/recepcion-planta/exportar/excel/?semana=${semActual}`;
 
-                    let htmlBannerFinalizado = "";
-                    if (tieneFinalizadas) {
-                        htmlBannerFinalizado = `
-                            <div style="background: linear-gradient(135deg, #064E3B 0%, #065F46 100%); border: 2px solid #10B981; border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.2); text-align: center; color: #FFFFFF;">
-                                <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px;">
-                                    <span style="font-size: 24px;">🎉</span>
-                                    <h3 style="font-size: 17px; font-weight: 800; color: #FFFFFF; margin: 0;">¡Calificación Finalizada y Guardada con Éxito!</h3>
-                                </div>
-                                <p style="font-size: 13px; color: #D1FAE5; margin: 4px 0 14px 0;">
-                                    Se completaron todos los productos y variedades de la recepción. Puedes abrir la ficha infográfica para captura de WhatsApp o descargar el reporte en Excel.
-                                </p>
-                                <div style="display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;">
-                                    <button type="button" onclick="abrirFichaResumenWhatsappMulti(ultimasRecepcionesFinalizadas)" class="btn-action" style="height: 38px; font-size: 13px; font-weight: 800; background: #25D366; color: #052E16; border-radius: 8px; box-shadow: 0 2px 8px rgba(37, 211, 102, 0.4); padding: 0 16px;">
-                                        📲 Ver Resumen WhatsApp (Captura)
-                                    </button>
-                                    <a href="${urlExcel}" class="btn-action" style="height: 38px; font-size: 13px; font-weight: 700; background: #047857; color: #FFFFFF; border: 1.5px solid #34D399; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px;" title="Exportar informe oficial en Excel">
-                                        📊 Descargar Excel (.xlsx)
-                                    </a>
-                                </div>
-                            </div>
-                        `;
-                    }
+                    const facFin = String(ultimasRecepcionesFinalizadas[0]?.numero_factura || ultimasRecepcionesFinalizadas[0]?.codigo_guia || "").trim();
+                    const semFin = String(ultimasRecepcionesFinalizadas[0]?.semana || semActual || "").trim();
+                    const todasCerradasFin = ultimasRecepcionesFinalizadas.every(r => r.estado_flujo === "CERRADA");
+                    const facFinEsc = facFin.replace(/'/g, "\\'");
+                    const semFinEsc = semFin.replace(/'/g, "\\'");
+                    const sigFacPend = todasCerradasFin ? obtenerSiguienteFacturaPendienteSemana(semFin, facFin) : null;
+                    const sigFacEsc = sigFacPend ? sigFacPend.numero.replace(/'/g, "\\'") : "";
 
                     contenedor.innerHTML = `
-                        ${htmlBannerFinalizado}
-                        <div style="text-align: center; padding: 32px 20px; background: #F8FAFC; border: 2px dashed #94A3B8; border-radius: 14px; margin-bottom: 16px;">
-                            <div style="font-size: 44px; margin-bottom: 12px;">📦</div>
-                            <h3 style="font-size: 17px; font-weight: 800; color: #0F172A; margin-bottom: 6px;">
-                                ${pendientes.length > 0 ? 'Selecciona una Guía Validada para Calificar' : 'No Hay Guías Pendientes de Calificación'}
+                        <div style="background: linear-gradient(135deg, ${todasCerradasFin ? '#0F172A 0%, #1E293B 100%' : '#064E3B 0%, #065F46 100%'}); border: 2px solid ${todasCerradasFin ? '#10B981' : '#FACC15'}; border-radius: 14px; padding: 20px 18px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.22); text-align: center; color: #FFFFFF;">
+                            <div style="font-size: 30px; margin-bottom: 4px;">${todasCerradasFin ? '✅' : '🔒'}</div>
+                            <h3 style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin: 0 0 6px 0;">
+                                ${todasCerradasFin
+                                    ? `¡Factura #${facFin || 'Actual'} Finalizada y Cerrada con Éxito!`
+                                    : `¡Todos los Productos de la Factura #${facFin || 'Actual'} Están Guardados!`}
                             </h3>
-                            <p style="font-size: 13px; color: #64748B; max-width: 520px; margin: 0 auto 16px auto; line-height: 1.5;">
-                                ${pendientes.length > 0
-                                    ? 'El personal de descargue ya contó y validó los paquetes. Toca cualquiera de las <strong>tarjetas de Producto Maestro</strong> en la botonera de arriba para cargar sus variedades y parámetros de calidad.'
-                                    : 'Todas las recepciones validadas ya han sido auditadas. Cuando el personal de descargue valide un nuevo camión, aparecerá aquí automáticamente.'}
+                            <p style="font-size: 13px; color: ${todasCerradasFin ? '#A7F3D0' : '#FEF9C3'}; margin: 0 auto 16px auto; max-width: 560px;">
+                                ${todasCerradasFin
+                                    ? `Se cerraron los ${ultimasRecepcionesFinalizadas.length} producto(s) de la recepción. Ya puedes abrir el reporte ejecutivo (con gráficas semanales y PDF) o descargar el Excel.${sigFacPend ? ` Además tienes la <strong>Factura #${sigFacPend.numero}</strong> lista para continuar.` : ''} Si deseas revisar el detalle de un producto, tócalo en la botonera de arriba.`
+                                    : `Ya calificaste los ${ultimasRecepcionesFinalizadas.length} producto(s) de esta factura. Si deseas corregir algo, toca su tarjeta arriba; cuando todo esté listo, pulsa el botón amarillo para finalizarla y habilitar los reportes.`}
                             </p>
+                            <div style="display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;">
+                                ${!todasCerradasFin ? `
+                                    <button type="button" id="btn-finalizar-factura-completa"
+                                        onclick="finalizarCalificacionFactura('${facFinEsc}', '${semFinEsc}')"
+                                        class="btn-action" style="height: 46px; font-size: 14px; font-weight: 900; background: #FACC15; color: #0F172A; border: 2px solid #FEF08A; border-radius: 10px; box-shadow: 0 4px 14px rgba(250,204,21,0.4); padding: 0 22px;">
+                                        🔒 Finalizar Calificación de Factura #${facFin || 'Actual'}
+                                    </button>
+                                ` : `
+                                    <button type="button" onclick="abrirFichaResumenWhatsappMulti(ultimasRecepcionesFinalizadas)" class="btn-action" style="height: 44px; font-size: 13.5px; font-weight: 800; background: #0EA5E9; color: #FFFFFF; border: 1.5px solid #38BDF8; border-radius: 9px; box-shadow: 0 3px 12px rgba(14, 165, 233, 0.35); padding: 0 20px;">
+                                        📄 Ver Reporte
+                                    </button>
+                                    <a href="${urlExcel}" class="btn-action" style="height: 44px; font-size: 13.5px; font-weight: 800; background: #15803D; color: #FFFFFF; border: 1.5px solid #34D399; border-radius: 9px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 18px;" title="Exportar informe oficial en Excel">
+                                        📊 Excel (.xlsx)
+                                    </a>
+                                    ${sigFacPend ? `
+                                        <button type="button" onclick="cambiarFiltroFacturaCalidad('${sigFacEsc}', true)" class="btn-action" style="height: 44px; font-size: 13.5px; font-weight: 900; background: #F59E0B; color: #0F172A; border: 2px solid #FDE68A; border-radius: 9px; box-shadow: 0 3px 12px rgba(245, 158, 11, 0.35); padding: 0 18px;">
+                                            ${sigFacPend.tipo === "PENDIENTE"
+                                                ? `➡️ Seguir con Factura #${sigFacPend.numero} (${sigFacPend.pendientes} pend.)`
+                                                : `🔒 Ir a Finalizar Factura #${sigFacPend.numero}`}
+                                        </button>
+                                    ` : ''}
+                                `}
+                            </div>
                         </div>
                     `;
                 }
                 return;
             }
+
+            if (stepPanel4) stepPanel4.style.display = "block";
+            if (headerPaso4) headerPaso4.style.display = "block";
 
             // Sincronizar título y subtítulo con la recepción seleccionada
             if (tagEl) tagEl.textContent = `Paso 4 de 4 · Muestreo (10%) y Calificación · ${productoMaestroActual}`;
@@ -4586,6 +4922,7 @@
             const todasCalificadasFac = prodsMismaFac.length > 0 && pendientesMismaFac.length === 0 && estaPMCalificado;
 
             // Barra de acción variedad por variedad (Guardar Avance + Siguiente Variedad -> Finalizar Producto)
+            const estaRecCerrada = recActiva && recActiva.estado_flujo === "CERRADA";
             if (bloqueado) {
                 html += `
                     <div style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px 18px; margin-top: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -4595,8 +4932,10 @@
                         <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                             ${hayVarAnterior ? `<button type="button" class="btn-action" style="background: #FFFFFF; color: #0F172A; border: 1.5px solid #94A3B8; height: 38px; font-size: 12.5px;" onclick="irAVariedadAnteriorPaso4()">← Variedad Anterior</button>` : ''}
                             ${hayVarSiguiente ? `<button type="button" class="btn-action" style="background: #0284C7; color: #FFFFFF; height: 38px; font-size: 12.5px;" onclick="irAVariedadSiguientePaso4SoloLectura()">Siguiente Variedad (${posRelativa + 1}/${totalVarsPM}: ${sigVarNombre}) →</button>` : ''}
-                            <button type="button" class="btn-action" style="background: #25D366; color: #052E16; font-weight: 800; height: 38px; padding: 0 14px; font-size: 12.5px;" onclick="abrirFichaWhatsappPaso4()">📲 Ficha WhatsApp</button>
-                            <button type="button" class="btn-action" style="background: #15803D; color: #FFFFFF; font-weight: 800; height: 38px; padding: 0 14px; font-size: 12.5px;" onclick="guardarYExportarExcelActual()">📊 Exportar Excel</button>
+                            ${estaRecCerrada ? `
+                                <button type="button" class="btn-action" style="background: #0EA5E9; color: #FFFFFF; font-weight: 800; height: 38px; padding: 0 14px; font-size: 12.5px;" onclick="abrirFichaWhatsappPaso4()">📄 Ver Reporte</button>
+                                <button type="button" class="btn-action" style="background: #15803D; color: #FFFFFF; font-weight: 800; height: 38px; padding: 0 14px; font-size: 12.5px;" onclick="guardarYExportarExcelActual()">📊 Excel (.xlsx)</button>
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -4646,7 +4985,22 @@
                                     id="btn-inferior-guardar-calidad"
                                     style="background: #15803D; color: #FFFFFF; font-weight: 800; height: 44px; padding: 0 20px; font-size: 13.5px; border-radius: 8px; box-shadow: 0 4px 12px rgba(21, 128, 61, 0.3);"
                                     onclick="validarYGuardarCalificacionPM('${pmActual}')">
-                                    ${(ES_ADMIN && modoEdicionAdminCalidad) ? `✅ Guardar Corrección Admin (${pmActual})` : `✅ Guardar Todo y Finalizar ${pmActual} (${totalVarsPM}/${totalVarsPM})`}
+                                    ${(() => {
+                                        if (ES_ADMIN && modoEdicionAdminCalidad) {
+                                            return `✅ Guardar Corrección Admin (${pmActual})`;
+                                        }
+                                        const nfBtn = (document.getElementById("input-numero-factura")?.value || "").trim();
+                                        const sigPendBtn = (historialRecepciones || [])
+                                            .filter(r =>
+                                                (r.numero_factura || r.codigo_guia || "").trim() === nfBtn &&
+                                                r.estado_flujo === "VALIDADO_DESCARGUE" &&
+                                                r.id !== recepcionIdActual
+                                            )
+                                            .sort((a, b) => (a.producto_maestro || "").localeCompare(b.producto_maestro || "") || (a.id - b.id))[0];
+                                        return sigPendBtn
+                                            ? `💾 Guardar ${pmActual} y Seguir con ${sigPendBtn.producto_maestro} →`
+                                            : `✅ Guardar Todo y Finalizar ${pmActual} (${totalVarsPM}/${totalVarsPM})`;
+                                    })()}
                                 </button>
                             `}
                         </div>
@@ -4660,18 +5014,20 @@
 
             if (todasCalificadasFac) {
                 const idsFacStr = prodsMismaFac.map(x => x.id).join(',');
+                const sigFacBajo = todasCerradasFac ? obtenerSiguienteFacturaPendienteSemana(semActualGuia, numFacActual) : null;
+                const sigFacBajoEsc = sigFacBajo ? sigFacBajo.numero.replace(/'/g, "\\'") : "";
                 html += `
-                    <div style="background: linear-gradient(135deg, ${todasCerradasFac ? '#1E293B 0%, #0F172A 100%' : '#064E3B 0%, #065F46 100%'}); border: 2px solid ${todasCerradasFac ? '#F59E0B' : '#10B981'}; border-radius: 14px; padding: 18px 20px; margin-top: 16px; color: #FFFFFF; text-align: center; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.25);">
-                        <div style="font-size: 28px; margin-bottom: 4px;">${todasCerradasFac ? '🔒' : '🎉'}</div>
+                    <div style="background: linear-gradient(135deg, ${todasCerradasFac ? '#0F172A 0%, #1E293B 100%' : '#064E3B 0%, #065F46 100%'}); border: 2px solid ${todasCerradasFac ? '#10B981' : '#FACC15'}; border-radius: 14px; padding: 18px 20px; margin-top: 16px; color: #FFFFFF; text-align: center; box-shadow: 0 4px 15px rgba(15, 23, 42, 0.25);">
+                        <div style="font-size: 28px; margin-bottom: 4px;">${todasCerradasFac ? '✅' : '🔒'}</div>
                         <h3 style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin: 0 0 6px 0;">
                             ${todasCerradasFac
                                 ? `Factura #${numFacActual || 'Actual'} Finalizada y Cerrada`
                                 : `¡Todos los Productos de la Factura #${numFacActual || 'Actual'} Están Guardados!`}
                         </h3>
-                        <p style="font-size: 13px; color: ${todasCerradasFac ? '#FDE68A' : '#D1FAE5'}; margin: 0 auto 16px auto; max-width: 560px;">
+                        <p style="font-size: 13px; color: ${todasCerradasFac ? '#A7F3D0' : '#FEF9C3'}; margin: 0 auto 16px auto; max-width: 560px;">
                             ${todasCerradasFac
-                                ? `Esta factura (${prodsMismaFac.length} producto(s)) quedó cerrada en Solo Lectura. Solo un Administrador puede modificarla desde ⚙️ Admin.`
-                                : `Ya evaluaste los ${prodsMismaFac.length} productos de esta factura. Si todavía necesitas corregir algún producto (ej. tocando su tarjeta arriba), hazlo ahora; cuando todo esté conforme, pulsa <strong>"Finalizar Calificación de Factura"</strong> para cerrarla definitivamente.`}
+                                ? `Esta factura (${prodsMismaFac.length} producto(s)) quedó cerrada en Solo Lectura. Ya puedes ver el reporte ejecutivo o exportar a Excel.`
+                                : `Ya evaluaste los ${prodsMismaFac.length} productos de esta factura. Si todavía necesitas corregir algún producto, hazlo ahora; cuando todo esté conforme, pulsa <strong>"Finalizar Calificación de Factura"</strong> para cerrarla y habilitar el reporte.`}
                         </p>
                         <div style="display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;">
                             ${!todasCerradasFac ? `
@@ -4680,13 +5036,21 @@
                                     onclick="finalizarCalificacionFactura('${numFacEsc}', '${semFacEsc}')">
                                     🔒 Finalizar Calificación de Factura #${numFacActual || 'Actual'}
                                 </button>
-                            ` : ''}
-                            <button type="button" class="btn-action" style="background: #25D366; color: #052E16; font-weight: 800; height: 42px; padding: 0 18px; font-size: 13px; border-radius: 9px; box-shadow: 0 3px 10px rgba(37,211,102,0.4);" onclick="abrirFichaCollageFactura('${numFacEsc}')">
-                                📲 Ver Collage WhatsApp
-                            </button>
-                            <a href="/recepcion-planta/exportar/excel/?ids=${idsFacStr}" class="btn-action" style="background: #047857; color: #FFFFFF; border: 1.5px solid #34D399; font-weight: 700; height: 42px; padding: 0 18px; font-size: 13px; border-radius: 9px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-                                📊 Descargar Excel (.xlsx)
-                            </a>
+                            ` : `
+                                <button type="button" class="btn-action" style="background: #0EA5E9; color: #FFFFFF; border: 1.5px solid #38BDF8; font-weight: 800; height: 44px; padding: 0 20px; font-size: 13.5px; border-radius: 9px; box-shadow: 0 3px 10px rgba(14,165,233,0.35);" onclick="abrirFichaCollageFactura('${numFacEsc}')">
+                                    📄 Ver Reporte
+                                </button>
+                                <a href="/recepcion-planta/exportar/excel/?ids=${idsFacStr}" class="btn-action" style="background: #15803D; color: #FFFFFF; border: 1.5px solid #34D399; font-weight: 800; height: 44px; padding: 0 18px; font-size: 13.5px; border-radius: 9px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                                    📊 Excel (.xlsx)
+                                </a>
+                                ${sigFacBajo ? `
+                                    <button type="button" class="btn-action" style="background: #F59E0B; color: #0F172A; border: 2px solid #FDE68A; font-weight: 900; height: 44px; padding: 0 18px; font-size: 13.5px; border-radius: 9px;" onclick="cambiarFiltroFacturaCalidad('${sigFacBajoEsc}', true)">
+                                        ${sigFacBajo.tipo === "PENDIENTE"
+                                            ? `➡️ Seguir con Factura #${sigFacBajo.numero} (${sigFacBajo.pendientes} pend.)`
+                                            : `🔒 Ir a Finalizar Factura #${sigFacBajo.numero}`}
+                                    </button>
+                                ` : ''}
+                            `}
                         </div>
                     </div>
                 `;
@@ -4950,21 +5314,46 @@
         let ultimasRecepcionesFinalizadas = [];
         let recepcionesEnFichaWhatsapp = [];
 
-        function obtenerRecepcionesDeFactura(numFac) {
+        function obtenerSiguienteFacturaPendienteSemana(semana, excluirFac = "") {
+            const cleanSem = String(semana || (typeof semanaFiltroCalidad !== "undefined" ? semanaFiltroCalidad : "") || SEMANA_ACTUAL_SISTEMA || "").trim();
+            const excl = String(excluirFac || "").trim().toLowerCase();
+            const mapFac = {};
+            (historialRecepciones || []).forEach(r => {
+                if (cleanSem && String(r.semana || "").trim() !== cleanSem) return;
+                const fac = String(r.numero_factura || r.codigo_guia || "").trim();
+                if (!fac || fac.toLowerCase() === excl) return;
+                if (!mapFac[fac]) mapFac[fac] = { numero: fac, pendientes: 0, sinCerrar: 0, total: 0 };
+                mapFac[fac].total++;
+                if (r.estado_flujo === "VALIDADO_DESCARGUE") mapFac[fac].pendientes++;
+                if (r.estado_flujo === "COMPLETADA") mapFac[fac].sinCerrar++;
+            });
+            const lista = Object.values(mapFac).sort((a, b) => a.numero.localeCompare(b.numero));
+            const conPend = lista.find(f => f.pendientes > 0);
+            if (conPend) return { numero: conPend.numero, tipo: "PENDIENTE", pendientes: conPend.pendientes, total: conPend.total };
+            const porCerrar = lista.find(f => f.sinCerrar > 0);
+            if (porCerrar) return { numero: porCerrar.numero, tipo: "POR_FINALIZAR", pendientes: 0, total: porCerrar.total };
+            return null;
+        }
+
+        function obtenerRecepcionesDeFactura(numFac, soloCerradas = false) {
+            const semActiva = String((typeof semanaFiltroCalidad !== "undefined" && semanaFiltroCalidad) || "").trim();
             if (!numFac || numFac === "TODAS") {
-                const califs = (historialRecepciones || []).filter(r => esEstadoCalificado(r.estado_flujo));
-                return califs.length > 0 ? califs : (historialRecepciones || []);
+                // Blindaje estricto en vista TODAS: únicamente recepciones CERRADAS (finalizadas) de la semana activa
+                return (historialRecepciones || []).filter(r =>
+                    r.estado_flujo === "CERRADA" &&
+                    (!semActiva || String(r.semana || "").trim() === semActiva)
+                );
             }
             const cleanFac = String(numFac).trim().toLowerCase();
-            const califs = (historialRecepciones || []).filter(r => {
+            const deFac = (historialRecepciones || []).filter(r => {
                 const f = (r.numero_factura || r.codigo_guia || "").trim().toLowerCase();
-                return f === cleanFac && esEstadoCalificado(r.estado_flujo);
+                return f === cleanFac && (!semActiva || String(r.semana || "").trim() === semActiva);
             });
-            if (califs.length > 0) return califs;
-            return (historialRecepciones || []).filter(r => {
-                const f = (r.numero_factura || r.codigo_guia || "").trim().toLowerCase();
-                return f === cleanFac;
-            });
+            if (soloCerradas) {
+                return deFac.filter(r => r.estado_flujo === "CERRADA");
+            }
+            const califs = deFac.filter(r => esEstadoCalificado(r.estado_flujo));
+            return califs.length > 0 ? califs : deFac;
         }
 
         function abrirFichaCollageFactura(numFac) {
@@ -4980,6 +5369,15 @@
                 recs = (historialRecepciones || []).filter(r => esEstadoCalificado(r.estado_flujo));
             }
             abrirFichaResumenWhatsappMulti(recs);
+        }
+
+        let repChartsInstances = [];
+
+        function destruirGraficasReporte() {
+            (repChartsInstances || []).forEach(ch => {
+                try { ch.destroy(); } catch (_) {}
+            });
+            repChartsInstances = [];
         }
 
         function abrirFichaWhatsappPaso4() {
@@ -5001,33 +5399,25 @@
             const fechaVal = document.getElementById("input-fecha")?.value || FECHA_HOY_ISO;
             const semActual = String(document.getElementById("lbl-semana-calculada")?.textContent || calcularSemanaYYWW(fechaVal) || "{{ semana_actual }}").trim();
 
-            if (recs && recs.length > 0) {
+            if (Array.isArray(recs)) {
                 recepcionesEnFichaWhatsapp = recs;
             } else if (typeof filtroFacturaCalidad !== "undefined" && filtroFacturaCalidad && filtroFacturaCalidad !== "TODAS") {
-                const recsFac = (historialRecepciones || []).filter(r => (r.numero_factura || r.codigo_guia || "").trim() === filtroFacturaCalidad && esEstadoCalificado(r.estado_flujo));
-                recepcionesEnFichaWhatsapp = recsFac.length > 0 ? recsFac : (historialRecepciones || []).filter(r => (r.numero_factura || r.codigo_guia || "").trim() === filtroFacturaCalidad);
+                recepcionesEnFichaWhatsapp = (historialRecepciones || []).filter(r =>
+                    (r.numero_factura || r.codigo_guia || "").trim() === filtroFacturaCalidad &&
+                    r.estado_flujo === "CERRADA"
+                );
             } else if (ultimasRecepcionesFinalizadas && ultimasRecepcionesFinalizadas.length > 0) {
-                recepcionesEnFichaWhatsapp = ultimasRecepcionesFinalizadas;
+                recepcionesEnFichaWhatsapp = ultimasRecepcionesFinalizadas.filter(r => r.estado_flujo === "CERRADA");
             } else {
-                const califs = (historialRecepciones || []).filter(r => esEstadoCalificado(r.estado_flujo) && (!r.semana || r.semana === semActual));
-                if (califs.length > 0) {
-                    recepcionesEnFichaWhatsapp = califs;
-                } else if (recepcionIdActual) {
-                    const rAct = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
-                    recepcionesEnFichaWhatsapp = rAct ? [rAct] : [];
-                } else if (historialRecepciones && historialRecepciones.length > 0) {
-                    recepcionesEnFichaWhatsapp = [historialRecepciones[0]];
-                } else {
-                    recepcionesEnFichaWhatsapp = [];
-                }
+                recepcionesEnFichaWhatsapp = (historialRecepciones || []).filter(r =>
+                    r.estado_flujo === "CERRADA" && (!r.semana || r.semana === semActual)
+                );
             }
 
             if (recepcionesEnFichaWhatsapp.length === 0) {
-                mostrarToast("⚠️ No hay recepciones calificadas para mostrar en el resumen.", true);
+                mostrarToast("⚠️ Aún no hay facturas finalizadas/cerradas para mostrar en el reporte.", true);
                 return;
             }
-
-            renderizarTarjetaCapturaWhatsApp(recepcionesEnFichaWhatsapp);
 
             // Actualizar enlace de descarga Excel en el modal
             const btnExcel = document.getElementById("btn-modal-excel-dl");
@@ -5040,7 +5430,10 @@
                 }
             }
 
-            document.getElementById("modal-ficha-whatsapp").style.display = "flex";
+            // Mostrar el modal ANTES de renderizar Chart.js para que el canvas mida su ancho real
+            const modalEl = document.getElementById("modal-ficha-whatsapp");
+            if (modalEl) modalEl.style.display = "flex";
+            renderizarTarjetaCapturaWhatsApp(recepcionesEnFichaWhatsapp);
         }
 
         function abrirFichaResumenWhatsappPorGuia(guiaId) {
@@ -5062,7 +5455,7 @@
                 };
             }
             if (!r) {
-                mostrarToast("⚠️ No se encontró la información de la recepción para la ficha.", true);
+                mostrarToast("⚠️ No se encontró la información de la recepción para el reporte.", true);
                 return;
             }
             abrirFichaResumenWhatsappMulti([r]);
@@ -5077,12 +5470,20 @@
         }
 
         function cerrarFichaResumenWhatsapp() {
+            destruirGraficasReporte();
             document.getElementById("modal-ficha-whatsapp").style.display = "none";
+        }
+
+        function _colorSemaforoCalidad(pct) {
+            if (pct >= 86.6) return { solid: "#10B981", dark: "#065F46", bg: "#ECFDF5", border: "#6EE7B7", label: "ÓPTIMO" };
+            if (pct >= 61.6) return { solid: "#F59E0B", dark: "#92400E", bg: "#FFFBEB", border: "#FCD34D", label: "REGULAR" };
+            return { solid: "#EF4444", dark: "#991B1B", bg: "#FEF2F2", border: "#FCA5A5", label: "GRAVE" };
         }
 
         function renderizarTarjetaCapturaWhatsApp(recs) {
             const contenedor = document.getElementById("contenedor-tarjeta-captura-whatsapp");
             if (!contenedor) return;
+            destruirGraficasReporte();
 
             let totalPlantas = 0;
             let totalContenedores = 0;
@@ -5097,10 +5498,10 @@
             let semanaGuia = "";
 
             recs.forEach(r => {
-                const pl = r.total_plantas_recibidas || 0;
-                const cont = r.total_contenedores_recibidos || 0;
-                const plM = r.total_plantas_muestreadas || 0;
-                const contM = r.total_contenedores_muestreados || 0;
+                const pl = Number(r.total_plantas_recibidas) || 0;
+                const cont = Number(r.total_contenedores_recibidos) || 0;
+                const plM = Number(r.total_plantas_muestreadas) || 0;
+                const contM = Number(r.total_contenedores_muestreados) || 0;
                 const pct = typeof r.porcentaje_calidad_maestro === "number" ? r.porcentaje_calidad_maestro : 100;
 
                 totalPlantas += pl;
@@ -5109,106 +5510,299 @@
                 totalContMuestreados += contM;
                 sumaPonderada += (pct * pl);
 
-                if (r.numero_factura) facsSet.add(r.numero_factura);
+                if (r.numero_factura) facsSet.add(String(r.numero_factura).trim());
                 if (r.responsable && !auditor) auditor = r.responsable;
                 if (r.responsable_descargue && !descargador) descargador = r.responsable_descargue;
                 if (r.fecha_recepcion && !fechaRecepcion) fechaRecepcion = r.fecha_recepcion;
-                if (r.semana && !semanaGuia) semanaGuia = r.semana;
+                if (r.semana && !semanaGuia) semanaGuia = String(r.semana).trim();
             });
 
             if (!auditor) auditor = RESPONSABLE_SESION;
             if (!descargador) descargador = auditor;
             if (!fechaRecepcion) fechaRecepcion = document.getElementById("input-fecha")?.value || FECHA_HOY_ISO;
-            if (!semanaGuia) semanaGuia = document.getElementById("lbl-semana-calculada")?.textContent || "";
+            if (!semanaGuia) semanaGuia = String(document.getElementById("lbl-semana-calculada")?.textContent || SEMANA_ACTUAL_SISTEMA || "").trim();
 
             const facsTexto = Array.from(facsSet).join(", ") || (document.getElementById("input-numero-factura")?.value || "S/N");
             const calidadGlobal = totalPlantas > 0 ? (sumaPonderada / totalPlantas) : 100.0;
-            const estadoGlobal = calidadGlobal >= 86.6 ? "ÓPTIMO" : (calidadGlobal >= 61.6 ? "REGULAR" : "GRAVE");
-            const colGlobal = calidadGlobal >= 86.6 ? "#4ADE80" : (calidadGlobal >= 61.6 ? "#FCD34D" : "#F87171");
+            const pctMuestreoReal = totalPlantas > 0 ? ((totalMuestreadas / totalPlantas) * 100) : 0;
+            const semGlobal = _colorSemaforoCalidad(calidadGlobal);
+            const totalVarsInforme = recs.reduce((a, r) => a + (r.variedades ? r.variedades.length : 0), 0);
 
-            let html = `
-                <div id="tarjeta-captura-whatsapp" style="background: #0B1120; border: 2px solid #38BDF8; border-radius: 14px; padding: 16px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #FFFFFF; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
-                    <!-- Cabecera de la Ficha -->
-                    <div style="border-bottom: 2px solid #1E293B; padding-bottom: 12px; margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;">
-                            <div>
-                                <span style="background: #15803D; color: #DCFCE7; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">
-                                    🌿 CONTROL DE CALIDAD · PLANTA
-                                </span>
-                                <h2 style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin: 4px 0 0; line-height: 1.2;">
-                                    REPORTE CONSOLIDADO POR PRODUCTO
-                                </h2>
-                                <div style="font-size: 12px; color: #94A3B8; margin-top: 3px;">
-                                    📄 Factura(s): <strong style="color: #38BDF8;">${facsTexto}</strong> · 📅 ${fechaRecepcion} (Semana ${semanaGuia})
+            // =========================================================================
+            // AGREGACIÓN SEMANAL (Solo recepciones CERRADAS/finalizadas de la Semana + el alcance actual)
+            // =========================================================================
+            const recsMapSem = new Map();
+            (historialRecepciones || []).forEach(r => {
+                if (String(r.semana || "").trim() === semanaGuia && r.estado_flujo === "CERRADA") {
+                    recsMapSem.set(r.id || `${r.numero_factura}-${r.producto_maestro}`, r);
+                }
+            });
+            recs.forEach(r => {
+                if (!r.semana || String(r.semana).trim() === semanaGuia) {
+                    recsMapSem.set(r.id || `${r.numero_factura}-${r.producto_maestro}`, r);
+                }
+            });
+            const recsSemana = Array.from(recsMapSem.values());
+
+            let totalPlSem = 0;
+            let sumaPondSem = 0;
+            const facsSemSet = new Set();
+            const pmSemMap = {};
+            const varSemMap = {};
+            const defSemMap = {};
+
+            recsSemana.forEach(r => {
+                const pl = Number(r.total_plantas_recibidas) || 0;
+                const pct = typeof r.porcentaje_calidad_maestro === "number" ? r.porcentaje_calidad_maestro : 100;
+                totalPlSem += pl;
+                sumaPondSem += (pct * pl);
+                if (r.numero_factura || r.codigo_guia) facsSemSet.add(String(r.numero_factura || r.codigo_guia).trim());
+
+                const pmKey = String(r.producto_maestro || "GENERAL").trim().toUpperCase();
+                if (!pmSemMap[pmKey]) pmSemMap[pmKey] = { nombre: pmKey, plantas: 0, sumaPond: 0, variedades: new Set() };
+                pmSemMap[pmKey].plantas += pl;
+                pmSemMap[pmKey].sumaPond += (pct * pl);
+
+                (r.variedades || []).forEach(v => {
+                    const vName = String(v.variedad || "SIN VARIEDAD").trim();
+                    const vPl = Number(v.plantas_recibidas) || 0;
+                    const vPct = typeof v.porcentaje_calidad === "number" ? v.porcentaje_calidad : 100;
+                    pmSemMap[pmKey].variedades.add(vName);
+
+                    const varKey = `${pmKey} · ${vName}`;
+                    if (!varSemMap[varKey]) varSemMap[varKey] = { nombre: vName, pm: pmKey, plantas: 0, sumaPond: 0 };
+                    varSemMap[varKey].plantas += vPl;
+                    varSemMap[varKey].sumaPond += (vPct * vPl);
+
+                    (v.parametros || []).forEach(p => {
+                        const pts = parseInt(p.puntaje, 10) || 3;
+                        const plAf = parseInt(p.plantas_afectadas, 10) || 0;
+                        if (pts < 3 || plAf > 0) {
+                            const pName = String(p.nombre || "Parámetro").trim();
+                            if (!defSemMap[pName]) defSemMap[pName] = { nombre: pName, plantasAfectadas: 0, incidencias: 0 };
+                            defSemMap[pName].plantasAfectadas += plAf;
+                            defSemMap[pName].incidencias += 1;
+                        }
+                    });
+                });
+            });
+
+            const calidadSemana = totalPlSem > 0 ? (sumaPondSem / totalPlSem) : calidadGlobal;
+            const semWeek = _colorSemaforoCalidad(calidadSemana);
+
+            const pmSemLista = Object.values(pmSemMap)
+                .map(x => ({
+                    nombre: x.nombre,
+                    plantas: x.plantas,
+                    calidad: x.plantas > 0 ? (x.sumaPond / x.plantas) : 100,
+                    nVars: x.variedades.size,
+                }))
+                .sort((a, b) => a.calidad - b.calidad || b.plantas - a.plantas);
+
+            const varSemLista = Object.values(varSemMap)
+                .map(x => ({
+                    nombre: x.nombre,
+                    pm: x.pm,
+                    plantas: x.plantas,
+                    calidad: x.plantas > 0 ? (x.sumaPond / x.plantas) : 100,
+                }))
+                .sort((a, b) => a.calidad - b.calidad || b.plantas - a.plantas);
+
+            const defSemLista = Object.values(defSemMap)
+                .sort((a, b) => b.plantasAfectadas - a.plantasAfectadas || b.incidencias - a.incidencias);
+
+            const renderBarrasCalidadVector = (items, mostrarPM = false) => {
+                if (!items || items.length === 0) {
+                    return `<div style="font-size: 12px; color: #64748B; padding: 8px 0;">Sin datos registrados en esta semana.</div>`;
+                }
+                const filas = items.map(it => {
+                    const pct = Math.max(0, Math.min(100, Number(it.calidad) || 0));
+                    const sem = _colorSemaforoCalidad(pct);
+                    const extraTag = mostrarPM && it.pm
+                        ? `<span class="rep-vbar-pm">${it.pm}</span>`
+                        : (typeof it.nVars === "number" ? `<span class="rep-vbar-pm">${it.nVars} ${it.nVars === 1 ? 'var.' : 'vars.'}</span>` : '');
+                    return `
+                        <div class="rep-vbar-row">
+                            <div class="rep-vbar-head">
+                                <div class="rep-vbar-name">${it.nombre}${extraTag}</div>
+                                <div class="rep-vbar-val" style="color: ${sem.dark};">
+                                    ${pct.toFixed(1)}% <span style="font-weight: 600; color: #475569;">(${(it.plantas || 0).toLocaleString()} pl)</span>
                                 </div>
                             </div>
-                            <div style="text-align: right; background: #1E293B; border: 1.5px solid ${colGlobal}; border-radius: 10px; padding: 6px 12px;">
-                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Calidad Global</div>
-                                <div style="font-size: 19px; font-weight: 800; color: ${colGlobal}; line-height: 1.1;">${calidadGlobal.toFixed(1)}%</div>
-                                <div style="font-size: 10px; font-weight: 800; color: ${colGlobal};">${estadoGlobal}</div>
+                            <div class="rep-vbar-track">
+                                <div class="rep-vbar-fill" style="width: ${pct.toFixed(1)}%; background: ${sem.solid};"></div>
+                                <div class="rep-vbar-meta-line" title="Meta óptimo: 86.6%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+                return `
+                    <div class="rep-vbar-list">${filas}</div>
+                    <div class="rep-vbar-axis">
+                        <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>Meta 86.6% · 100%</span>
+                    </div>
+                `;
+            };
+
+            const renderBarrasIncidenciasVector = (items) => {
+                if (!items || items.length === 0) {
+                    return `
+                        <div style="background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 9px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; color: #065F46; font-size: 12.5px; font-weight: 700; margin-top: 6px;">
+                            <span style="font-size: 20px;">✅</span>
+                            <span>Semana ${semanaGuia || ''} 100% Conforme · Sin incidencias fitosanitarias ni daños mecánicos reportados.</span>
+                        </div>
+                    `;
+                }
+                const usarPlantas = items.some(d => d.plantasAfectadas > 0);
+                const maxVal = Math.max(...items.map(d => usarPlantas ? d.plantasAfectadas : d.incidencias), 1);
+                const filas = items.map(d => {
+                    const val = usarPlantas ? d.plantasAfectadas : d.incidencias;
+                    const ancho = Math.max(4, Math.min(100, (val / maxVal) * 100));
+                    const valTxt = usarPlantas
+                        ? `${d.plantasAfectadas.toLocaleString()} pl <span style="font-weight: 600; color: #475569;">(${d.incidencias} reg.)</span>`
+                        : `${d.incidencias} novedad(es)`;
+                    return `
+                        <div class="rep-vbar-row">
+                            <div class="rep-vbar-head">
+                                <div class="rep-vbar-name">${d.nombre}</div>
+                                <div class="rep-vbar-val" style="color: #C2410C;">${valTxt}</div>
+                            </div>
+                            <div class="rep-vbar-track">
+                                <div class="rep-vbar-fill" style="width: ${ancho.toFixed(1)}%; background: linear-gradient(90deg, #F97316, #EA580C);"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+                return `<div class="rep-vbar-list">${filas}</div>`;
+            };
+
+            const htmlGraficaPM = renderBarrasCalidadVector(pmSemLista, false);
+            const htmlGraficaVar = renderBarrasCalidadVector(varSemLista, true);
+            const htmlGraficaDef = renderBarrasIncidenciasVector(defSemLista);
+
+            let html = `
+                <div id="tarjeta-captura-whatsapp" class="rep-doc-wrap">
+                    <!-- ENCABEZADO CORPORATIVO -->
+                    <div class="rep-header-banner">
+                        <div class="rep-header-top">
+                            <div style="flex: 1; min-width: 210px;">
+                                <div style="display: inline-flex; align-items: center; gap: 6px; background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); color: #A7F3D0; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.6px; text-transform: uppercase;">
+                                    🌿 PYGANFLOR · ASEGURAMIENTO DE CALIDAD DE PLANTA
+                                </div>
+                                <h2 style="font-size: 19px; font-weight: 800; color: #FFFFFF; margin: 8px 0 4px; line-height: 1.2;">
+                                    INFORME DE RECEPCIÓN Y CALIDAD
+                                </h2>
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: #CBD5E1; margin-top: 4px;">
+                                    <span>📄 Factura(s): <strong style="color: #38BDF8;">#${facsTexto}</strong></span>
+                                    <span>📅 Fecha: <strong style="color: #FFFFFF;">${fechaRecepcion}</strong></span>
+                                    <span>🗓️ Semana: <strong style="color: #FDE047;">${semanaGuia || 'Actual'}</strong></span>
+                                </div>
+                            </div>
+                            <div style="background: rgba(15, 23, 42, 0.72); border: 2px solid ${semGlobal.solid}; border-radius: 12px; padding: 8px 14px; text-align: center; min-width: 112px;">
+                                <div style="font-size: 9.5px; color: #CBD5E1; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Calidad Factura</div>
+                                <div style="font-size: 22px; font-weight: 900; color: ${semGlobal.solid}; line-height: 1.15; margin-top: 2px;">${calidadGlobal.toFixed(1)}%</div>
+                                <div style="font-size: 10px; font-weight: 800; color: ${semGlobal.solid}; margin-top: 1px;">${semGlobal.label}</div>
                             </div>
                         </div>
 
-                        <!-- Mini KPIs de Totales Globales -->
-                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px;">
-                            <div style="background: #111827; border-radius: 8px; padding: 6px 8px; text-align: center;">
-                                <div style="font-size: 9px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Plantas Físicas</div>
-                                <div style="font-size: 14.5px; font-weight: 800; color: #38BDF8;">${totalPlantas.toLocaleString()} pl</div>
-                                <div style="font-size: 9.5px; color: #CBD5E1;">${totalContenedores} unidades</div>
+                        <!-- KPIs EJECUTIVOS -->
+                        <div class="rep-kpi-grid">
+                            <div class="rep-kpi-card">
+                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Plantas Recibidas</div>
+                                <div style="font-size: 16px; font-weight: 800; color: #38BDF8; margin-top: 2px;">${totalPlantas.toLocaleString()}</div>
+                                <div style="font-size: 10px; color: #CBD5E1;">${totalContenedores} unidades</div>
                             </div>
-                            <div style="background: #111827; border-radius: 8px; padding: 6px 8px; text-align: center;">
-                                <div style="font-size: 9px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Muestreo 10% Real</div>
-                                <div style="font-size: 14.5px; font-weight: 800; color: #FCD34D;">${totalMuestreadas.toLocaleString()} pl</div>
-                                <div style="font-size: 9.5px; color: #CBD5E1;">${totalContMuestreados} paquetes eval.</div>
+                            <div class="rep-kpi-card">
+                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Muestreo Real (${pctMuestreoReal.toFixed(1)}%)</div>
+                                <div style="font-size: 16px; font-weight: 800; color: #FDE047; margin-top: 2px;">${totalMuestreadas.toLocaleString()} pl</div>
+                                <div style="font-size: 10px; color: #CBD5E1;">${totalContMuestreados} paq. evaluados</div>
                             </div>
-                            <div style="background: #111827; border-radius: 8px; padding: 6px 8px; text-align: center;">
-                                <div style="font-size: 9px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Productos</div>
-                                <div style="font-size: 14.5px; font-weight: 800; color: #4ADE80;">${recs.length} PM(s)</div>
-                                <div style="font-size: 9.5px; color: #CBD5E1;">${recs.reduce((a, r) => a + (r.variedades ? r.variedades.length : 0), 0)} variedades</div>
+                            <div class="rep-kpi-card">
+                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Productos</div>
+                                <div style="font-size: 16px; font-weight: 800; color: #4ADE80; margin-top: 2px;">${recs.length} ${recs.length === 1 ? 'producto' : 'productos'}</div>
+                                <div style="font-size: 10px; color: #CBD5E1;">${totalVarsInforme} ${totalVarsInforme === 1 ? 'variedad' : 'variedades'}</div>
+                            </div>
+                            <div class="rep-kpi-card" style="border-color: ${semWeek.solid};">
+                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Calidad Sem ${semanaGuia || ''}</div>
+                                <div style="font-size: 16px; font-weight: 800; color: ${semWeek.solid}; margin-top: 2px;">${calidadSemana.toFixed(1)}%</div>
+                                <div style="font-size: 10px; color: #CBD5E1;">${facsSemSet.size || 1} fac · ${totalPlSem.toLocaleString()} pl</div>
                             </div>
                         </div>
                     </div>
+
+                    <!-- SECCIÓN 1: GRÁFICAS DE LA SEMANA -->
+                    <div class="rep-section" style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0;">
+                        <div class="rep-section-title">
+                            <span>📊 Desempeño de Calidad · Semana ${semanaGuia || 'Actual'}</span>
+                            <span style="font-size: 11px; font-weight: 600; color: #475569; text-transform: none;">
+                                ${recsSemana.length} recepción(es) · ${pmSemLista.length} producto(s) · ${varSemLista.length} variedad(es)
+                            </span>
+                        </div>
+                        <div class="rep-charts-grid">
+                            <div class="rep-chart-box">
+                                <div class="rep-chart-title">🌿 Calidad (%) y Volumen por Producto Maestro — Semana ${semanaGuia || ''}</div>
+                                <div class="rep-chart-sub">Calidad ponderada por número de plantas recibidas en la semana</div>
+                                ${htmlGraficaPM}
+                            </div>
+
+                            <div class="rep-chart-box">
+                                <div class="rep-chart-title">🌱 Calidad (%) por Variedad — Semana ${semanaGuia || ''}</div>
+                                <div class="rep-chart-sub">Ordenado de menor a mayor calidad para priorizar alertas técnicas</div>
+                                ${htmlGraficaVar}
+                            </div>
+
+                            <div class="rep-chart-box">
+                                <div class="rep-chart-title">⚠️ Incidencias y Plantas Afectadas por Parámetro — Semana ${semanaGuia || ''}</div>
+                                ${defSemLista.length > 0 ? `<div class="rep-chart-sub">Defectos fitosanitarios o mecánicos detectados durante el muestreo semanal</div>` : ''}
+                                ${htmlGraficaDef}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN 2: DETALLE DE PRODUCTOS Y VARIEDADES DE LA FACTURA -->
+                    <div class="rep-section">
+                        <div class="rep-section-title">
+                            <span>📋 Detalle por Producto y Variedad · Factura #${facsTexto}</span>
+                            <span style="font-size: 11px; font-weight: 600; color: #475569; text-transform: none;">
+                                ${totalPlantas.toLocaleString()} plantas recibidas · ${totalMuestreadas.toLocaleString()} muestreadas
+                            </span>
+                        </div>
             `;
 
             // Iterar por cada Producto Maestro
             recs.forEach(r => {
                 const pctPm = typeof r.porcentaje_calidad_maestro === "number" ? r.porcentaje_calidad_maestro : 100;
-                const colPm = pctPm >= 86.6 ? '#4ADE80' : (pctPm >= 61.6 ? '#FCD34D' : '#F87171');
-                const bgPm = pctPm >= 86.6 ? '#065F46' : (pctPm >= 61.6 ? '#78350F' : '#7F1D1D');
+                const semPm = _colorSemaforoCalidad(pctPm);
 
                 html += `
-                    <div style="background: #0F172A; border: 1.5px solid #1E293B; border-radius: 12px; padding: 12px; margin-bottom: 12px;">
-                        <!-- Cabecera de Producto Maestro -->
-                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
-                            <div style="display: flex; align-items: center; gap: 6px;">
+                    <div class="rep-pm-block">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; border-bottom: 1.5px solid #E2E8F0; padding-bottom: 8px; margin-bottom: 9px;">
+                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <span style="font-size: 16px;">🌿</span>
-                                <strong style="color: #FFFFFF; font-size: 14.5px; letter-spacing: 0.3px;">${r.producto_maestro}</strong>
-                                ${r.numero_factura ? `<span style="font-size: 11px; color: #38BDF8;">(Fac ${r.numero_factura})</span>` : ''}
+                                <strong style="color: #0F172A; font-size: 14.5px; letter-spacing: 0.2px;">${r.producto_maestro}</strong>
+                                ${r.numero_factura ? `<span style="font-size: 11px; font-weight: 700; color: #0369A1; background: #E0F2FE; padding: 1px 7px; border-radius: 5px;">Fac #${r.numero_factura}</span>` : ''}
                             </div>
-                            <div style="display: flex; align-items: center; gap: 6px;">
-                                <span style="background: ${bgPm}; color: ${colPm}; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px;">
-                                    ${pctPm.toFixed(1)}% · ${r.estado_calidad_maestro || 'Óptimo'}
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 11.5px; font-weight: 700; color: #475569;">${(r.total_plantas_recibidas || 0).toLocaleString()} pl</span>
+                                <span style="background: ${semPm.bg}; color: ${semPm.dark}; border: 1px solid ${semPm.border}; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 6px;">
+                                    ${pctPm.toFixed(1)}% · ${r.estado_calidad_maestro || semPm.label}
                                 </span>
-                                <span style="font-size: 11px; color: #94A3B8;">${(r.total_plantas_recibidas || 0).toLocaleString()} pl</span>
                             </div>
                         </div>
 
                         ${r.tiene_novedades_descargue ? `
-                            <div style="background: rgba(245, 158, 11, 0.12); border-left: 3px solid #F59E0B; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 11px; color: #FDE047;">
+                            <div style="background: #FFFBEB; border-left: 3.5px solid #F59E0B; border-radius: 6px; padding: 7px 10px; margin-bottom: 9px; font-size: 11.5px; color: #92400E;">
                                 <strong>⚠️ Novedad en Descargue:</strong> ${r.observaciones_descargue || 'Discrepancia en cantidades o empaque reportada.'}
                             </div>
                         ` : ''}
 
-                        <!-- Variedades del Producto -->
                         <div style="display: flex; flex-direction: column; gap: 8px;">
                 `;
 
                 (r.variedades || []).forEach(v => {
                     const pctVar = typeof v.porcentaje_calidad === "number" ? v.porcentaje_calidad : 100;
-                    const colVar = pctVar >= 86.6 ? '#4ADE80' : (pctVar >= 61.6 ? '#FCD34D' : '#F87171');
+                    const semVar = _colorSemaforoCalidad(pctVar);
                     const tCont = (v.tipo_contenedor || "Bandejas").toLowerCase();
-
-                    // Buscar defectos en los parámetros
                     const defectos = (v.parametros || []).filter(p => p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0) || p.observacion || p.foto_url);
 
                     let defectosHtml = "";
@@ -5222,31 +5816,31 @@
                                 : (plAf > 0 ? ((plAf / totM) * 100).toFixed(1) : "0.0");
 
                             const nivelTag = pts === 1
-                                ? '<span style="background: #991B1B; color: #FECACA; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">1 · GRAVE</span>'
+                                ? '<span style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">1 · GRAVE</span>'
                                 : (pts === 2
-                                    ? '<span style="background: #92400E; color: #FDE68A; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">2 · REGULAR</span>'
-                                    : '<span style="background: #14532D; color: #BBF7D0; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">3 · BUENO</span>');
+                                    ? '<span style="background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">2 · REGULAR</span>'
+                                    : '<span style="background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px;">3 · BUENO</span>');
 
                             return `
-                                <div style="background: rgba(15, 23, 42, 0.95); border-left: 3.5px solid ${pts === 1 ? '#EF4444' : (pts === 2 ? '#F59E0B' : '#10B981')}; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                                <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-left: 3.5px solid ${pts === 1 ? '#EF4444' : (pts === 2 ? '#F59E0B' : '#10B981')}; border-radius: 6px; padding: 6px 9px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                                     <div style="flex: 1; min-width: 0;">
                                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                            <strong style="color: #FFFFFF; font-size: 12px;">${p.nombre}</strong>
+                                            <strong style="color: #0F172A; font-size: 12px;">${p.nombre}</strong>
                                             ${nivelTag}
                                             ${plAf > 0 ? `
-                                                <span style="font-size: 10.5px; font-weight: 800; color: #FCD34D;">
+                                                <span style="font-size: 10.5px; font-weight: 800; color: #B45309;">
                                                     🌱 ${plAf} pl (${pctAf}% daño)
                                                 </span>
                                             ` : ''}
                                         </div>
                                         ${p.observacion ? `
-                                            <div style="font-size: 11px; color: #E2E8F0; margin-top: 3px; background: rgba(0,0,0,0.25); padding: 3px 6px; border-radius: 4px;">
+                                            <div style="font-size: 11px; color: #334155; margin-top: 3px; background: #F8FAFC; padding: 3px 6px; border-radius: 4px;">
                                                 💬 <strong>Obs:</strong> "${p.observacion}"
                                             </div>
                                         ` : ''}
                                     </div>
                                     ${p.foto_url ? `
-                                        <img src="${p.foto_url}" style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1.5px solid #38BDF8; cursor: pointer; flex-shrink: 0;" onclick="abrirFotoGrande('${p.foto_url}')" title="Toca para agrandar la foto">
+                                        <img src="${p.foto_url}" style="width: 46px; height: 46px; object-fit: cover; border-radius: 6px; border: 1.5px solid #94A3B8; cursor: pointer; flex-shrink: 0;" onclick="abrirFotoGrande('${p.foto_url}')" title="Toca para agrandar la foto">
                                     ` : ''}
                                 </div>
                             `;
@@ -5254,26 +5848,26 @@
                     }
 
                     html += `
-                        <div style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px;">
+                        <div class="rep-var-card" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 9px 11px;">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; flex-wrap: wrap;">
                                 <div>
-                                    <strong style="font-size: 13.5px; color: #FFFFFF;">🌱 ${v.variedad}</strong>
-                                    <div style="font-size: 11px; color: #94A3B8; margin-top: 2px;">
-                                        ${(v.plantas_recibidas || 0).toLocaleString()} pl (${v.contenedores_recibidos || 1} ${tCont}) · 
-                                        <span style="color: #FCD34D;">Muestreo 10%: ${v.contenedores_a_revisar || 1} ${tCont} (${(v.total_plantas_a_revisar || 0).toLocaleString()} pl evaluadas)</span>
+                                    <strong style="font-size: 13px; color: #0F172A;">🌱 ${v.variedad}</strong>
+                                    <div style="font-size: 11px; color: #475569; margin-top: 2px;">
+                                        <strong>${(v.plantas_recibidas || 0).toLocaleString()} pl</strong> (${v.contenedores_recibidos || 1} ${tCont}) ·
+                                        <span style="color: #0369A1; font-weight: 600;">Muestreo (${(v.plantas_recibidas > 0 ? (((v.total_plantas_a_revisar || 0) / v.plantas_recibidas) * 100) : 0).toFixed(1)}%): ${v.contenedores_a_revisar || 1} ${tCont} (${(v.total_plantas_a_revisar || 0).toLocaleString()} pl)</span>
                                     </div>
                                 </div>
-                                <span style="font-size: 12px; font-weight: 800; color: ${colVar};">
-                                    ${pctVar.toFixed(1)}% (${v.estado_calidad || 'Óptimo'})
+                                <span style="font-size: 12px; font-weight: 800; color: ${semVar.dark}; background: ${semVar.bg}; border: 1px solid ${semVar.border}; padding: 2px 7px; border-radius: 5px;">
+                                    ${pctVar.toFixed(1)}% (${v.estado_calidad || semVar.label})
                                 </span>
                             </div>
 
                             ${defectos.length > 0 ? `
-                                <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 5px;">
+                                <div style="margin-top: 7px; display: flex; flex-direction: column; gap: 5px;">
                                     ${defectosHtml}
                                 </div>
                             ` : `
-                                <div style="margin-top: 6px; font-size: 11px; color: #86EFAC; display: flex; align-items: center; gap: 5px;">
+                                <div style="margin-top: 6px; font-size: 11px; color: #047857; font-weight: 600; display: flex; align-items: center; gap: 5px;">
                                     <span>✅</span> <span>100% Conforme · Sin defectos fitosanitarios ni mecánicos detectados.</span>
                                 </div>
                             `}
@@ -5287,16 +5881,219 @@
                 `;
             });
 
-            // Pie de Ficha con Auditor
+            // Recolectar todas las fotos de evidencia (parámetros + generales) para el Collage Visual HD
+            const fotosCollage = [];
+            const urlsVistas = new Set();
+            recs.forEach(r => {
+                (r.variedades || []).forEach(v => {
+                    (v.parametros || []).forEach(p => {
+                        if (p.foto_url && !urlsVistas.has(p.foto_url)) {
+                            urlsVistas.add(p.foto_url);
+                            fotosCollage.push({
+                                url: p.foto_url,
+                                titulo: `${v.variedad}`,
+                                subtitulo: `${p.nombre}${p.observacion ? ' · ' + p.observacion : ''}`,
+                            });
+                        }
+                    });
+                });
+                (r.fotos || []).forEach(f => {
+                    const u = f.url || f.foto_url || '';
+                    if (u && !urlsVistas.has(u)) {
+                        urlsVistas.add(u);
+                        fotosCollage.push({
+                            url: u,
+                            titulo: f.variedad || r.producto_maestro || 'Evidencia',
+                            subtitulo: f.comentario || 'Foto de calificación',
+                        });
+                    }
+                });
+            });
+
+            if (fotosCollage.length > 0) {
+                html += `
+                    <div class="rep-pm-block rep-photo-section" data-photo-heading="📸 Evidencia Fotográfica de Calificación (${fotosCollage.length})" data-photo-meta="Factura #${facsTexto} · Semana ${semanaGuia || ''}" style="margin-top: 12px; border-color: #CBD5E1;">
+                        <div class="rep-section-title" style="margin-bottom: 10px; border-bottom-width: 1.5px;">
+                            <span>📸 Evidencia Fotográfica de Calificación (${fotosCollage.length})</span>
+                        </div>
+                        <div class="rep-photo-grid">
+                            ${fotosCollage.map(fc => {
+                                const urlEsc = String(fc.url).replace(/'/g, "\\'");
+                                return `
+                                    <div class="rep-photo-item" onclick="abrirFotoGrande('${urlEsc}')" title="Toca para ampliar">
+                                        <img src="${fc.url}" alt="${fc.titulo}">
+                                        <div style="padding: 6px 8px;">
+                                            <div class="rep-photo-cap-title" style="font-size: 11px; font-weight: 800; color: #0F172A; line-height: 1.25; word-break: break-word;">🌱 ${fc.titulo}</div>
+                                            <div class="rep-photo-cap-sub" style="font-size: 10px; color: #475569; line-height: 1.25; margin-top: 2px; word-break: break-word;">${fc.subtitulo}</div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Pie Ejecutivo
             html += `
-                    <div style="margin-top: 14px; padding-top: 8px; border-top: 1.5px solid #334155; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #64748B;">
-                        <span>📱 Sistema de Recepción y Aseguramiento de Calidad</span>
-                        <span>Auditor: <strong style="color: #D1D5DB;">${auditor}</strong> · Descargó: <strong style="color: #D1D5DB;">${descargador}</strong></span>
+                    </div>
+                    <div style="background: #F1F5F9; padding: 10px 18px; border-top: 1.5px solid #CBD5E1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 10.5px; color: #475569;">
+                        <span>🌿 <strong>PYGANFLOR ERP</strong> · Aseguramiento de Calidad de Planta</span>
+                        <span>Auditor: <strong style="color: #0F172A;">${auditor}</strong> · Descargó: <strong style="color: #0F172A;">${descargador}</strong></span>
                     </div>
                 </div>
             `;
 
             contenedor.innerHTML = html;
+        }
+
+        async function exportarReporteCalidadPDF() {
+            const tarjeta = document.getElementById("tarjeta-captura-whatsapp");
+            if (!tarjeta) {
+                mostrarToast("⚠️ No hay reporte abierto para exportar a PDF.", true);
+                return;
+            }
+            const btnPdf = document.getElementById("btn-rep-exportar-pdf");
+            const prevTxt = btnPdf ? btnPdf.textContent : "";
+            if (btnPdf) { btnPdf.disabled = true; btnPdf.textContent = "⏳ Preparando PDF..."; }
+
+            try {
+                const clon = tarjeta.cloneNode(true);
+
+                // Convertir la Evidencia Fotográfica en una tabla con <thead> repetible en cada página PDF
+                // y forzar que empiece siempre en el encabezado de una hoja nueva.
+                const photoSec = clon.querySelector(".rep-photo-section");
+                if (photoSec) {
+                    const headingTxt = photoSec.getAttribute("data-photo-heading") || "📸 Evidencia Fotográfica de Calificación";
+                    const metaTxt = photoSec.getAttribute("data-photo-meta") || "";
+                    const items = Array.from(photoSec.querySelectorAll(".rep-photo-item"));
+                    if (items.length > 0) {
+                        const cols = 3;
+                        let tbodyRows = "";
+                        for (let i = 0; i < items.length; i += cols) {
+                            let cells = "";
+                            for (let c = 0; c < cols; c++) {
+                                const it = items[i + c];
+                                cells += it
+                                    ? `<td class="rep-photo-td">${it.outerHTML}</td>`
+                                    : `<td class="rep-photo-td rep-photo-td-empty"></td>`;
+                            }
+                            tbodyRows += `<tr class="rep-photo-tr">${cells}</tr>`;
+                        }
+                        photoSec.innerHTML = `
+                            <table class="rep-photo-print-table">
+                                <thead>
+                                    <tr>
+                                        <th colspan="${cols}" class="rep-photo-print-th">
+                                            <div class="rep-photo-print-headbar">
+                                                <span>${headingTxt}</span>
+                                                <span style="font-size: 10.5px; font-weight: 600; color: #CBD5E1; text-transform: none;">${metaTxt}</span>
+                                            </div>
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>${tbodyRows}</tbody>
+                            </table>
+                        `;
+                    }
+                }
+
+                const facs = (recepcionesEnFichaWhatsapp || [])
+                    .map(r => r.numero_factura)
+                    .filter(Boolean)
+                    .join("_")
+                    .replace(/[^a-zA-Z0-9_-]/g, "")
+                    .slice(0, 32) || "Recepcion";
+                const semNom = ((recepcionesEnFichaWhatsapp && recepcionesEnFichaWhatsapp[0]?.semana) || SEMANA_ACTUAL_SISTEMA || "").replace(/[^0-9]/g, "");
+                const docTitle = `Reporte_Calidad_Planta_Fac_${facs}_Sem_${semNom}`;
+
+                const iframe = document.createElement("iframe");
+                iframe.style.position = "fixed";
+                iframe.style.right = "0";
+                iframe.style.bottom = "0";
+                iframe.style.width = "0";
+                iframe.style.height = "0";
+                iframe.style.border = "0";
+                iframe.style.visibility = "hidden";
+                document.body.appendChild(iframe);
+
+                const idoc = iframe.contentWindow.document;
+                idoc.open();
+                idoc.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>${docTitle}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+    @page { size: A4 portrait; margin: 12mm 12mm 14mm 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body { width: 100%; max-width: 100%; margin: 0; padding: 0; background: #FFFFFF; font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; color: #0F172A; overflow: visible !important; }
+    .rep-doc-wrap { width: 100%; max-width: 100%; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px; overflow: visible !important; }
+    .rep-header-banner { background: linear-gradient(135deg, #064E3B 0%, #0F2942 55%, #0F172A 100%) !important; color: #FFFFFF !important; padding: 15px 16px; border-radius: 9px 9px 0 0; break-inside: avoid; page-break-inside: avoid; }
+    .rep-header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .rep-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 12px; }
+    .rep-kpi-card { background: rgba(255, 255, 255, 0.12) !important; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 8px; padding: 7px 6px; text-align: center; min-width: 0; overflow-wrap: anywhere; }
+    .rep-section { padding: 12px 14px; width: 100%; overflow: visible !important; }
+    .rep-section-title { font-size: 12.5px; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.3px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid #E2E8F0; break-after: avoid; page-break-after: avoid; }
+    .rep-charts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; width: 100%; }
+    .rep-chart-box { background: #F8FAFC !important; border: 1px solid #CBD5E1; border-radius: 9px; padding: 11px 13px; width: 100%; overflow: visible !important; }
+    .rep-chart-title { font-size: 11.5px; font-weight: 800; color: #1E293B; margin-bottom: 2px; overflow-wrap: anywhere; break-after: avoid; page-break-after: avoid; }
+    .rep-chart-sub { font-size: 10px; color: #64748B; margin-bottom: 6px; overflow-wrap: anywhere; break-after: avoid; page-break-after: avoid; }
+    .rep-vbar-list { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+    .rep-vbar-row { break-inside: avoid; page-break-inside: avoid; }
+    .rep-vbar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+    .rep-vbar-name { font-size: 11.5px; font-weight: 800; color: #0F172A; line-height: 1.25; overflow-wrap: anywhere; }
+    .rep-vbar-pm { display: inline-block; font-size: 9px; font-weight: 700; color: #0369A1; background: #E0F2FE !important; padding: 1px 5px; border-radius: 4px; margin-left: 5px; vertical-align: middle; }
+    .rep-vbar-val { font-size: 11px; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
+    .rep-vbar-track { position: relative; width: 100%; height: 11px; background: #E2E8F0 !important; border-radius: 999px; overflow: hidden; }
+    .rep-vbar-fill { height: 100%; border-radius: 999px; min-width: 3px; }
+    .rep-vbar-meta-line { position: absolute; left: 86.6%; top: 0; bottom: 0; width: 1.5px; background: rgba(15, 23, 42, 0.35) !important; }
+    .rep-vbar-axis { display: flex; justify-content: space-between; font-size: 9px; font-weight: 700; color: #64748B; margin-top: 7px; padding-top: 4px; border-top: 1px dashed #CBD5E1; }
+    .rep-pm-block { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; width: 100%; overflow: visible !important; }
+    .rep-var-card { break-inside: avoid; page-break-inside: avoid; overflow-wrap: anywhere; }
+    .rep-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+    .rep-photo-section { break-before: page; page-break-before: always; border: none !important; padding: 0 !important; margin-top: 0 !important; }
+    .rep-photo-print-table { width: 100%; border-collapse: separate; border-spacing: 6px; table-layout: fixed; }
+    .rep-photo-print-table thead { display: table-header-group; }
+    .rep-photo-print-th { padding: 0 0 6px 0; text-align: left; }
+    .rep-photo-print-headbar { background: linear-gradient(135deg, #064E3B 0%, #0F2942 100%) !important; color: #FFFFFF !important; padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .rep-photo-tr { break-inside: avoid; page-break-inside: avoid; }
+    .rep-photo-td { vertical-align: top; width: 33.333%; padding: 0; }
+    .rep-photo-td-empty { border: none; background: transparent; }
+    .rep-photo-item { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; overflow: hidden; break-inside: avoid; page-break-inside: avoid; min-width: 0; height: 100%; }
+    .rep-photo-item img { width: 100%; height: 145px; object-fit: cover; display: block; }
+    .rep-photo-cap-title, .rep-photo-cap-sub { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>${clon.outerHTML}</body>
+</html>`);
+                idoc.close();
+
+                // Esperar a que carguen todas las imágenes (gráficas + fotos) antes de imprimir a PDF
+                const imgs = Array.from(idoc.querySelectorAll("img"));
+                await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+                    img.onload = res;
+                    img.onerror = res;
+                    setTimeout(res, 3500);
+                })));
+
+                setTimeout(() => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } catch (err) {
+                        mostrarToast("⚠️ No se pudo abrir el diálogo PDF: " + err.message, true);
+                    }
+                    const limpiar = () => { try { iframe.remove(); } catch (_) {} };
+                    iframe.contentWindow.onafterprint = limpiar;
+                    setTimeout(limpiar, 60000);
+                }, 150);
+            } catch (e) {
+                mostrarToast("⚠️ Error preparando el PDF: " + e.message, true);
+            } finally {
+                if (btnPdf) { btnPdf.disabled = false; btnPdf.textContent = prevTxt; }
+            }
         }
 
         function copiarReporteTextoWhatsapp() {
@@ -5487,15 +6284,31 @@
             renderizarSelectorFacturasDescargue(true);
         }
 
+        function puedeEliminarFacturaObjeto(facObj) {
+            if (ES_ADMIN) return true;
+            if (!PUEDE_RECEPCION || !facObj) return false;
+            return facObj.estado_flujo === "EN_CONTEO" || facObj.estado_flujo === "VALIDADO_DESCARGUE";
+        }
+
+        function eliminarFacturaActivaDescargue() {
+            const sel = document.getElementById("sel-factura-descargue");
+            const claveSel = sel ? sel.value : "";
+            if (!claveSel) return;
+            const agrupadas = obtenerFacturasAgrupadas(semanaFiltroDescargue);
+            const facObj = agrupadas[claveSel];
+            if (!facObj) return;
+            eliminarFacturaAdmin(facObj.numero_factura, facObj.semana);
+        }
+
         async function eliminarFacturaAdmin(numFac, semanaFac) {
-            if (!ES_ADMIN) {
-                mostrarToast("⚠️ Solo el Administrador puede eliminar facturas.", true);
-                return;
-            }
             const agrupadas = obtenerFacturasAgrupadas(semanaFac);
             const facObj = agrupadas[numFac];
             if (!facObj || !facObj.ids || facObj.ids.length === 0) {
                 mostrarToast("No se encontraron registros para esa factura.", true);
+                return;
+            }
+            if (!puedeEliminarFacturaObjeto(facObj)) {
+                mostrarToast("⚠️ Esta factura ya fue auditada por Calidad. Solo el Administrador puede eliminarla.", true);
                 return;
             }
             const pmsStr = Array.from(facObj.pms).join(", ") || "General";
@@ -5623,7 +6436,7 @@
             });
 
             cont.innerHTML = `
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px;">
                     ${facturas.map(f => {
                         let badgeEstado = "";
                         if (f.estado_flujo === "EN_CONTEO") {
@@ -5677,10 +6490,10 @@
                                         ✏️ Editar
                                     </button>
                                     ` : ''}
-                                    ${ES_ADMIN ? `
+                                    ${puedeEliminarFacturaObjeto(f) ? `
                                     <button type="button" class="btn-remove"
                                         style="height: 36px; padding: 0 10px; font-size: 11.5px; font-weight: 800; border-radius: 8px;"
-                                        title="Eliminar esta factura completa (Solo Admin)"
+                                        title="Eliminar esta factura completa"
                                         onclick="eliminarFacturaAdmin('${numEsc}', '${semEsc}')">
                                         🗑️
                                     </button>
@@ -5745,6 +6558,12 @@
                 return `<option value="${f.clave}" ${selAttr}>📄 Fac #${f.numero_factura} [Sem ${f.semana}] (${pmsStr}) · ${f.total_plantas.toLocaleString()} pl [${estadoTxt}]</option>`;
             }).join("");
 
+            const btnElimDesc = document.getElementById("btn-eliminar-factura-descargue");
+            if (btnElimDesc) {
+                const facActivaObj = agrupadas[facSeleccionada];
+                btnElimDesc.style.display = puedeEliminarFacturaObjeto(facActivaObj) ? "inline-flex" : "none";
+            }
+
             pillsCont.innerHTML = facturas.map(f => {
                 const esSel = f.clave === facSeleccionada;
                 const dotColor = f.estado_flujo === "EN_CONTEO" ? "#F59E0B" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "#38BDF8" : "#22C55E");
@@ -5788,11 +6607,16 @@
 
             const alertaVacio = document.getElementById("box-alerta-sin-factura-descargue");
             const panelActivo = document.getElementById("panel-activo-descargue");
+            const btnElimDesc = document.getElementById("btn-eliminar-factura-descargue");
 
             if (!facturaObj) {
                 if (alertaVacio) alertaVacio.style.display = "block";
                 if (panelActivo) panelActivo.style.display = "none";
+                if (btnElimDesc) btnElimDesc.style.display = "none";
                 return;
+            }
+            if (btnElimDesc) {
+                btnElimDesc.style.display = puedeEliminarFacturaObjeto(facturaObj) ? "inline-flex" : "none";
             }
 
             if (alertaVacio) alertaVacio.style.display = "none";
@@ -5890,12 +6714,13 @@
         function deseleccionarGuiaParaAuditar() {
             recepcionIdActual = null;
             variedadesAgregadas = [];
+            ultimasRecepcionesFinalizadas = [];
             indiceVariedadPaso3 = 0;
             indiceVariedadPaso4 = 0;
             document.getElementById("banner-modo-edicion").style.display = "none";
             renderizarBannerGuiasPendientesCalidad();
             renderizarPaso4Calificacion();
-            mostrarToast("🔄 Guía deseleccionada. Elige otra guía validada para calificar.");
+            mostrarToast("🔄 Guía deseleccionada. Toca una tarjeta arriba para abrirla.");
         }
 
         let filtroBannerEstado = 'TODAS';
@@ -5909,36 +6734,45 @@
         function cambiarSemanaCalidad(nuevaSem) {
             semanaFiltroCalidad = nuevaSem || SEMANA_ACTUAL_SISTEMA;
             filtroFacturaCalidad = "TODAS";
-            // Al cambiar manualmente de semana en Calidad, desactivar modo edición Admin y limpiar selección de otra semana
             modoEdicionAdminCalidad = false;
-            const rAct = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
-            if (rAct && String(rAct.semana || "").trim() !== semanaFiltroCalidad) {
-                recepcionIdActual = null;
-                variedadesAgregadas = [];
-                renderizarPaso4Calificacion();
-            }
+            recepcionIdActual = null;
+            variedadesAgregadas = [];
+            ultimasRecepcionesFinalizadas = [];
+            const bannerEd = document.getElementById("banner-modo-edicion");
+            if (bannerEd) bannerEd.style.display = "none";
             renderizarBannerGuiasPendientesCalidad();
+            renderizarPaso4Calificacion();
         }
 
-        function cambiarFiltroFacturaCalidad(nuevaFac) {
+        function cambiarFiltroFacturaCalidad(nuevaFac, abrirPrimerPendiente = false) {
             filtroFacturaCalidad = nuevaFac;
+            modoEdicionAdminCalidad = false;
+            recepcionIdActual = null;
+            variedadesAgregadas = [];
+            ultimasRecepcionesFinalizadas = [];
+            const bannerEd = document.getElementById("banner-modo-edicion");
+            if (bannerEd) bannerEd.style.display = "none";
+
             if (nuevaFac && nuevaFac !== "TODAS") {
-                const rActual = (historialRecepciones || []).find(r => r.id === recepcionIdActual);
-                const numFacActual = rActual ? (rActual.numero_factura || rActual.codigo_guia || "").trim() : "";
-                if (numFacActual !== nuevaFac || String(rActual?.semana || "").trim() !== semanaFiltroCalidad) {
-                    const prodsFac = (historialRecepciones || []).filter(r =>
-                        String(r.semana || "").trim() === semanaFiltroCalidad &&
-                        (r.numero_factura || r.codigo_guia || "").trim() === nuevaFac
-                    );
+                const prodsFac = (historialRecepciones || []).filter(r =>
+                    String(r.semana || "").trim() === semanaFiltroCalidad &&
+                    (r.numero_factura || r.codigo_guia || "").trim() === nuevaFac
+                );
+                if (abrirPrimerPendiente) {
                     const pend = prodsFac.find(r => r.estado_flujo === "VALIDADO_DESCARGUE");
-                    const target = pend || prodsFac[0];
-                    if (target) {
-                        cargarRecepcionParaEditar(target.id, 4, null, false);
+                    if (pend) {
+                        cargarRecepcionParaEditar(pend.id, 4, null, false);
                         return;
                     }
                 }
+                // Si todos los productos de la factura ya están guardados (listos para finalizar o cerrados),
+                // mostrar solo su banner de acción (sin abrir ningún producto hasta que el usuario lo toque arriba).
+                if (prodsFac.length > 0 && prodsFac.every(r => esEstadoCalificado(r.estado_flujo))) {
+                    ultimasRecepcionesFinalizadas = prodsFac;
+                }
             }
             renderizarBannerGuiasPendientesCalidad();
+            renderizarPaso4Calificacion();
         }
 
         function renderizarBannerGuiasPendientesCalidad() {
@@ -6117,10 +6951,19 @@
             }
 
             if (filtrosCont) {
-                const tieneCalificadas = calificadas.length > 0;
-                const idsCalificadas = calificadas.map(r => r.id).filter(Boolean).join(",");
-                const urlExcel = idsCalificadas ? `/recepcion-planta/exportar/excel/?ids=${idsCalificadas}` : `/recepcion-planta/exportar/excel/?semana=${semActual}`;
-                const recsParaWpp = tieneCalificadas ? calificadas : itemsFiltrados;
+                const cerradas = itemsFiltrados.filter(r => r.estado_flujo === "CERRADA");
+                const facsCerradasSet = new Set(cerradas.map(r => (r.numero_factura || r.codigo_guia || "S/N").trim()));
+                const mostrarReportesBanner = !listaParaFinalizarFac && (
+                    filtroFacturaCalidad !== "TODAS" ? todasCerradasEnFiltro : cerradas.length > 0
+                );
+                const idsCerradas = cerradas.map(r => r.id).filter(Boolean).join(",");
+                const urlExcel = idsCerradas ? `/recepcion-planta/exportar/excel/?ids=${idsCerradas}` : `/recepcion-planta/exportar/excel/?semana=${semActual}`;
+                const hayPendSinCerrarEnTodas = filtroFacturaCalidad === "TODAS" && cerradas.length < itemsFiltrados.length;
+                const labelBtnReporte = filtroFacturaCalidad === "TODAS"
+                    ? (hayPendSinCerrarEnTodas
+                        ? `📄 Ver Reporte (${facsCerradasSet.size} cerrada${facsCerradasSet.size !== 1 ? 's' : ''})`
+                        : `📄 Reporte Semanal (${facsCerradasSet.size} fac)`)
+                    : `📄 Ver Reporte`;
 
                 filtrosCont.innerHTML = `
                     <button type="button" onclick="cambiarFiltroBannerEstado('TODAS')"
@@ -6142,15 +6985,15 @@
                             🔒 Finalizar Factura #${filtroFacturaCalidad}
                         </button>
                     ` : ''}
-                    ${tieneCalificadas ? `
-                        <button type="button" onclick="abrirFichaResumenWhatsappMulti(obtenerRecepcionesDeFactura('${filtroFacturaCalidad}'))"
-                            style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 800; border-radius: 6px; border: 1px solid #10B981; background: #25D366; color: #052E16; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
-                            title="Ver resumen consolidado para WhatsApp">
-                            📲 WhatsApp
+                    ${mostrarReportesBanner ? `
+                        <button type="button" onclick="abrirFichaResumenWhatsappMulti(obtenerRecepcionesDeFactura('${filtroFacturaCalidad}', true))"
+                            style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 800; border-radius: 6px; border: 1px solid #38BDF8; background: #0EA5E9; color: #FFFFFF; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
+                            title="Abrir reporte ejecutivo de calidad (solo facturas finalizadas y cerradas)">
+                            ${labelBtnReporte}
                         </button>
                         <a href="${urlExcel}"
                             style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid #059669; background: #15803D; color: #FFFFFF; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;"
-                            title="Descargar reporte en Excel (.xlsx) de las recepciones calificadas">
+                            title="Descargar reporte en Excel (.xlsx) solo de las facturas finalizadas">
                             📊 Excel (.xlsx)
                         </a>
                     ` : ''}
@@ -6238,12 +7081,12 @@
                             </div>
                             ${r.tiene_novedades_descargue ? `<div style="font-size: 11px; color: ${esActiva ? '#B45309' : '#FCD34D'}; font-weight: 800; margin-top: 2px;">⚠️ Novedad en descargue</div>` : ''}
                         </div>
-                        ${esCalificada ? `
+                        ${esCerrada ? `
                             <button type="button" class="btn-action"
-                                style="background: #25D366; color: #052E16; font-size: 11px; font-weight: 800; height: 32px; padding: 0 9px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;"
+                                style="background: #0EA5E9; color: #FFFFFF; font-size: 11px; font-weight: 800; height: 32px; padding: 0 9px; border-radius: 8px; white-space: nowrap; flex-shrink: 0;"
                                 onclick="event.stopPropagation(); abrirFichaResumenWhatsappPorGuia(${r.id})"
-                                title="Ver ficha WhatsApp de esta recepción">
-                                📲
+                                title="Ver reporte ejecutivo de esta recepción">
+                                📄
                             </button>
                         ` : ''}
                     </div>
@@ -6702,7 +7545,7 @@
                 if (pasoDestino === 4) {
                     document.getElementById("txt-modo-edicion").textContent =
                         `✏️ Calificando Calidad de ${r.producto_maestro} (Factura #${r.numero_factura || r.codigo_guia}).`;
-                    cambiarVista("calidad");
+                    cambiarVista("calidad", true);
                     irAPaso(4);
                 } else {
                     document.getElementById("txt-modo-edicion").textContent =
@@ -7210,48 +8053,82 @@
                     ${filas.map((f, idx) => {
                         const vAct = (f.variedad || "").trim().toUpperCase();
                         const esOk = Boolean(f.confirmada && vAct);
+                        const pmMostrar = (f.producto_maestro || obtenerProductoMaestroDeVariedad(vAct) || borradorFactura.producto_maestro || "").trim().toUpperCase();
                         const veces = vAct ? (conteoVar[vAct] || 0) : 0;
                         const sugs = obtenerSugerenciasRapidasVariedad(f.texto_leido, f.sugerencias || []).slice(0, 4);
                         const optsConSel = optsBaseHtml.replace(`value="${vAct}"`, `value="${vAct}" selected`);
-                        const plRef = parseInt(f.plantas, 10) || 0;
-                        const ctRef = parseInt(f.contenedores, 10) || 0;
 
                         return `
-                            <div style="background: ${esOk ? '#F0FDF4' : '#FFFBEB'}; border: 1.5px solid ${esOk ? '#86EFAC' : '#F59E0B'}; border-radius: 10px; padding: 12px 14px;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <div style="background: ${esOk ? '#F0FDF4' : '#FFFBEB'}; border: 1.5px solid ${esOk ? '#86EFAC' : '#F59E0B'}; border-radius: 10px; padding: 10px 12px;">
+                                <!-- Línea 1: Fila + Producto Maestro + Estado + Quitar -->
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
+                                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                         <span class="tabular" style="background: #0F172A; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px;">Fila #${idx + 1}</span>
-                                        <span style="font-size: 12px; color: #475569;">Papel leyó: <strong style="color: #0F172A;">"${f.texto_leido || '—'}"</strong></span>
-                                        ${plRef > 0 || ctRef > 0 ? `<span class="tabular" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px;">📄 ${plRef.toLocaleString()} pl${ctRef > 0 ? ` · ${ctRef} u.` : ''}</span>` : ''}
-                                        ${f.producto_maestro ? `<span style="background: #DCFCE7; color: #166534; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;">🌿 ${f.producto_maestro}</span>` : ''}
-                                        ${veces > 1 ? `<span style="background: #DBEAFE; color: #1D4ED8; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;">🔗 Envío repetido (${veces}× ${vAct} · se sumarán)</span>` : ''}
+                                        <span style="background: ${pmMostrar ? '#DCFCE7' : '#F1F5F9'}; color: ${pmMostrar ? '#166534' : '#475569'}; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
+                                            🌿 ${pmMostrar || 'SIN PRODUCTO'}
+                                        </span>
+                                        ${vAct && VARIEDADES_PROVISIONALES.has(vAct) ? `<span style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🧪 ENSAYO</span>` : ''}
+                                        ${veces > 1 ? `<span style="background: #DBEAFE; color: #1D4ED8; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🔗 ×${veces}</span>` : ''}
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 6px;">
                                         <span style="font-size: 11px; font-weight: 800; color: ${esOk ? '#15803D' : '#B45309'};">
-                                            ${esOk ? '✅ Nombre Confirmado' : '⚠️ Validar Nombre'}
+                                            ${esOk ? '✅ OK' : '⚠️ Revisar'}
                                         </span>
-                                        <button type="button" class="btn-remove" style="padding: 3px 8px; font-size: 11px;" onclick="eliminarFilaBorrador('${f.uid}')">✕ Quitar</button>
+                                        <button type="button" class="btn-remove" style="padding: 2px 7px; font-size: 11px;" onclick="eliminarFilaBorrador('${f.uid}')" title="Quitar fila">✕</button>
                                     </div>
                                 </div>
 
+                                <!-- Línea 2: Papel leyó (y Seleccionado solo cuando ya hizo match) -->
+                                <div style="display: flex; flex-direction: column; gap: 3px; background: rgba(255,255,255,0.8); border: 1px solid ${esOk ? '#BBF7D0' : '#FDE68A'}; border-radius: 7px; padding: 6px 8px; margin-bottom: 7px; font-size: 12px;">
+                                    <div style="color: #475569;">
+                                        📄 Guía dice: <strong style="color: #0F172A;">"${f.texto_leido || '—'}"</strong>
+                                    </div>
+                                    ${esOk ? `
+                                    <div style="color: #15803D; font-weight: 700;">
+                                        ✅ Seleccionado: <strong>${vAct}</strong>
+                                    </div>` : ''}
+                                </div>
+
+                                <!-- Línea 3: Sugerencias rápidas -->
                                 ${sugs.length > 0 && !esOk ? `
-                                <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; align-items: center;">
-                                    <span style="font-size: 11px; color: #64748B; font-weight: 700;">Sugerencias:</span>
+                                <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 7px; align-items: center;">
+                                    <span style="font-size: 11px; color: #64748B; font-weight: 700;">💡 Sugerido:</span>
                                     ${sugs.map(sg => {
                                         const sgEsc = sg.replace(/'/g, "\\'");
                                         return `<button type="button" onclick="seleccionarVariedadFilaBorrador('${f.uid}', '${sgEsc}', true)" style="background: #FFFFFF; border: 1.5px solid #0284C7; color: #0369A1; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; cursor: pointer;">✓ ${sg}</button>`;
                                     }).join("")}
                                 </div>` : ''}
 
-                                <div style="display: grid; grid-template-columns: minmax(140px, 1fr) minmax(200px, 2fr) auto; gap: 8px; align-items: center;">
-                                    <input type="text" class="field-input" style="height: 38px; font-size: 12.5px;" placeholder="🔍 Buscar variedad..." oninput="filtrarSelectFilaBorrador('${f.uid}', this.value)">
-                                    <select id="wiz-sel-var-${f.uid}" class="field-select" style="height: 38px; font-size: 13px; font-weight: 700;" onchange="seleccionarVariedadFilaBorrador('${f.uid}', this.value, false)">
+                                <!-- Línea 4: Selector + OK -->
+                                <div class="wiz-var-row-grid">
+                                    <input type="text" class="field-input wiz-var-search" style="height: 36px; font-size: 12.5px;" placeholder="🔍 Buscar variedad..." oninput="filtrarSelectFilaBorrador('${f.uid}', this.value)">
+                                    <select id="wiz-sel-var-${f.uid}" class="field-select" style="height: 36px; font-size: 13px; font-weight: 700; width: 100%; min-width: 0;" onchange="seleccionarVariedadFilaBorrador('${f.uid}', this.value, false)">
                                         ${optsConSel}
                                     </select>
-                                    <button type="button" onclick="confirmarFilaNombreBorrador('${f.uid}')" class="btn-action" style="height: 38px; padding: 0 14px; font-size: 12px; font-weight: 800; background: ${esOk ? '#15803D' : '#D97706'}; color: #FFFFFF;">
-                                        ${esOk ? '✓ OK' : '✓ Confirmar'}
+                                    <button type="button" onclick="confirmarFilaNombreBorrador('${f.uid}')" class="btn-action" style="height: 36px; padding: 0 12px; font-size: 12px; font-weight: 800; background: ${esOk ? '#15803D' : '#D97706'}; color: #FFFFFF; white-space: nowrap;">
+                                        ✓ OK
                                     </button>
                                 </div>
+                                ${!esOk ? `
+                                <div style="margin-top: 7px; padding-top: 6px; border-top: 1px dashed #F59E0B;">
+                                    <button type="button" onclick="toggleFormProvisionalBorrador('${f.uid}')"
+                                        style="background: #FEF3C7; color: #92400E; border: 1px solid #D97706; border-radius: 6px; padding: 4px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+                                        + Agregar nueva
+                                    </button>
+                                    <div id="box-prov-borr-${f.uid}" style="display: none; margin-top: 6px; background: #FFFFFF; border: 1.5px solid #D97706; border-radius: 8px; padding: 7px;">
+                                        <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                                            <input type="text" id="inp-prov-borr-var-${f.uid}" class="field-input" style="height: 34px; font-size: 12px; font-weight: 800; flex: 1 1 130px;"
+                                                value="${String(f.texto_leido || '').replace(/"/g, '&quot;')}" placeholder="Nombre variedad">
+                                            <select id="sel-prov-borr-pm-${f.uid}" class="field-select" style="height: 34px; font-size: 12px; font-weight: 700; flex: 1 1 120px;">
+                                                ${construirOpcionesPMProvisional(pmMostrar)}
+                                            </select>
+                                            <button type="button" onclick="guardarProvisionalDesdeBorrador('${f.uid}')"
+                                                style="height: 34px; padding: 0 12px; border-radius: 6px; background: #D97706; color: #FFFFFF; border: none; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;">
+                                                💾 Guardar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>` : ''}
                             </div>
                         `;
                     }).join("")}
@@ -8174,6 +9051,14 @@
                 if (!raw) return;
                 const b = JSON.parse(raw);
                 if (b && Array.isArray(b.variedades) && b.variedades.length > 0) {
+                    // Si el borrador corresponde a una recepción ya calificada o cerrada, descartarlo para no reabrir productos viejos
+                    if (b.recepcion_id) {
+                        const recHist = (historialRecepciones || []).find(r => Number(r.id) === Number(b.recepcion_id));
+                        if (recHist && esEstadoCalificado(recHist.estado_flujo)) {
+                            localStorage.removeItem(STORAGE_DRAFT_KEY);
+                            return;
+                        }
+                    }
                     recepcionIdActual = b.recepcion_id || null;
                     recepcionIdsPorPM = b.recepcion_ids_por_pm || {};
                     productoMaestroActual = b.producto_maestro || "";
@@ -8730,12 +9615,14 @@
                                 <button type="button" class="btn-action" style="height: 32px; padding: 0 11px; font-size: 11.5px; background: ${btnCalBg}; color: ${btnCalColor}; font-weight: 800; border-radius: 6px;" onclick="cargarRecepcionParaEditar(${r.id}, 4, null, true)">
                                     ${btnCalLabel}
                                 </button>
-                                <button type="button" class="btn-action" style="height: 32px; padding: 0 10px; font-size: 11.5px; background: #25D366; color: #052E16; font-weight: 800; border-radius: 6px;" onclick="abrirFichaResumenWhatsappPorGuia(${r.id})" title="Ver ficha infográfica para WhatsApp">
-                                    📲 WhatsApp
+                                ${esEstadoCalificado(r.estado_flujo) ? `
+                                <button type="button" class="btn-action" style="height: 32px; padding: 0 10px; font-size: 11.5px; background: #0EA5E9; color: #FFFFFF; font-weight: 800; border-radius: 6px;" onclick="abrirFichaResumenWhatsappPorGuia(${r.id})" title="Ver reporte ejecutivo (móvil / PDF)">
+                                    📄 Ver Reporte
                                 </button>
                                 <a href="/recepcion-planta/exportar/excel/${r.id}/" class="btn-action" style="height: 32px; padding: 0 10px; font-size: 11.5px; background: #15803D; text-decoration: none; border-radius: 6px; color: #FFFFFF;" title="Descargar Excel de esta recepción">
                                     📊 Excel
                                 </a>
+                                ` : ''}
                             `;
                         }
                         btnsHtml += `
@@ -9044,6 +9931,211 @@
                     </div>
                 `).join("");
             }
+            if (ES_ADMIN) cargarProvisionalesAdmin(false);
+        }
+
+        // =====================================================================
+        // VARIEDADES PROVISIONALES (ENSAYO) + ALIAS INTELIGENTES DE IA
+        // =====================================================================
+        function construirOpcionesPMProvisional(pmPreferido = "") {
+            const pref = (pmPreferido || "").trim().toUpperCase();
+            const pms = Object.keys(MAESTRO_VARIEDADES || {}).sort();
+            return `<option value="">— Elegir Producto Maestro —</option>` + pms.map(pm =>
+                `<option value="${pm}" ${pm.toUpperCase() === pref ? 'selected' : ''}>🌿 ${pm}</option>`
+            ).join("");
+        }
+
+        function toggleFormProvisionalBorrador(uid) {
+            const box = document.getElementById(`box-prov-borr-${uid}`);
+            if (!box) return;
+            box.style.display = (box.style.display === "none" || !box.style.display) ? "block" : "none";
+            if (box.style.display === "block") {
+                document.getElementById(`inp-prov-borr-var-${uid}`)?.focus();
+            }
+        }
+
+        function toggleFormProvisionalPaso2(vIdx) {
+            const box = document.getElementById(`box-prov-p2-${vIdx}`);
+            if (!box) return;
+            box.style.display = (box.style.display === "none" || !box.style.display) ? "block" : "none";
+            if (box.style.display === "block") {
+                document.getElementById(`inp-prov-p2-var-${vIdx}`)?.focus();
+            }
+        }
+
+        async function _solicitarCrearProvisional(nombreVar, nombrePm) {
+            const resp = await fetch("/recepcion-planta/api/variedades/crear-provisional/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+                body: JSON.stringify({ variedad: nombreVar, producto_maestro: nombrePm }),
+            });
+            const data = await resp.json();
+            if (!data.ok) {
+                mostrarToast(`⚠️ ${data.error || 'No se pudo crear la variedad provisional.'}`, true);
+                return null;
+            }
+            if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
+            if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+            if (typeof poblarSelectoresProductoMaestro === "function") poblarSelectoresProductoMaestro();
+            mostrarToast(data.mensaje);
+            return data;
+        }
+
+        async function guardarProvisionalDesdeBorrador(uid) {
+            const varVal = (document.getElementById(`inp-prov-borr-var-${uid}`)?.value || "").trim().toUpperCase();
+            const pmVal = (document.getElementById(`sel-prov-borr-pm-${uid}`)?.value || "").trim().toUpperCase();
+            if (!varVal) { mostrarToast("⚠️ Escribe el nombre de la variedad.", true); return; }
+            if (!pmVal) { mostrarToast("⚠️ Selecciona el Producto Maestro (ej. HYPERICUM).", true); return; }
+            const res = await _solicitarCrearProvisional(varVal, pmVal);
+            if (!res) return;
+            const fila = (borradorFactura.filas || []).find(f => f.uid === uid);
+            if (fila) {
+                fila.variedad = res.variedad;
+                fila.producto_maestro = res.producto_maestro;
+                fila.confirmada = true;
+            }
+            guardarBorradorWizardLocal();
+            renderizarEtapaNombresFactura();
+            actualizarBadgesEtapasWizard();
+        }
+
+        async function guardarProvisionalDesdePaso2(vIdx) {
+            const varVal = (document.getElementById(`inp-prov-p2-var-${vIdx}`)?.value || "").trim().toUpperCase();
+            const pmVal = (document.getElementById(`sel-prov-p2-pm-${vIdx}`)?.value || "").trim().toUpperCase();
+            if (!varVal) { mostrarToast("⚠️ Escribe el nombre de la variedad.", true); return; }
+            if (!pmVal) { mostrarToast("⚠️ Selecciona el Producto Maestro (ej. HYPERICUM).", true); return; }
+            const res = await _solicitarCrearProvisional(varVal, pmVal);
+            if (!res) return;
+            confirmarVariedadRevisionManual(vIdx, res.variedad);
+        }
+
+        async function cargarProvisionalesAdmin(sincronizar = false) {
+            const contP = document.getElementById("lista-provisionales-admin");
+            const contA = document.getElementById("lista-alias-admin");
+            if (!contP || !contA) return;
+            if (sincronizar) {
+                contP.innerHTML = '<div style="font-size:12.5px; color:#0284C7; font-weight:700;">🔄 Sincronizando catálogo con el plano de cultivo...</div>';
+            }
+            try {
+                const resp = await fetch(`/recepcion-planta/api/admin/provisionales/?sincronizar=${sincronizar ? '1' : '0'}`);
+                const data = await resp.json();
+                if (!data.ok) {
+                    contP.innerHTML = `<div style="font-size:12px; color:#DC2626;">${data.error || 'Error cargando provisionales'}</div>`;
+                    return;
+                }
+                if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
+                if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+                if (sincronizar && data.sincronizacion) {
+                    const s = data.sincronizacion;
+                    mostrarToast(`🔄 Sincronización lista: ${s.nuevas} variedad(es) nueva(s) del plano y ${s.auto_promovidas} provisional(es) oficializada(s) automáticamente.`);
+                }
+                renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
+            } catch (e) {
+                contP.innerHTML = `<div style="font-size:12px; color:#DC2626;">Error de red: ${e.message}</div>`;
+            }
+        }
+
+        function renderizarProvisionalesYAliasAdmin(provs, aliasList) {
+            const contP = document.getElementById("lista-provisionales-admin");
+            const contA = document.getElementById("lista-alias-admin");
+            if (!contP || !contA) return;
+
+            if (!provs.length) {
+                contP.innerHTML = '<div style="padding:10px 12px; background:#F0FDF4; border:1px solid #86EFAC; border-radius:8px; font-size:12.5px; color:#166534; font-weight:700;">✅ No hay variedades provisionales pendientes. Todo tu catálogo está oficializado.</div>';
+            } else {
+                contP.innerHTML = provs.map(p => {
+                    const topSug = (p.sugerencias_oficiales || [])[0];
+                    const optsOf = (p.todas_oficiales_pm || []).map(o =>
+                        `<option value="${o.id}" ${topSug && topSug.id === o.id ? 'selected' : ''}>${o.nombre}</option>`
+                    ).join("");
+                    const sugChips = (p.sugerencias_oficiales || []).length > 0
+                        ? `<div style="font-size:11px; color:#0369A1; margin-top:3px;">💡 Sugerencia del plano: <strong>${p.sugerencias_oficiales.map(s => s.nombre).join(", ")}</strong></div>`
+                        : '';
+                    return `
+                        <div style="padding:10px 12px; background:#FFFBEB; border:1.5px solid #F59E0B; border-radius:9px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                                <div>
+                                    <span style="background:#D97706; color:#FFFFFF; font-size:10px; font-weight:800; padding:2px 6px; border-radius:5px;">🧪 ENSAYO</span>
+                                    <strong style="font-size:13.5px; color:#0F172A; margin-left:6px;">${p.nombre}</strong>
+                                    <span style="font-size:11.5px; color:#166534; font-weight:700; margin-left:6px;">🌿 ${p.producto_maestro}</span>
+                                    <span style="font-size:11px; color:#64748B; margin-left:6px;">(${p.usos_evaluaciones} recepción/evaluación)</span>
+                                    ${sugChips}
+                                </div>
+                                <button type="button" class="btn-action" style="background:#16A34A; color:#FFFFFF; height:32px; padding:0 10px; font-size:11.5px;"
+                                    onclick="oficializarProvisionalAdmin(${p.id}, 'promover')">
+                                    ✅ Oficializar con este nombre
+                                </button>
+                            </div>
+                            <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center;">
+                                <select id="sel-fusion-of-${p.id}" class="field-select" style="height:35px; font-size:12.5px; font-weight:700;">
+                                    <option value="">— Elegir variedad oficial del plano para fusionar —</option>
+                                    ${optsOf}
+                                </select>
+                                <button type="button" class="btn-action" style="background:#0284C7; color:#FFFFFF; height:35px; padding:0 12px; font-size:12px; white-space:nowrap;"
+                                    onclick="oficializarProvisionalAdmin(${p.id}, 'fusionar')">
+                                    🔗 Fusionar + Guardar Alias IA
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+            }
+
+            if (!aliasList.length) {
+                contA.innerHTML = '<div style="font-size:12px; color:#64748B;">Todavía no hay alias guardados. Al fusionar una variedad provisional, se creará su alias automáticamente aquí.</div>';
+            } else {
+                contA.innerHTML = aliasList.map(a => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:#F0F9FF; border:1px solid #BAE6FD; border-radius:7px; font-size:12.5px;">
+                        <div>
+                            <span style="font-weight:800; color:#92400E;">"${a.alias_nombre}"</span>
+                            <span style="color:#64748B; margin:0 6px;">→</span>
+                            <strong style="color:#065F46;">${a.variedad_oficial_nombre}</strong>
+                            <span style="font-size:11px; color:#0369A1; margin-left:6px;">(🌿 ${a.producto_maestro_nombre})</span>
+                        </div>
+                        <button type="button" class="btn-remove" style="padding:2px 8px; font-size:11px;" onclick="eliminarAliasAdmin(${a.id})">🗑️</button>
+                    </div>
+                `).join("");
+            }
+        }
+
+        async function oficializarProvisionalAdmin(provId, accion) {
+            const payload = { provisional_id: provId, accion };
+            if (accion === "fusionar") {
+                const sel = document.getElementById(`sel-fusion-of-${provId}`);
+                const ofId = sel ? sel.value : "";
+                if (!ofId) {
+                    mostrarToast("⚠️ Selecciona la variedad oficial destino en el desplegable antes de fusionar.", true);
+                    return;
+                }
+                payload.variedad_oficial_id = parseInt(ofId, 10);
+                if (!confirm("¿Confirmas fusionar esta variedad provisional con la oficial seleccionada?\n\nTodo el histórico de recepciones pasará al nombre oficial y se guardará el alias automático para la IA.")) {
+                    return;
+                }
+            }
+            const resp = await fetch("/recepcion-planta/api/admin/provisionales/oficializar/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            if (!data.ok) { mostrarToast(`⚠️ ${data.error}`, true); return; }
+            if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
+            if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+            if (typeof poblarSelectoresProductoMaestro === "function") poblarSelectoresProductoMaestro();
+            renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
+            mostrarToast(data.mensaje);
+        }
+
+        async function eliminarAliasAdmin(aliasId) {
+            if (!confirm("¿Eliminar este alias de variedad?")) return;
+            const resp = await fetch(`/recepcion-planta/api/admin/alias/${aliasId}/eliminar/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": CSRF_TOKEN },
+            });
+            const data = await resp.json();
+            if (!data.ok) { mostrarToast(`⚠️ ${data.error}`, true); return; }
+            renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
+            mostrarToast(`🗑️ ${data.mensaje}`);
         }
 
         async function crearParametroAdmin() {
@@ -9127,7 +10219,7 @@
             mostrarToast(`🧹 ${data.mensaje}`);
         }
 
-        function cambiarVista(vista) {
+        function cambiarVista(vista, preservarSeleccionCalidad = false) {
             document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
             document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
             const targetVista = document.getElementById(`vista-${vista}`);
@@ -9145,19 +10237,17 @@
             } else if (vista === "descargue") {
                 renderizarSelectorFacturasDescargue();
             } else if (vista === "calidad") {
-                const p4 = document.getElementById("step-panel-4");
-                if (p4) p4.style.display = "block";
-                renderizarBannerGuiasPendientesCalidad();
-                if (!recepcionIdActual) {
-                    const pend = (historialRecepciones || []).find(r =>
-                        r.estado_flujo === "VALIDADO_DESCARGUE" &&
-                        String(r.semana || "").trim() === semanaFiltroCalidad
-                    );
-                    if (pend) {
-                        cargarRecepcionParaEditar(pend.id, 4, null, false);
-                        return;
-                    }
+                if (!preservarSeleccionCalidad) {
+                    // Por defecto en Calidad de Planta NO viene seleccionado ningún producto;
+                    // el panel de llenado solo se despliega al tocar una tarjeta de la botonera.
+                    modoEdicionAdminCalidad = false;
+                    recepcionIdActual = null;
+                    variedadesAgregadas = [];
+                    ultimasRecepcionesFinalizadas = [];
+                    const bannerEd = document.getElementById("banner-modo-edicion");
+                    if (bannerEd) bannerEd.style.display = "none";
                 }
+                renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
             } else if (vista === "historial") {
                 poblarSelectoresFiltroReportes();

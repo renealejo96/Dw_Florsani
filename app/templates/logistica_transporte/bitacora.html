@@ -27,6 +27,7 @@
         font-size: 0.85rem;
         font-weight: 700;
         text-decoration: none;
+        cursor: pointer;
         transition: all .15s ease;
     }
     .lt-tab-btn:hover { background: rgba(255, 255, 255, 0.26); color: #ffffff !important; }
@@ -38,9 +39,9 @@
     }
     .lt-kpi-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
         gap: 10px;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
     .lt-kpi-card {
         background: #ffffff;
@@ -49,8 +50,13 @@
         padding: 12px 15px;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
     }
+    .lt-kpi-card.lt-kpi-live {
+        border-top: 3px solid #16a34a;
+        background: linear-gradient(180deg, #f8fafc 0%, #ffffff 40%);
+    }
     .lt-kpi-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 700; }
-    .lt-kpi-val { font-size: 1.4rem; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .lt-kpi-val { font-size: 1.45rem; font-weight: 900; color: #0f172a; margin-top: 2px; line-height: 1.15; }
+    .lt-kpi-sub { font-size: 0.73rem; color: #64748b; margin-top: 2px; }
     .lt-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -58,6 +64,101 @@
         padding: 14px 16px;
         margin-bottom: 14px;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .lt-chart-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .lt-chart-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+    .lt-chart-body {
+        padding: 10px 14px;
+        position: relative;
+        height: 360px;
+    }
+    .lt-chart-card.chart-fullscreen {
+        position: fixed !important;
+        inset: 14px !important;
+        z-index: 2050 !important;
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 28px) !important;
+        margin: 0 !important;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45) !important;
+    }
+    .lt-chart-card.chart-fullscreen .lt-chart-body {
+        flex: 1 1 auto;
+        height: auto !important;
+        min-height: 0;
+    }
+    .lt-fs-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.65);
+        z-index: 2040;
+    }
+    .lt-fs-backdrop.open { display: block; }
+
+    /* Barra inferior deslizable estilo Power BI / Tensiometría */
+    .pbi-scroll-wrap {
+        padding: 6px 14px 10px;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        user-select: none;
+        touch-action: none;
+    }
+    .pbi-scroll-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 4px;
+        flex-wrap: wrap;
+    }
+    .pbi-track {
+        position: relative;
+        height: 18px;
+        background: #e2e8f0;
+        border-radius: 9px;
+        cursor: pointer;
+    }
+    .pbi-thumb {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        background: linear-gradient(90deg, #059669 0%, #0284c7 100%);
+        border-radius: 7px;
+        cursor: grab;
+        min-width: 24px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .pbi-thumb:active { cursor: grabbing; }
+    .pbi-handle {
+        width: 11px;
+        height: 100%;
+        background: #ffffff;
+        border: 2px solid #0f172a;
+        border-radius: 5px;
+        cursor: ew-resize;
+        flex-shrink: 0;
     }
     .lt-table th {
         font-size: 0.73rem;
@@ -67,16 +168,33 @@
         color: #334155;
     }
     .lt-table td { font-size: 0.83rem; vertical-align: middle; }
+    .lt-view { display: none; }
+    .lt-view.active { display: block; }
+
+    @media (max-width: 575.98px) {
+        .lt-header { padding: 11px 12px; border-radius: 10px; margin-bottom: 10px; }
+        .lt-header h4 { font-size: 1rem; }
+        .lt-header .lt-sub { font-size: 0.74rem; }
+        .lt-tab-btn { padding: 4px 10px; font-size: 0.76rem; }
+        .lt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+        .lt-kpi-card { padding: 9px 10px; }
+        .lt-kpi-lbl { font-size: 0.63rem; }
+        .lt-kpi-val { font-size: 1.12rem; }
+        .lt-chart-body { height: 290px; padding: 8px 6px; }
+        .lt-card { padding: 10px 10px; }
+    }
 </style>
 
+<div class="lt-fs-backdrop" id="lt-fs-backdrop" onclick="togglePantallaCompletaLt(false)"></div>
+
 <div class="container-fluid py-2">
-    <!-- Encabezado -->
+    <!-- Encabezado Unificado Dashboard + Bitácora -->
     <div class="lt-header">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h4 class="mb-0 fw-bold">📚 Bitácora de Viajes — Logística y Transporte</h4>
+                <h4 class="mb-0 fw-bold" id="lt-page-title">📊 Dashboard & Bitácora — Logística y Transporte</h4>
                 <div class="lt-sub">
-                    Histórico completo de viajes por carreta, volumen en m³, material y tractorista · Edición, eliminación y exportación Excel
+                    Evolución semanal y diaria del volumen evacuado (m³) con zoom interactivo · Histórico completo, edición y exportación Excel
                 </div>
             </div>
             <div class="d-flex gap-2 flex-wrap">
@@ -90,47 +208,32 @@
         </div>
         <div class="lt-nav-pills">
             <a href="{{ url_for('logistica_transporte.index') }}" class="lt-tab-btn">🚜 Registradora de Viajes</a>
-            <a href="{{ url_for('logistica_transporte.bitacora') }}" class="lt-tab-btn active">📚 Bitácora de Viajes</a>
-        </div>
-    </div>
-
-    <!-- KPIs del Filtro Actual -->
-    <div class="lt-kpi-grid">
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Total Viajes (Filtro)</div>
-            <div class="lt-kpi-val text-primary" id="bt-kpi-viajes">0</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Volumen Total Evacuado</div>
-            <div class="lt-kpi-val text-success" id="bt-kpi-m3">0.00 m³</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Desglose por Material</div>
-            <div class="small fw-semibold mt-1" id="bt-kpi-mat">—</div>
-        </div>
-        <div class="lt-kpi-card">
-            <div class="lt-kpi-lbl">Desglose por Carreta</div>
-            <div class="small fw-semibold mt-1" id="bt-kpi-car">—</div>
+            <button type="button" class="lt-tab-btn {% if vista_inicial == 'dashboard' %}active{% endif %}" id="nav-btn-dashboard" onclick="cambiarVistaLogistica('dashboard')">
+                📊 Dashboard de Viajes
+            </button>
+            <button type="button" class="lt-tab-btn {% if vista_inicial == 'bitacora' %}active{% endif %}" id="nav-btn-bitacora" onclick="cambiarVistaLogistica('bitacora')">
+                📚 Bitácora de Viajes
+            </button>
         </div>
     </div>
 
     <div id="lt-bt-toast" class="alert d-none py-2 px-3 mb-3 fw-semibold"></div>
 
-    <!-- Filtros -->
+    <!-- Filtros Compartidos (aplican a Dashboard + Gráficas + Tabla Bitácora) -->
     <div class="lt-card">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
                 <label class="form-label small fw-bold mb-1">🔍 Búsqueda rápida</label>
-                <input type="text" class="form-control form-control-sm" id="f-q" placeholder="Tractorista, carreta, zona, obs..." oninput="debouncedCargarViajes()">
+                <input type="text" class="form-control form-control-sm" id="f-q" placeholder="Tractorista, carreta, zona, bloque, obs..." oninput="debouncedCargarTodo()">
             </div>
             <div class="col-6 col-md-1">
                 <label class="form-label small fw-bold mb-1">Semana</label>
-                <input type="text" class="form-control form-control-sm" id="f-semana" list="dl-sem-v" placeholder="Todas" onchange="cargarViajes(1)">
+                <input type="text" class="form-control form-control-sm" id="f-semana" list="dl-sem-v" placeholder="Todas" onchange="cargarTodoLogistica(1)">
                 <datalist id="dl-sem-v"></datalist>
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-bold mb-1">Carreta</label>
-                <select class="form-select form-select-sm" id="f-carreta" onchange="cargarViajes(1)">
+                <select class="form-select form-select-sm" id="f-carreta" onchange="cargarTodoLogistica(1)">
                     <option value="TODAS">Todas</option>
                     <option value="0">Carreta 0</option>
                     <option value="1">Carreta 1</option>
@@ -142,7 +245,7 @@
             </div>
             <div class="col-6 col-md-1">
                 <label class="form-label small fw-bold mb-1">Llenado</label>
-                <select class="form-select form-select-sm" id="f-cap" onchange="cargarViajes(1)">
+                <select class="form-select form-select-sm" id="f-cap" onchange="cargarTodoLogistica(1)">
                     <option value="TODAS">Todos</option>
                     <option value="3/3">3/3</option>
                     <option value="2/3">2/3</option>
@@ -151,7 +254,7 @@
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-bold mb-1">Tipo Material</label>
-                <select class="form-select form-select-sm" id="f-material" onchange="cargarViajes(1)">
+                <select class="form-select form-select-sm" id="f-material" onchange="cargarTodoLogistica(1)">
                     <option value="TODOS">Todos</option>
                     {% for m in tipos_material %}
                     <option value="{{ m.codigo }}">{{ m.icono }} {{ m.label }}</option>
@@ -160,56 +263,191 @@
             </div>
             <div class="col-6 col-md-3">
                 <label class="form-label small fw-bold mb-1">Tractorista</label>
-                <select class="form-select form-select-sm" id="f-tractorista" onchange="cargarViajes(1)">
+                <select class="form-select form-select-sm" id="f-tractorista" onchange="cargarTodoLogistica(1)">
                     <option value="TODOS">Todos</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-bold mb-1">Desde</label>
-                <input type="date" class="form-control form-control-sm" id="f-desde" onchange="cargarViajes(1)">
+                <input type="date" class="form-control form-control-sm" id="f-desde" onchange="cargarTodoLogistica(1)">
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-bold mb-1">Hasta</label>
-                <input type="date" class="form-control form-control-sm" id="f-hasta" onchange="cargarViajes(1)">
+                <input type="date" class="form-control form-control-sm" id="f-hasta" onchange="cargarTodoLogistica(1)">
             </div>
             <div class="col-12 col-md-3 d-flex gap-1">
-                <button type="button" class="btn btn-primary btn-sm fw-bold flex-grow-1" onclick="cargarViajes(1)">🔍 Filtrar</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold flex-grow-1" onclick="cargarTodoLogistica(1)">🔍 Aplicar Filtros</button>
                 <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="limpiarFiltrosViajes()" title="Limpiar filtros">🧹 Limpiar</button>
             </div>
         </div>
     </div>
 
-    <!-- Tabla Bitácora -->
-    <div class="lt-card">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <strong>📋 Registros de Viajes</strong>
-            <span class="badge bg-dark-subtle text-dark border" id="bt-count-badge">0 viajes</span>
+    <!-- =================================================================== -->
+    <!-- VISTA 1: DASHBOARD DE VIAJES Y VOLUMEN DE MATERIAL (m³)              -->
+    <!-- =================================================================== -->
+    <div id="lt-view-dashboard" class="lt-view {% if vista_inicial == 'dashboard' %}active{% endif %}">
+        <!-- Tarjetas en Tiempo Real (Hoy y Semana Actual — movidas desde Registradora) -->
+        <div class="lt-kpi-grid">
+            <div class="lt-kpi-card lt-kpi-live">
+                <div class="lt-kpi-lbl">🚜 Viajes Hoy</div>
+                <div class="lt-kpi-val text-primary" id="kpi-viajes-hoy">0</div>
+                <div class="lt-kpi-sub" id="kpi-fecha-hoy">{{ fecha_hoy }}</div>
+            </div>
+            <div class="lt-kpi-card lt-kpi-live">
+                <div class="lt-kpi-lbl">📦 Volumen Hoy (m³)</div>
+                <div class="lt-kpi-val text-success" id="kpi-m3-hoy">0.00 m³</div>
+                <div class="lt-kpi-sub" id="kpi-mat-hoy">Sin viajes hoy</div>
+            </div>
+            <div class="lt-kpi-card lt-kpi-live">
+                <div class="lt-kpi-lbl">📅 Viajes Semana {{ semana_actual }}</div>
+                <div class="lt-kpi-val text-dark" id="kpi-viajes-sem">0</div>
+                <div class="lt-kpi-sub">Acumulado semana en curso</div>
+            </div>
+            <div class="lt-kpi-card lt-kpi-live">
+                <div class="lt-kpi-lbl">📊 Volumen Semana (m³)</div>
+                <div class="lt-kpi-val" style="color:#0284c7;" id="kpi-m3-sem">0.00 m³</div>
+                <div class="lt-kpi-sub">Total evacuado esta semana</div>
+            </div>
         </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-striped table-hover lt-table mb-0">
-                <thead>
-                    <tr>
-                        <th>Sem / Fecha / Hora</th>
-                        <th>Carreta</th>
-                        <th>Capacidad</th>
-                        <th>Medidas (A×L×An)</th>
-                        <th class="text-end">Volumen (m³)</th>
-                        <th>Tipo Material</th>
-                        <th>Tractorista</th>
-                        <th>Zona / Observación</th>
-                        <th class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody id="tbody-bitacora-viajes">
-                    <tr><td colspan="9" class="text-center text-muted py-4">Cargando viajes...</td></tr>
-                </tbody>
-            </table>
+
+        <!-- Tarjetas KPI del Filtro Activo -->
+        <div class="lt-kpi-grid">
+            <div class="lt-kpi-card">
+                <div class="lt-kpi-lbl">Total Viajes (Filtro)</div>
+                <div class="lt-kpi-val text-primary" id="bt-kpi-viajes">0</div>
+                <div class="lt-kpi-sub">Según filtros aplicados</div>
+            </div>
+            <div class="lt-kpi-card">
+                <div class="lt-kpi-lbl">Volumen Total Evacuado</div>
+                <div class="lt-kpi-val text-success" id="bt-kpi-m3">0.00 m³</div>
+                <div class="lt-kpi-sub">Acumulado del periodo filtrado</div>
+            </div>
+            <div class="lt-kpi-card">
+                <div class="lt-kpi-lbl">Desglose por Material</div>
+                <div class="small fw-semibold mt-1" id="bt-kpi-mat">—</div>
+            </div>
+            <div class="lt-kpi-card">
+                <div class="lt-kpi-lbl">Desglose por Carreta</div>
+                <div class="small fw-semibold mt-1" id="bt-kpi-car">—</div>
+            </div>
         </div>
-        <div class="d-flex justify-content-between align-items-center mt-2">
-            <small class="text-muted" id="v-page-info">-</small>
-            <div class="btn-group btn-group-sm">
-                <button type="button" class="btn btn-outline-dark" id="v-prev" onclick="cargarViajes(vPage - 1)">◀ Anterior</button>
-                <button type="button" class="btn btn-outline-dark" id="v-next" onclick="cargarViajes(vPage + 1)">Siguiente ▶</button>
+
+        <!-- Gráficas del Dashboard (Estilo Tensiometría: 8 + 4 columnas) -->
+        <div class="row g-3 mb-3">
+            <!-- Gráfica Principal de Líneas: Corte por Semana -> Zoom automático a Día -->
+            <div class="col-lg-8">
+                <div class="lt-chart-card h-100" id="lt-chart-linea-card">
+                    <div class="lt-chart-header">
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark" id="lt-chart-titulo">📈 Volumen de Material Evacuado (m³) — Corte Semanal</h6>
+                            <div class="small text-muted" id="lt-chart-sub">
+                                Líneas: volumen en m³ (Total y por material) · Barras: Nº viajes · 💡 Haz zoom (o clic en una semana) para ver el detalle por día.
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap gap-1">
+                            <span class="badge bg-info-subtle text-dark border fw-bold" id="lt-gran-badge">📆 Semana</span>
+                            <div class="btn-group btn-group-sm" role="group" title="Corte temporal manual">
+                                <button type="button" class="btn btn-dark fw-bold" id="lt-btn-gran-sem" onclick="cambiarGranularidadLt('SEMANA')">📆 Sem</button>
+                                <button type="button" class="btn btn-outline-dark fw-semibold" id="lt-btn-gran-dia" onclick="cambiarGranularidadLt('DIA')">📅 Día</button>
+                            </div>
+                            <div class="btn-group btn-group-sm" role="group" title="Modo de interacción con el mouse">
+                                <button type="button" class="btn btn-success fw-bold" id="lt-btn-tool-zoom" onclick="cambiarHerramientaLt('ZOOM')">🔍 Zoom</button>
+                                <button type="button" class="btn btn-outline-success fw-semibold" id="lt-btn-tool-pan" onclick="cambiarHerramientaLt('PAN')">✋ Mover</button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold px-2" onclick="resetZoomLt()" title="Restablecer zoom y volver a corte semanal">🔄 Reset</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-2" id="lt-btn-fs" onclick="togglePantallaCompletaLt()" title="Ver gráfico en pantalla completa">⛶ Ampliar</button>
+                        </div>
+                    </div>
+                    <div class="lt-chart-body">
+                        <canvas id="chart-logistica-linea"></canvas>
+                    </div>
+                    <!-- Barra inferior de recorrido / Zoom Slider estilo Power BI -->
+                    <div class="pbi-scroll-wrap" id="lt-pbi-scrollbar">
+                        <div class="pbi-scroll-meta">
+                            <span id="lt-pbi-ini">—</span>
+                            <span class="text-primary" id="lt-pbi-ventana">↔ Arrastra en el gráfico o los extremos de la barra para hacer zoom a días</span>
+                            <span id="lt-pbi-fin">—</span>
+                        </div>
+                        <div class="pbi-track" id="lt-pbi-track" onpointerdown="ltPbiOnTrackClick(event)">
+                            <div class="pbi-thumb" id="lt-pbi-thumb" style="left: 0%; width: 100%;" onpointerdown="ltPbiStartDrag(event, 'move')">
+                                <span class="pbi-handle" onpointerdown="ltPbiStartDrag(event, 'left')" title="Ajustar inicio"></span>
+                                <span class="pbi-handle" onpointerdown="ltPbiStartDrag(event, 'right')" title="Ajustar fin"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Columna Derecha: Distribución por Material y Volumen por Carreta -->
+            <div class="col-lg-4 d-flex flex-column gap-3">
+                <div class="lt-chart-card">
+                    <div class="lt-chart-header py-2 px-3">
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark" style="font-size:0.9rem;">🌿 Distribución por Material (m³)</h6>
+                            <div class="small text-muted" style="font-size:0.72rem;">Participación del volumen evacuado</div>
+                        </div>
+                    </div>
+                    <div class="p-2" style="height: 205px; position: relative;">
+                        <canvas id="chart-logistica-material"></canvas>
+                    </div>
+                </div>
+
+                <div class="lt-chart-card">
+                    <div class="lt-chart-header py-2 px-3">
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark" style="font-size:0.9rem;">🚜 Volumen por Carreta (m³)</h6>
+                            <div class="small text-muted" style="font-size:0.72rem;">Acumulado por unidad de transporte</div>
+                        </div>
+                    </div>
+                    <div class="p-2" style="height: 195px; position: relative;">
+                        <canvas id="chart-logistica-carreta"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VISTA 2: TABLA BITÁCORA DE REGISTROS (EDICIÓN / ELIMINACIÓN / XLSX) -->
+    <!-- =================================================================== -->
+    <div id="lt-view-bitacora" class="lt-view {% if vista_inicial == 'bitacora' %}active{% endif %}">
+        <div class="lt-card">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <strong>📋 Registros de Viajes</strong>
+                    <span class="badge bg-dark-subtle text-dark border" id="bt-count-badge">0 viajes</span>
+                    <span class="badge bg-success-subtle text-success border fw-bold" id="bt-m3-badge">0.00 m³</span>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm fw-bold" onclick="cambiarVistaLogistica('dashboard')">
+                    📊 Ver Dashboard y Gráficas
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped table-hover lt-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Sem / Fecha / Hora</th>
+                            <th>Carreta</th>
+                            <th>Capacidad</th>
+                            <th>Medidas (A×L×An)</th>
+                            <th class="text-end">Volumen (m³)</th>
+                            <th>Tipo Material</th>
+                            <th>Tractorista</th>
+                            <th>Zona / Observación</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-bitacora-viajes">
+                        <tr><td colspan="9" class="text-center text-muted py-4">Cargando viajes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <small class="text-muted" id="v-page-info">-</small>
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-dark" id="v-prev" onclick="cargarViajes(vPage - 1)">◀ Anterior</button>
+                    <button type="button" class="btn btn-outline-dark" id="v-next" onclick="cargarViajes(vPage + 1)">Siguiente ▶</button>
+                </div>
             </div>
         </div>
     </div>
@@ -327,15 +565,41 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
 <script>
+const LT_VISTA_INICIAL = {{ vista_inicial|tojson }};
+let LT_VISTA_ACTUAL = LT_VISTA_INICIAL;
+
 let MATRIZ_CARRETAS = {};
 let BLOQUES_POR_ZONA_BT = {};
+let TODOS_BLOQUES_BT = [];
 let VIAJES_CACHE = new Map();
 let vPage = 1;
 let vPages = 1;
 let editViajeId = null;
 let modalEditViaje = null;
 let _vDeb = null;
+
+// Estado del Dashboard y Gráfica de Líneas con Zoom Semana -> Día
+let LT_DASH_DATA = null;
+let LT_SERIE_SEM = [];
+let LT_SERIE_DIA = [];
+let LT_GRAN_MODO = 'AUTO';      // 'AUTO' (arranca Sem y al hacer zoom pasa a Día) | 'SEMANA' | 'DIA'
+let LT_GRAN_ACTUAL = 'SEMANA';  // 'SEMANA' | 'DIA'
+let LT_CHART_TOOL = 'ZOOM';     // 'ZOOM' | 'PAN'
+let chartLtLinea = null;
+let chartLtMaterial = null;
+let chartLtCarreta = null;
+let LT_PBI_DRAG = null;
+let LT_CANVAS_PAN = null;
+
+const LT_MAT_COLORS = {
+    DESECHO_RALEOS: { line: '#16A34A', bg: 'rgba(22, 163, 74, 0.14)' },
+    DESECHO_DESBROTE: { line: '#D97706', bg: 'rgba(217, 119, 6, 0.14)' },
+    DESECHOS_PODA: { line: '#7C3AED', bg: 'rgba(124, 58, 237, 0.14)' },
+};
 
 function showBtVToast(msg, isError = false) {
     const el = document.getElementById('lt-bt-toast');
@@ -346,12 +610,41 @@ function showBtVToast(msg, isError = false) {
     window._ltBtToast = setTimeout(() => el.classList.add('d-none'), 5000);
 }
 
-function debouncedCargarViajes() {
+function cambiarVistaLogistica(vista) {
+    LT_VISTA_ACTUAL = (vista === 'bitacora') ? 'bitacora' : 'dashboard';
+    document.getElementById('lt-view-dashboard')?.classList.toggle('active', LT_VISTA_ACTUAL === 'dashboard');
+    document.getElementById('lt-view-bitacora')?.classList.toggle('active', LT_VISTA_ACTUAL === 'bitacora');
+    document.getElementById('nav-btn-dashboard')?.classList.toggle('active', LT_VISTA_ACTUAL === 'dashboard');
+    document.getElementById('nav-btn-bitacora')?.classList.toggle('active', LT_VISTA_ACTUAL === 'bitacora');
+
+    const title = document.getElementById('lt-page-title');
+    if (title) {
+        title.textContent = LT_VISTA_ACTUAL === 'dashboard'
+            ? '📊 Dashboard de Viajes — Logística y Transporte'
+            : '📚 Bitácora de Viajes — Logística y Transporte';
+    }
+    try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('vista', LT_VISTA_ACTUAL);
+        window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
+
+    if (LT_VISTA_ACTUAL === 'dashboard') {
+        setTimeout(() => {
+            if (chartLtLinea) chartLtLinea.resize();
+            if (chartLtMaterial) chartLtMaterial.resize();
+            if (chartLtCarreta) chartLtCarreta.resize();
+        }, 40);
+    }
+}
+
+function debouncedCargarTodo() {
     clearTimeout(_vDeb);
-    _vDeb = setTimeout(() => cargarViajes(1), 260);
+    _vDeb = setTimeout(() => cargarTodoLogistica(1), 260);
 }
 
 async function initBitacoraViajes() {
+    cambiarVistaLogistica(LT_VISTA_INICIAL);
     const cat = await fetch('/logistica-transporte/api/catalogo').then(r => r.json());
     if (cat.ok) {
         MATRIZ_CARRETAS = {};
@@ -373,16 +666,20 @@ async function initBitacoraViajes() {
         document.getElementById('f-tractorista').innerHTML = '<option value="TODOS">Todos</option>' + optsT;
         document.getElementById('edv-tractorista').innerHTML = optsT;
         BLOQUES_POR_ZONA_BT = cat.bloques_por_zona || {};
+        TODOS_BLOQUES_BT = cat.todos_bloques || Array.from(new Set(Object.values(BLOQUES_POR_ZONA_BT).flat()));
         document.getElementById('edv-zona').innerHTML = '<option value="">— Sin zona —</option>' +
             (cat.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
     }
-    await cargarViajes(1);
+    bindLtCanvasInteractions();
+    await cargarTodoLogistica(1);
 }
 
 function _buildViajesParams(page) {
     const qs = new URLSearchParams();
-    qs.set('page', String(page || 1));
-    qs.set('per_page', '50');
+    if (page) {
+        qs.set('page', String(page));
+        qs.set('per_page', '50');
+    }
     const pairs = [
         ['q', 'f-q'], ['semana', 'f-semana'], ['carreta', 'f-carreta'],
         ['capacidad', 'f-cap'], ['tipo_material', 'f-material'],
@@ -399,9 +696,661 @@ function limpiarFiltrosViajes() {
     ['f-q', 'f-semana', 'f-desde', 'f-hasta'].forEach(id => { document.getElementById(id).value = ''; });
     ['f-carreta', 'f-cap'].forEach(id => { document.getElementById(id).value = 'TODAS'; });
     ['f-material', 'f-tractorista'].forEach(id => { document.getElementById(id).value = 'TODOS'; });
-    cargarViajes(1);
+    LT_GRAN_MODO = 'AUTO';
+    cargarTodoLogistica(1);
 }
 
+async function cargarTodoLogistica(page = 1) {
+    await Promise.all([
+        cargarDashboardSeries(),
+        cargarViajes(page),
+    ]);
+}
+
+// =========================================================================
+// DASHBOARD DE VOLUMEN + GRÁFICA DE LÍNEAS ESTILO TENSIOMETRÍA (SEM -> DÍA)
+// =========================================================================
+async function cargarDashboardSeries() {
+    try {
+        const d = await fetch(`/logistica-transporte/api/dashboard-series?${_buildViajesParams(null)}`).then(r => r.json());
+        if (!d.ok) return;
+        LT_DASH_DATA = d;
+        LT_SERIE_SEM = d.serie_semanal || [];
+        LT_SERIE_DIA = d.serie_diaria || [];
+
+        // 1. KPIs en tiempo real (Hoy y Semana Actual)
+        const hoy = d.hoy || {};
+        const semA = d.semana_actual_resumen || {};
+        document.getElementById('kpi-viajes-hoy').textContent = (hoy.viajes || 0).toLocaleString('es-EC');
+        document.getElementById('kpi-m3-hoy').textContent = `${Number(hoy.m3 || 0).toFixed(2)} m³`;
+        document.getElementById('kpi-fecha-hoy').textContent = d.fecha_hoy || '';
+        const matsHoy = hoy.por_material || [];
+        document.getElementById('kpi-mat-hoy').textContent = matsHoy.length
+            ? matsHoy.map(m => `${m.icono} ${m.m3.toFixed(1)} m³`).join(' · ')
+            : 'Sin viajes hoy';
+        document.getElementById('kpi-viajes-sem').textContent = (semA.viajes || 0).toLocaleString('es-EC');
+        document.getElementById('kpi-m3-sem').textContent = `${Number(semA.m3 || 0).toFixed(2)} m³`;
+
+        // 2. KPIs del Filtro Activo
+        const flt = d.filtro || {};
+        document.getElementById('bt-kpi-viajes').textContent = (flt.total_viajes || 0).toLocaleString('es-EC');
+        document.getElementById('bt-kpi-m3').textContent = `${Number(flt.total_m3 || 0).toFixed(2)} m³`;
+        document.getElementById('bt-kpi-mat').innerHTML = (flt.por_material || []).length
+            ? flt.por_material.map(m => `<div>${m.icono} ${m.label}: <strong>${m.m3.toFixed(2)} m³</strong> (${m.viajes})</div>`).join('')
+            : '—';
+        document.getElementById('bt-kpi-car').innerHTML = (flt.por_carreta || []).length
+            ? flt.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">C${c.carreta}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
+            : '—';
+
+        // 3. Renderizar gráfica principal (por defecto corte semanal) + gráficas complementarias
+        const granInicial = (LT_GRAN_MODO === 'DIA') ? 'DIA' : 'SEMANA';
+        renderGraficaLineaLt(granInicial, null);
+        renderGraficasSecundariasLt(flt);
+    } catch (e) {
+        console.error('Error cargando dashboard logística:', e);
+    }
+}
+
+function actualizarBotonesGranLt() {
+    const esDia = (LT_GRAN_ACTUAL === 'DIA');
+    document.getElementById('lt-btn-gran-sem')?.classList.toggle('btn-dark', !esDia);
+    document.getElementById('lt-btn-gran-sem')?.classList.toggle('btn-outline-dark', esDia);
+    document.getElementById('lt-btn-gran-dia')?.classList.toggle('btn-dark', esDia);
+    document.getElementById('lt-btn-gran-dia')?.classList.toggle('btn-outline-dark', !esDia);
+
+    const badge = document.getElementById('lt-gran-badge');
+    const tit = document.getElementById('lt-chart-titulo');
+    if (esDia) {
+        if (badge) {
+            badge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold';
+            badge.textContent = LT_GRAN_MODO === 'AUTO' ? '📅 Día (Zoom)' : '📅 Día';
+        }
+        if (tit) tit.textContent = '📈 Volumen de Material Evacuado (m³) — Detalle por Día';
+    } else {
+        if (badge) {
+            badge.className = 'badge bg-info-subtle text-dark border fw-bold';
+            badge.textContent = '📆 Semana';
+        }
+        if (tit) tit.textContent = '📈 Volumen de Material Evacuado (m³) — Corte Semanal';
+    }
+}
+
+function cambiarGranularidadLt(gran) {
+    LT_GRAN_MODO = gran;
+    renderGraficaLineaLt(gran, null);
+}
+
+function cambiarHerramientaLt(tool) {
+    LT_CHART_TOOL = tool;
+    const esZoom = (tool === 'ZOOM');
+    document.getElementById('lt-btn-tool-zoom')?.classList.toggle('btn-success', esZoom);
+    document.getElementById('lt-btn-tool-zoom')?.classList.toggle('btn-outline-success', !esZoom);
+    document.getElementById('lt-btn-tool-pan')?.classList.toggle('btn-success', !esZoom);
+    document.getElementById('lt-btn-tool-pan')?.classList.toggle('btn-outline-success', esZoom);
+    const canvas = document.getElementById('chart-logistica-linea');
+    if (canvas) canvas.style.cursor = esZoom ? 'crosshair' : 'grab';
+    if (chartLtLinea && chartLtLinea.options?.plugins?.zoom) {
+        chartLtLinea.options.plugins.zoom.zoom.drag.enabled = esZoom;
+        chartLtLinea.options.plugins.zoom.pan.enabled = false;
+        chartLtLinea.update('none');
+    }
+}
+
+function resetZoomLt() {
+    LT_GRAN_MODO = 'AUTO';
+    renderGraficaLineaLt('SEMANA', null);
+}
+
+function togglePantallaCompletaLt(forceState = null) {
+    const card = document.getElementById('lt-chart-linea-card');
+    const bg = document.getElementById('lt-fs-backdrop');
+    const btn = document.getElementById('lt-btn-fs');
+    if (!card) return;
+    const abrir = forceState !== null ? Boolean(forceState) : !card.classList.contains('chart-fullscreen');
+    card.classList.toggle('chart-fullscreen', abrir);
+    if (bg) bg.classList.toggle('open', abrir);
+    if (btn) btn.textContent = abrir ? '✕ Salir' : '⛶ Ampliar';
+    document.body.style.overflow = abrir ? 'hidden' : '';
+    setTimeout(() => { if (chartLtLinea) chartLtLinea.resize(); }, 60);
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') togglePantallaCompletaLt(false);
+});
+
+function _buscarRangoDiasPorFechas(fIni, fFin) {
+    if (!LT_SERIE_DIA.length) return null;
+    let lo = -1, hi = -1;
+    for (let i = 0; i < LT_SERIE_DIA.length; i++) {
+        const f = LT_SERIE_DIA[i].fecha;
+        if (f >= fIni && lo === -1) lo = i;
+        if (f <= fFin) hi = i;
+    }
+    if (lo === -1) lo = 0;
+    if (hi === -1 || hi < lo) hi = Math.min(LT_SERIE_DIA.length - 1, lo);
+    return { min: lo, max: hi };
+}
+
+function _manejarAutoZoomSemanaADia(minSemIdx, maxSemIdx) {
+    if (LT_GRAN_MODO !== 'AUTO' || LT_GRAN_ACTUAL !== 'SEMANA' || !LT_SERIE_SEM.length || !LT_SERIE_DIA.length) {
+        return false;
+    }
+    const loS = Math.max(0, Math.min(LT_SERIE_SEM.length - 1, Math.round(minSemIdx)));
+    const hiS = Math.max(loS, Math.min(LT_SERIE_SEM.length - 1, Math.round(maxSemIdx)));
+    const fIni = LT_SERIE_SEM[loS].fecha_inicio;
+    const fFin = LT_SERIE_SEM[hiS].fecha_fin;
+    const rangoDia = _buscarRangoDiasPorFechas(fIni, fFin);
+    if (!rangoDia) return false;
+    renderGraficaLineaLt('DIA', rangoDia);
+    return true;
+}
+
+function renderGraficaLineaLt(gran, initialDiaRange = null) {
+    const canvas = document.getElementById('chart-logistica-linea');
+    if (!canvas) return;
+    LT_GRAN_ACTUAL = (gran === 'DIA') ? 'DIA' : 'SEMANA';
+    actualizarBotonesGranLt();
+
+    const serie = (LT_GRAN_ACTUAL === 'DIA') ? LT_SERIE_DIA : LT_SERIE_SEM;
+    const matsCat = (LT_DASH_DATA && LT_DASH_DATA.materiales) || [];
+
+    const labels = serie.map(p => p.label);
+    const totalM3 = serie.map(p => Number(p.total_m3 || 0));
+    const viajesArr = serie.map(p => Number(p.viajes || 0));
+    const maxViajes = Math.max(4, ...viajesArr);
+
+    const datasets = [
+        {
+            type: 'bar',
+            label: '🚜 Nº Viajes',
+            data: viajesArr,
+            yAxisID: 'yViajes',
+            backgroundColor: 'rgba(56, 189, 248, 0.24)',
+            borderColor: 'rgba(2, 132, 199, 0.55)',
+            borderWidth: 1,
+            borderRadius: 4,
+            barPercentage: 0.55,
+            order: 5,
+        },
+        {
+            type: 'line',
+            label: '📦 Volumen Total (m³)',
+            data: totalM3,
+            yAxisID: 'y',
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            fill: true,
+            borderWidth: 3,
+            tension: 0.28,
+            pointRadius: LT_GRAN_ACTUAL === 'SEMANA' ? 5 : 3.5,
+            pointHoverRadius: 7,
+            pointBackgroundColor: '#059669',
+            order: 1,
+        },
+    ];
+
+    matsCat.forEach(m => {
+        const vals = serie.map(p => Number((p.por_material && p.por_material[m.codigo]) || 0));
+        const hasAny = vals.some(v => v > 0);
+        const col = LT_MAT_COLORS[m.codigo] || { line: '#475569', bg: 'rgba(71, 85, 105, 0.12)' };
+        datasets.push({
+            type: 'line',
+            label: `${m.icono} ${m.label} (m³)`,
+            data: vals,
+            yAxisID: 'y',
+            borderColor: col.line,
+            backgroundColor: col.bg,
+            fill: false,
+            borderWidth: 2,
+            borderDash: [5, 3],
+            tension: 0.28,
+            pointRadius: hasAny ? (LT_GRAN_ACTUAL === 'SEMANA' ? 3.5 : 2.5) : 0,
+            pointHoverRadius: 6,
+            order: 2,
+        });
+    });
+
+    if (chartLtLinea) chartLtLinea.destroy();
+    const esZoom = (LT_CHART_TOOL === 'ZOOM');
+    canvas.style.cursor = esZoom ? 'crosshair' : 'grab';
+
+    chartLtLinea = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            onClick: (ev, elements) => {
+                // Clic sobre una semana -> zoom inmediato al detalle diario de esa semana
+                if (LT_GRAN_ACTUAL === 'SEMANA' && elements && elements.length > 0) {
+                    const idx = elements[0].index;
+                    LT_GRAN_MODO = 'AUTO';
+                    _manejarAutoZoomSemanaADia(idx, idx);
+                }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 11, weight: '600' } } },
+                tooltip: {
+                    callbacks: {
+                        afterBody: (items) => {
+                            if (!items || !items.length) return '';
+                            const p = serie[items[0].dataIndex];
+                            if (!p) return '';
+                            const out = [];
+                            if (LT_GRAN_ACTUAL === 'SEMANA') {
+                                out.push(`📅 Del ${p.fecha_inicio} al ${p.fecha_fin}`);
+                                out.push('💡 Haz zoom o clic para ver el detalle diario');
+                            } else {
+                                out.push(`📆 Semana ${p.semana} · Fecha ${p.fecha}`);
+                            }
+                            return out;
+                        },
+                    },
+                },
+                zoom: {
+                    pan: {
+                        enabled: false,
+                        mode: 'x',
+                        onPanComplete: () => actualizarBarraPbiLt(),
+                    },
+                    zoom: {
+                        drag: {
+                            enabled: esZoom,
+                            backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                            borderColor: '#059669',
+                            borderWidth: 1.5,
+                        },
+                        wheel: { enabled: true },
+                        pinch: { enabled: true },
+                        mode: 'x',
+                        onZoomComplete: ({ chart }) => {
+                            const xScale = chart.scales && chart.scales.x;
+                            if (!xScale) { actualizarBarraPbiLt(); return; }
+                            if (LT_GRAN_MODO === 'AUTO' && LT_GRAN_ACTUAL === 'SEMANA') {
+                                const minI = Math.max(0, Math.floor(xScale.min));
+                                const maxI = Math.min(LT_SERIE_SEM.length - 1, Math.ceil(xScale.max));
+                                if (minI > 0 || maxI < LT_SERIE_SEM.length - 1 || LT_SERIE_SEM.length <= 2) {
+                                    _manejarAutoZoomSemanaADia(minI, maxI);
+                                    return;
+                                }
+                            } else if (LT_GRAN_MODO === 'AUTO' && LT_GRAN_ACTUAL === 'DIA' && LT_SERIE_SEM.length > 1) {
+                                // Si alejó al máximo en modo Día, regresa suavemente a vista semanal
+                                const span = xScale.max - xScale.min;
+                                if (span >= Math.max(1, LT_SERIE_DIA.length - 1) * 0.96) {
+                                    renderGraficaLineaLt('SEMANA', null);
+                                    return;
+                                }
+                            }
+                            actualizarBarraPbiLt();
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    ticks: {
+                        maxRotation: LT_GRAN_ACTUAL === 'DIA' ? 60 : 0,
+                        minRotation: LT_GRAN_ACTUAL === 'DIA' ? 35 : 0,
+                        autoSkip: true,
+                        maxTicksLimit: LT_GRAN_ACTUAL === 'DIA' ? 18 : 14,
+                        font: { size: 10, weight: '600' },
+                    },
+                },
+                y: {
+                    type: 'linear',
+                    position: 'left',
+                    beginAtZero: true,
+                    title: { display: true, text: '📦 Volumen (m³)', color: '#059669', font: { weight: 'bold' } },
+                },
+                yViajes: {
+                    type: 'linear',
+                    position: 'right',
+                    beginAtZero: true,
+                    suggestedMax: Math.ceil(maxViajes * 1.25),
+                    grid: { drawOnChartArea: false },
+                    title: { display: true, text: '🚜 Nº Viajes', color: '#0284C7', font: { weight: 'bold' } },
+                    ticks: { stepSize: 1, precision: 0, color: '#0284C7' },
+                },
+            },
+        },
+        plugins: [{
+            id: 'ltBarCubicajeLabels',
+            afterDatasetsDraw(chart) {
+                const meta = chart.getDatasetMeta(0);
+                if (!meta || meta.hidden || !meta.data) return;
+                const { ctx, chartArea } = chart;
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                meta.data.forEach((bar, i) => {
+                    const vol = Number(totalM3[i] || 0);
+                    const vj = Number(viajesArr[i] || 0);
+                    if (vol <= 0 && vj <= 0) return;
+                    const props = bar.getProps(['x', 'y', 'base', 'width'], true);
+                    if (!props || props.x < chartArea.left || props.x > chartArea.right) return;
+                    const barW = props.width || 0;
+                    const barH = Math.abs(props.base - props.y);
+                    if (barW < 40 || barH < 24) return;
+                    const midY = (props.y + props.base) / 2;
+                    ctx.fillStyle = '#0369A1';
+                    ctx.font = '800 12px system-ui, -apple-system, sans-serif';
+                    if (barH >= 46 && vj > 0) {
+                        ctx.fillText(`${vol.toFixed(2)} m³`, props.x, midY - 7);
+                        ctx.fillStyle = '#0284C7';
+                        ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+                        ctx.fillText(`${vj} ${vj === 1 ? 'viaje' : 'viajes'}`, props.x, midY + 9);
+                    } else {
+                        ctx.fillText(`${vol.toFixed(2)} m³`, props.x, midY);
+                    }
+                });
+                ctx.restore();
+            },
+        }],
+    });
+
+    if (LT_GRAN_ACTUAL === 'DIA' && initialDiaRange && LT_SERIE_DIA.length > 1) {
+        const lo = Math.max(0, Math.min(LT_SERIE_DIA.length - 2, initialDiaRange.min));
+        const hi = Math.max(lo + 1, Math.min(LT_SERIE_DIA.length - 1, initialDiaRange.max));
+        chartLtLinea.zoomScale('x', { min: lo, max: hi }, 'none');
+    }
+    actualizarBarraPbiLt();
+}
+
+// --- Barra Deslizable Inferior estilo Power BI ---
+function _ltPbiGetRange() {
+    if (!chartLtLinea || !chartLtLinea.data || !chartLtLinea.data.labels) return null;
+    const total = chartLtLinea.data.labels.length;
+    if (total <= 0) return null;
+    const xScale = chartLtLinea.scales && chartLtLinea.scales.x;
+    const min = xScale && Number.isFinite(xScale.min) ? Math.max(0, Math.round(xScale.min)) : 0;
+    const max = xScale && Number.isFinite(xScale.max) ? Math.min(total - 1, Math.round(xScale.max)) : total - 1;
+    return { min, max, total };
+}
+
+function actualizarBarraPbiLt() {
+    const wrap = document.getElementById('lt-pbi-scrollbar');
+    const thumb = document.getElementById('lt-pbi-thumb');
+    if (!wrap || !thumb) return;
+    const rng = _ltPbiGetRange();
+    if (!rng || rng.total <= 1) {
+        const lVen = document.getElementById('lt-pbi-ventana');
+        const lIni = document.getElementById('lt-pbi-ini');
+        const lFin = document.getElementById('lt-pbi-fin');
+        if (rng && rng.total === 1) {
+            wrap.classList.remove('d-none');
+            thumb.style.left = '0%';
+            thumb.style.width = '100%';
+            if (lIni) lIni.textContent = chartLtLinea.data.labels[0];
+            if (lFin) lFin.textContent = chartLtLinea.data.labels[0];
+            if (lVen) lVen.textContent = LT_GRAN_ACTUAL === 'SEMANA'
+                ? '1 semana registrada · haz clic sobre la semana o en 📅 Día para ver el detalle diario'
+                : 'Mostrando 1 día';
+        } else {
+            wrap.classList.add('d-none');
+        }
+        return;
+    }
+    wrap.classList.remove('d-none');
+    const labels = chartLtLinea.data.labels;
+    const maxIdx = rng.total - 1;
+    const leftPct = (rng.min / maxIdx) * 100;
+    const rightPct = (rng.max / maxIdx) * 100;
+    const widthPct = Math.max(6, rightPct - leftPct);
+    thumb.style.left = `${Math.min(100 - widthPct, Math.max(0, leftPct))}%`;
+    thumb.style.width = `${Math.min(100, widthPct)}%`;
+
+    document.getElementById('lt-pbi-ini').textContent = labels[0] || '';
+    document.getElementById('lt-pbi-fin').textContent = labels[maxIdx] || '';
+    const esZoomed = rng.min > 0 || rng.max < maxIdx;
+    document.getElementById('lt-pbi-ventana').textContent = esZoomed
+        ? `Vista (${LT_GRAN_ACTUAL === 'DIA' ? 'Días' : 'Semanas'}): ${labels[rng.min]} → ${labels[rng.max]} (${rng.max - rng.min + 1} de ${rng.total})`
+        : (LT_GRAN_ACTUAL === 'SEMANA'
+            ? `Corte semanal (${rng.total} semanas) · ↔ Haz zoom o arrastra extremos para ver días`
+            : `Vista diaria (${rng.total} días) · ↔ Arrastra extremos o 🔄 Reset para volver a semanas`);
+}
+
+function _ltPbiAplicarRangoIndices(newMin, newMax) {
+    if (!chartLtLinea) return;
+    const total = chartLtLinea.data.labels.length;
+    if (total <= 1) return;
+    const maxIdx = total - 1;
+    const lo = Math.max(0, Math.min(maxIdx - 1, Math.round(newMin)));
+    const hi = Math.max(lo + 1, Math.min(maxIdx, Math.round(newMax)));
+
+    if (LT_GRAN_MODO === 'AUTO' && LT_GRAN_ACTUAL === 'SEMANA' && (lo > 0 || hi < maxIdx)) {
+        _manejarAutoZoomSemanaADia(lo, hi);
+        return;
+    }
+    chartLtLinea.zoomScale('x', { min: lo, max: hi }, 'none');
+    actualizarBarraPbiLt();
+}
+
+function ltPbiStartDrag(ev, mode) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    const track = document.getElementById('lt-pbi-track');
+    const rng = _ltPbiGetRange();
+    if (!track || !rng || rng.total <= 1) return;
+    LT_PBI_DRAG = {
+        mode,
+        startX: ev.clientX,
+        trackWidth: track.getBoundingClientRect().width || 1,
+        initMin: rng.min,
+        initMax: rng.max,
+        maxIdx: rng.total - 1,
+    };
+    window.addEventListener('pointermove', _ltPbiOnMove);
+    window.addEventListener('pointerup', _ltPbiOnUp);
+}
+
+function _ltPbiOnMove(ev) {
+    if (!LT_PBI_DRAG) return;
+    const st = LT_PBI_DRAG;
+    const dIdx = ((ev.clientX - st.startX) / st.trackWidth) * st.maxIdx;
+    const span = st.initMax - st.initMin;
+    if (st.mode === 'move') {
+        let lo = st.initMin + dIdx;
+        if (lo < 0) lo = 0;
+        if (lo + span > st.maxIdx) lo = st.maxIdx - span;
+        _ltPbiAplicarRangoIndices(lo, lo + span);
+    } else if (st.mode === 'left') {
+        _ltPbiAplicarRangoIndices(Math.max(0, Math.min(st.initMax - 1, st.initMin + dIdx)), st.initMax);
+    } else if (st.mode === 'right') {
+        _ltPbiAplicarRangoIndices(st.initMin, Math.min(st.maxIdx, Math.max(st.initMin + 1, st.initMax + dIdx)));
+    }
+}
+
+function _ltPbiOnUp() {
+    LT_PBI_DRAG = null;
+    window.removeEventListener('pointermove', _ltPbiOnMove);
+    window.removeEventListener('pointerup', _ltPbiOnUp);
+}
+
+function ltPbiOnTrackClick(ev) {
+    if (ev.target.id !== 'lt-pbi-track') return;
+    const rng = _ltPbiGetRange();
+    if (!rng || rng.total <= 1) return;
+    const rect = ev.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / (rect.width || 1)));
+    const center = ratio * (rng.total - 1);
+    const span = rng.max - rng.min;
+    let lo = center - span / 2;
+    if (lo < 0) lo = 0;
+    if (lo + span > rng.total - 1) lo = (rng.total - 1) - span;
+    _ltPbiAplicarRangoIndices(lo, lo + span);
+}
+
+function bindLtCanvasInteractions() {
+    const canvas = document.getElementById('chart-logistica-linea');
+    if (!canvas || canvas.dataset.bound === '1') return;
+    canvas.dataset.bound = '1';
+
+    canvas.addEventListener('wheel', (e) => {
+        if (!chartLtLinea) return;
+        // Rueda hacia adentro cuando solo hay 1-2 semanas -> pasa directo a vista diaria
+        if (LT_GRAN_MODO === 'AUTO' && LT_GRAN_ACTUAL === 'SEMANA' && LT_SERIE_SEM.length <= 2 && e.deltaY < 0) {
+            e.preventDefault();
+            _manejarAutoZoomSemanaADia(0, LT_SERIE_SEM.length - 1);
+            return;
+        }
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
+            e.preventDefault();
+            e.stopPropagation();
+            chartLtLinea.pan({ x: -e.deltaX * 1.4 }, undefined, 'none');
+            actualizarBarraPbiLt();
+        }
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (LT_CHART_TOOL !== 'PAN' || !chartLtLinea) return;
+        const rng = _ltPbiGetRange();
+        if (!rng || rng.total <= 1 || (rng.max - rng.min) >= rng.total - 1) return;
+        const area = chartLtLinea.chartArea;
+        const widthPx = area ? Math.max(80, area.right - area.left) : (canvas.clientWidth || 400);
+        LT_CANVAS_PAN = {
+            startX: e.clientX,
+            pxPerIdx: widthPx / Math.max(1, rng.max - rng.min),
+            initMin: rng.min,
+            initMax: rng.max,
+            maxIdx: rng.total - 1,
+        };
+        canvas.style.cursor = 'grabbing';
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        if (!LT_CANVAS_PAN) return;
+        const shiftIdx = Math.round(-(e.clientX - LT_CANVAS_PAN.startX) / LT_CANVAS_PAN.pxPerIdx);
+        const span = LT_CANVAS_PAN.initMax - LT_CANVAS_PAN.initMin;
+        let lo = LT_CANVAS_PAN.initMin + shiftIdx;
+        if (lo < 0) lo = 0;
+        if (lo + span > LT_CANVAS_PAN.maxIdx) lo = LT_CANVAS_PAN.maxIdx - span;
+        _ltPbiAplicarRangoIndices(lo, lo + span);
+    });
+
+    const endPan = () => {
+        if (!LT_CANVAS_PAN) return;
+        LT_CANVAS_PAN = null;
+        canvas.style.cursor = (LT_CHART_TOOL === 'PAN') ? 'grab' : 'crosshair';
+    };
+    canvas.addEventListener('pointerup', endPan);
+    canvas.addEventListener('pointercancel', endPan);
+}
+
+function renderGraficasSecundariasLt(flt) {
+    // 1. Gráfica por Material (Doughnut)
+    const cMat = document.getElementById('chart-logistica-material');
+    if (cMat) {
+        if (chartLtMaterial) chartLtMaterial.destroy();
+        const mats = flt.por_material || [];
+        const labels = mats.length ? mats.map(m => `${m.icono} ${m.label}`) : ['Sin datos'];
+        const vals = mats.length ? mats.map(m => Number(m.m3 || 0)) : [1];
+        const colors = mats.length
+            ? mats.map(m => (LT_MAT_COLORS[m.codigo] && LT_MAT_COLORS[m.codigo].line) || '#0284c7')
+            : ['#e2e8f0'];
+        chartLtMaterial = new Chart(cMat.getContext('2d'), {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 2, borderColor: '#ffffff' }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '56%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: { size: 10, weight: '600' }, boxWidth: 12 } },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => mats.length
+                                ? ` ${ctx.label}: ${Number(ctx.raw).toFixed(2)} m³ (${mats[ctx.dataIndex].viajes} viajes)`
+                                : ' Sin viajes en el filtro',
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    // 2. Gráfica por Carreta (Barras)
+    const cCar = document.getElementById('chart-logistica-carreta');
+    if (cCar) {
+        if (chartLtCarreta) chartLtCarreta.destroy();
+        const cars = flt.por_carreta || [];
+        chartLtCarreta = new Chart(cCar.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: cars.map(c => `Carreta ${c.carreta}`),
+                datasets: [{
+                    label: 'Volumen (m³)',
+                    data: cars.map(c => Number(c.m3 || 0)),
+                    backgroundColor: '#0284C7',
+                    borderRadius: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const c = cars[ctx.dataIndex];
+                                return ` ${Number(ctx.raw).toFixed(2)} m³ (${c ? c.viajes : 0} viajes)`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'm³', font: { size: 10, weight: 'bold' } } },
+                    x: { ticks: { font: { size: 10, weight: '700' } } },
+                },
+            },
+            plugins: [{
+                id: 'ltCarretaBarLabels',
+                afterDatasetsDraw(chart) {
+                    const meta = chart.getDatasetMeta(0);
+                    if (!meta || meta.hidden || !meta.data) return;
+                    const { ctx } = chart;
+                    ctx.save();
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    meta.data.forEach((bar, i) => {
+                        const c = cars[i];
+                        if (!c) return;
+                        const vol = Number(c.m3 || 0);
+                        if (vol <= 0) return;
+                        const props = bar.getProps(['x', 'y', 'base', 'width'], true);
+                        const barH = Math.abs(props.base - props.y);
+                        const barW = props.width || 0;
+                        const txtVol = `${vol.toFixed(2)} m³`;
+                        if (barH >= 26 && barW >= 36) {
+                            const midY = (props.y + props.base) / 2;
+                            ctx.fillStyle = '#FFFFFF';
+                            ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+                            if (barH >= 44 && barW >= 46) {
+                                ctx.fillText(txtVol, props.x, midY - 7);
+                                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                                ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
+                                ctx.fillText(`${c.viajes} ${c.viajes === 1 ? 'viaje' : 'viajes'}`, props.x, midY + 8);
+                            } else {
+                                ctx.fillText(txtVol, props.x, midY);
+                            }
+                        } else {
+                            ctx.fillStyle = '#0F172A';
+                            ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+                            ctx.fillText(txtVol, props.x, props.y - 8);
+                        }
+                    });
+                    ctx.restore();
+                },
+            }],
+        });
+    }
+}
+
+// =========================================================================
+// TABLA BITÁCORA DE VIAJES (PAGINACIÓN, EDICIÓN, ELIMINACIÓN)
+// =========================================================================
 async function cargarViajes(page = 1) {
     vPage = Math.max(1, page);
     const tbody = document.getElementById('tbody-bitacora-viajes');
@@ -413,18 +1362,11 @@ async function cargarViajes(page = 1) {
         return;
     }
 
-    document.getElementById('bt-kpi-viajes').textContent = (d.total || 0).toLocaleString('es-EC');
-    document.getElementById('bt-kpi-m3').textContent = `${Number(d.total_m3 || 0).toFixed(2)} m³`;
-    document.getElementById('bt-kpi-mat').innerHTML = (d.por_material || []).length
-        ? d.por_material.map(m => `<div>${m.icono} ${m.label}: <strong>${m.m3.toFixed(2)} m³</strong> (${m.viajes})</div>`).join('')
-        : '—';
-    document.getElementById('bt-kpi-car').innerHTML = (d.por_carreta || []).length
-        ? d.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">C${c.carreta}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
-        : '—';
     document.getElementById('dl-sem-v').innerHTML = (d.semanas || []).map(s => `<option value="${s}">`).join('');
-
     vPages = d.pages || 1;
     document.getElementById('bt-count-badge').textContent = `${(d.total || 0).toLocaleString('es-EC')} viajes`;
+    const m3B = document.getElementById('bt-m3-badge');
+    if (m3B) m3B.textContent = `${Number(d.total_m3 || 0).toFixed(2)} m³`;
     document.getElementById('v-page-info').textContent = `Página ${d.page} de ${vPages}`;
     document.getElementById('v-prev').disabled = vPage <= 1;
     document.getElementById('v-next').disabled = vPage >= vPages;
@@ -496,9 +1438,10 @@ function renderBloquesModalViaje(selectedList = []) {
     const wrap = document.getElementById('edv-bloques-wrap');
     if (!wrap) return;
     const selSet = new Set((selectedList || []).map(x => String(x).trim().toUpperCase()));
-    const blqs = Array.from(new Set([...(BLOQUES_POR_ZONA_BT[zona] || []), ...selSet]));
+    const base = zona ? (BLOQUES_POR_ZONA_BT[zona] || []) : TODOS_BLOQUES_BT;
+    const blqs = Array.from(new Set([...base, ...selSet]));
     if (!blqs.length) {
-        wrap.innerHTML = '<span class="small text-muted">Selecciona una zona para elegir bloques.</span>';
+        wrap.innerHTML = '<span class="small text-muted">No hay bloques disponibles.</span>';
         return;
     }
     wrap.innerHTML = blqs.map(b => `
@@ -547,7 +1490,7 @@ async function guardarEdicionViaje() {
     }
     modalEditViaje.hide();
     showBtVToast(`✅ Viaje #${editViajeId} actualizado (${res.viaje.volumen_m3.toFixed(2)} m³).`);
-    cargarViajes(vPage);
+    cargarTodoLogistica(vPage);
 }
 
 async function eliminarViaje(id) {
@@ -560,7 +1503,7 @@ async function eliminarViaje(id) {
         return;
     }
     showBtVToast(`🗑️ ${res.mensaje}`);
-    cargarViajes(vPage);
+    cargarTodoLogistica(vPage);
 }
 
 function exportarBitacoraViajes() {

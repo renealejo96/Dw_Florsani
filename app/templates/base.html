@@ -14,7 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet"></noscript>
     <!-- Custom Styles -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css', v='20261204') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css', v='20261208') }}">
     <style>
         #erp-nav-progress {
             position: fixed;
@@ -341,7 +341,10 @@
                 <a href="{{ url_for('logistica_transporte.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/logistica-transporte/' or request.path == '/logistica-transporte' %}active-nav{% endif %}">
                     <i class="fa-solid fa-tractor me-2 text-success"></i> Registradora de Viajes
                 </a>
-                <a href="{{ url_for('logistica_transporte.bitacora') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/logistica-transporte/bitacora' in request.path %}active-nav{% endif %}">
+                <a href="{{ url_for('logistica_transporte.bitacora', vista='dashboard') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/logistica-transporte/bitacora' in request.path and request.args.get('vista', 'dashboard') == 'dashboard' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard de Viajes
+                </a>
+                <a href="{{ url_for('logistica_transporte.bitacora', vista='bitacora') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/logistica-transporte/bitacora' in request.path and request.args.get('vista') == 'bitacora' %}active-nav{% endif %}">
                     <i class="fa-solid fa-book-open me-2 text-warning"></i> Bitácora de Viajes
                 </a>
                 {% endif %}
@@ -370,22 +373,22 @@
             <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
             <!-- Top Navigation Bar -->
-            <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom shadow-sm px-3 py-2">
-                <button class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1 shadow-xs" id="sidebar-toggle" title="Ocultar / Mostrar Barra Lateral (Alt + S)">
+            <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom shadow-sm px-2 px-md-3 py-2 flex-nowrap">
+                <button class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1 shadow-xs flex-shrink-0" id="sidebar-toggle" title="Ocultar / Mostrar Barra Lateral (Alt + S)">
                     <i class="fa-solid fa-bars"></i>
                     <span class="d-none d-md-inline small fw-semibold">Menú</span>
                 </button>
 
-                <div class="ms-3 fw-semibold text-secondary">
+                <div class="ms-2 ms-md-3 fw-semibold text-secondary text-truncate d-none d-sm-block" style="min-width: 0;">
                     {% block page_header %}Gestión de Fumigación Agrícola{% endblock %}
                 </div>
 
-                <div class="ms-auto d-flex align-items-center gap-2">
+                <div class="ms-auto d-flex align-items-center gap-1 gap-md-2 flex-shrink-0" style="min-width: 0;">
                     {% if current_user.role == 'ADMIN' or (current_user.allowed_finca_ids and current_user.allowed_finca_ids|length > 1) or current_user.finca_id == 0 %}
-                    <div class="dropdown me-1">
-                        <button class="btn btn-outline-success btn-sm dropdown-toggle fw-bold d-flex align-items-center gap-1.5 shadow-xs py-1 px-2.5" type="button" data-bs-toggle="dropdown" title="Cambiar finca de trabajo activa">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-success btn-sm dropdown-toggle fw-bold d-flex align-items-center gap-1 shadow-xs py-1 px-2" type="button" data-bs-toggle="dropdown" title="Cambiar finca de trabajo activa">
                             <i class="fa-solid fa-mountain-sun text-success"></i>
-                            <span class="small">Finca: <strong>{{ session.get('finca_nombre', current_user.finca_nombre) }}</strong></span>
+                            <span class="small"><span class="d-none d-md-inline">Finca: </span><strong>{{ session.get('finca_nombre', current_user.finca_nombre) }}</strong></span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 190px;">
                             <li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem;"><i class="fa-solid fa-location-dot me-1"></i>Cambiar Sede Activa</h6></li>
@@ -409,17 +412,18 @@
                         </ul>
                     </div>
                     {% else %}
-                    <span class="badge bg-success-subtle text-success border border-success me-2 py-1.5 px-2.5">
-                        <i class="fa-solid fa-mountain-sun me-1"></i> Finca {{ session.get('finca_nombre', current_user.finca_nombre) }}
+                    <span class="badge bg-success-subtle text-success border border-success py-1 px-2" style="font-size: 0.72rem;">
+                        <i class="fa-solid fa-mountain-sun me-1"></i>{{ session.get('finca_nombre', current_user.finca_nombre) }}
                     </span>
                     {% endif %}
                     <div class="dropdown">
-                        <button class="btn btn-light btn-sm dropdown-toggle fw-semibold text-dark border shadow-sm" type="button" data-bs-toggle="dropdown">
-                            <i class="fa-solid fa-user-circle text-primary me-1"></i> {{ current_user.full_name }}
-                            <span class="badge {% if current_user.role == 'ADMIN' %}bg-danger{% else %}bg-primary{% endif %} ms-1" style="font-size: 0.65rem;">{{ current_user.role }}</span>
+                        <button class="btn btn-light btn-sm dropdown-toggle fw-semibold text-dark border shadow-sm d-flex align-items-center gap-1 py-1 px-2" type="button" data-bs-toggle="dropdown" style="max-width: 190px;">
+                            <i class="fa-solid fa-user-circle text-primary flex-shrink-0"></i>
+                            <span class="text-truncate" style="max-width: 110px;">{{ current_user.full_name }}</span>
+                            <span class="badge {% if current_user.role == 'ADMIN' %}bg-danger{% else %}bg-primary{% endif %} d-none d-md-inline flex-shrink-0" style="font-size: 0.63rem;">{{ current_user.role }}</span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                            <li><h6 class="dropdown-header">Usuario: @{{ current_user.username }}</h6></li>
+                            <li><h6 class="dropdown-header">{{ current_user.full_name }} (@{{ current_user.username }})</h6></li>
                             {% if current_user.role == 'ADMIN' %}
                             <li><a class="dropdown-item small" href="{{ url_for('auth.usuarios') }}"><i class="fa-solid fa-users-gear me-2 text-primary"></i>Gestión de Usuarios</a></li>
                             <li><hr class="dropdown-divider"></li>
