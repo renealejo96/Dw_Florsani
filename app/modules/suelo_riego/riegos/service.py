@@ -129,12 +129,14 @@ def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> d
 
 def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
     """
-    Combina el catálogo vivo de `mrt_estado_cultivo_actual` (siembras/zonas/cultivos actuales)
-    con `riego_bloques_catalogo` (bandera `es_modelo` y bloques históricos).
+    Devuelve EXCLUSIVAMENTE los bloques productivos activos según el último Estado de Cultivo
+    del ERP (`mrt_estado_cultivo_actual`), excluyendo bloques vacíos, en tumba o con abonos
+    verdes / coberturas (MOSTAZA CALIENTE, VICIA-AVENA, EUCALIPTO, etc.) para que no se permita
+    cargar riegos que distorsionen el índice.
+    Usa `riego_bloques_catalogo` únicamente para enriquecer la bandera `es_modelo` y `semana_ref`
+    (o como respaldo solo si el ERP no tuviera filas cargadas).
     """
-    bloques = {}
-
-    # Base histórica de bloques y modelos
+    meta_cat = {}
     try:
         rows_cat = db.session.execute(
             text(
@@ -147,7 +149,7 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
         ).mappings().all()
         for r in rows_cat:
             b = str(r['bloque']).strip().upper()
-            bloques[b] = {
+            meta_cat[b] = {
                 'bloque': str(r['bloque']).strip(),
                 'zona': (r['zona'] or 'SIN ZONA').strip(),
                 'cultivo': (r['cultivo'] or 'SIN CULTIVO').strip(),
@@ -159,8 +161,15 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
     except Exception:
         db.session.rollback()
 
-    # Enriquecer / actualizar en vivo desde Estado de Cultivo del ERP
+    bloques = {}
+    erp_tiene_datos = False
     try:
+        erp_total = db.session.execute(
+            text("SELECT COUNT(*) FROM mrt_estado_cultivo_actual WHERE id_finca = :fid"),
+            {'fid': int(id_finca or 1)},
+        ).scalar() or 0
+        erp_tiene_datos = erp_total > 0
+
         rows_erp = db.session.execute(
             text(
                 """
@@ -176,7 +185,11 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
                       AND COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) <> ''
                       AND COALESCE(cama_estandar, 0) > 0
                       AND UPPER(COALESCE(ultimo_evento, '')) NOT IN ('TUMBA', 'VACIO')
-                      AND UPPER(COALESCE(producto_actual, '')) NOT IN ('', 'VACIO', 'TUMBA', 'MOSTAZA', 'VICIA', 'EUCALIPTO', 'EUCALIPTOS')
+                      AND UPPER(COALESCE(producto_actual, '')) NOT IN ('', 'VACIO', 'TUMBA')
+                      AND UPPER(COALESCE(producto_actual, '')) NOT LIKE '%MOSTAZA%'
+                      AND UPPER(COALESCE(producto_actual, '')) NOT LIKE '%VICIA%'
+                      AND UPPER(COALESCE(producto_actual, '')) NOT LIKE '%AVENA%'
+                      AND UPPER(COALESCE(producto_actual, '')) NOT LIKE '%EUCALIPTO%'
                     GROUP BY 1, 2, 3
                 ),
                 ranked AS (
@@ -197,9 +210,9 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
         for r in rows_erp:
             b_orig = str(r['bloque']).strip()
             b_key = b_orig.upper()
-            prev = bloques.get(b_key, {})
+            prev = meta_cat.get(b_key, {})
             bloques[b_key] = {
-                'bloque': prev.get('bloque') or b_orig,
+                'bloque': b_orig,
                 'zona': (r['zona'] or prev.get('zona') or 'SIN ZONA').strip(),
                 'cultivo': (r['cultivo'] or prev.get('cultivo') or 'SIN CULTIVO').strip(),
                 'camas_activas': round(float(r['camas_totales'] or 0.0), 2),
@@ -210,6 +223,9 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
     except Exception:
         db.session.rollback()
 
+    # Solo usar el catálogo histórico si el ERP no tiene ninguna fila cargada en mrt_estado_cultivo_actual
+    if not erp_tiene_datos and not bloques:
+        return meta_cat
     return bloques
 
 
@@ -481,9 +497,13 @@ def guardar_lote_riegos(
     mapa_blq = _mapa_bloques_vivo()
     clima = obtener_clima_fecha(sem_i, dia_n)
     guardados = []
+    omitidos_inactivos = []
     for it in items:
         blq = (it.get('bloque') or '').strip()
         if not blq:
+            continue
+        if mapa_blq and blq.upper() not in mapa_blq:
+            omitidos_inactivos.append(blq)
             continue
         reg = guardar_riego_diario(
             semana=sem_i,
@@ -502,7 +522,7 @@ def guardar_lote_riegos(
         )
         guardados.append(reg)
     db.session.commit()
-    return {'guardados': len(guardados), 'registros': guardados}
+    return {'guardados': len(guardados), 'omitidos_inactivos': omitidos_inactivos, 'registros': guardados}
 
 
 def listar_registros_riegos(
@@ -882,6 +902,76 @@ def obtener_estado_zonas_semana(semana: int, dia: str, zona_activa: str | None =
         'dias_semana': dias_info,
         'zonas': zonas_estado,
     }
+
+
+def obtener_buckets_con_riego(
+    por_dia: bool = True,
+    pm: str | None = None,
+    bloque_f: str | None = None,
+    zona: str | None = None,
+    fecha_min: date | None = None,
+    fecha_max: date | None = None,
+    semanas_permitidas: list[str] | None = None,
+) -> list[str]:
+    """
+    Devuelve fechas (ISO) o semanas (YYWW) presentes en `riego_diario` que coinciden con los
+    filtros activos, para incluir días/semanas recientes con riegos registrados (ej. HOY) en la
+    gráfica de Tensiometría aunque todavía no existan lecturas de tensiómetros para ese día.
+    """
+    conds = ["(riego_goteo_mm > 0 OR riego_caminos_mm > 0 OR origen = 'FORMULARIO_WEB')"]
+    params = {}
+    if pm and pm != 'TODOS':
+        pms_list = [t.strip().upper() for t in str(pm).split(',') if t.strip() and t.strip().upper() != 'TODOS']
+        if pms_list:
+            conds.append('UPPER(TRIM(cultivo)) = ANY(:pms)')
+            params['pms'] = pms_list
+    if bloque_f and bloque_f != 'TODOS':
+        conds.append('UPPER(TRIM(bloque)) = :blq')
+        params['blq'] = bloque_f.strip().upper()
+    if zona and zona != 'TODAS':
+        conds.append('UPPER(TRIM(zona)) = :zona')
+        params['zona'] = zona.strip().upper()
+
+    try:
+        if por_dia:
+            if fecha_min is not None:
+                conds.append('fecha >= :fmin')
+                params['fmin'] = fecha_min
+            if fecha_max is not None:
+                conds.append('fecha <= :fmax')
+                params['fmax'] = fecha_max
+            if semanas_permitidas:
+                sems_i = [int(s) for s in semanas_permitidas if str(s).strip().isdigit()]
+                if sems_i:
+                    conds.append('semana = ANY(:sems)')
+                    params['sems'] = sems_i
+            where_sql = ' AND '.join(conds)
+            rows = db.session.execute(
+                text(f"SELECT DISTINCT fecha FROM riego_diario WHERE {where_sql} ORDER BY fecha ASC"),
+                params,
+            ).all()
+            return [r[0].isoformat() for r in rows if r[0] is not None]
+        else:
+            if semanas_permitidas:
+                sems_i = [int(s) for s in semanas_permitidas if str(s).strip().isdigit()]
+                if sems_i:
+                    conds.append('semana = ANY(:sems)')
+                    params['sems'] = sems_i
+            if fecha_min is not None:
+                conds.append('fecha >= :fmin')
+                params['fmin'] = fecha_min
+            if fecha_max is not None:
+                conds.append('fecha <= :fmax')
+                params['fmax'] = fecha_max
+            where_sql = ' AND '.join(conds)
+            rows = db.session.execute(
+                text(f"SELECT DISTINCT semana FROM riego_diario WHERE {where_sql} ORDER BY semana ASC"),
+                params,
+            ).all()
+            return [str(int(r[0])) for r in rows if r[0] is not None]
+    except Exception:
+        db.session.rollback()
+        return []
 
 
 def obtener_series_riego_para_tensiometria(

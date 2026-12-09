@@ -1253,6 +1253,7 @@ def api_dashboard():
         sems_ventana = set(sems_todas[-ultimas:]) if (not sems_sel and ultimas > 0 and len(sems_todas) > ultimas) else set(sems_todas)
 
         por_bucket = defaultdict(list)
+        por_semana_t = defaultdict(list)
         por_prof = defaultdict(lambda: defaultdict(list))
         por_edad = defaultdict(list)
         dpv_por_bucket = defaultdict(list)
@@ -1278,6 +1279,8 @@ def api_dashboard():
 
             b_key = r.fecha.isoformat() if por_dia else r.semana
             por_bucket[b_key].append(v)
+            if r.semana:
+                por_semana_t[str(r.semana).strip()].append(v)
             por_prof[f'{r.profundidad_cm} cm'][b_key].append(v)
             if r.edad_semanas is not None:
                 por_edad[int(r.edad_semanas)].append(v)
@@ -1288,7 +1291,41 @@ def api_dashboard():
                 prev_p = lluvia_hist_dia[b_key].get(r.fecha, 0.0)
                 lluvia_hist_dia[b_key][r.fecha] = max(prev_p, float(r.precipitacion_mm))
 
-        buckets_sorted = sorted(por_bucket.keys())
+        from app.modules.suelo_riego.riegos.service import (
+            obtener_balance_ultimo_dia,
+            obtener_buckets_con_riego,
+            obtener_series_riego_para_tensiometria,
+        )
+
+        # Incluir también fechas/semanas recientes con riegos registrados (ej. HOY) aunque aún no haya
+        # lecturas de tensiómetros ese día, para que las barras de goteo/caminos/lluvia aparezcan en vivo.
+        buckets_set = set(por_bucket.keys())
+        hoy_local = get_local_today()
+        f_min_riego = None
+        if por_dia:
+            if buckets_set:
+                f_min_riego = parse_fecha(min(buckets_set))
+            elif not sems_sel:
+                f_min_riego = hoy_local - timedelta(days=max(7, int(ultimas or 4) * 7))
+        else:
+            if buckets_set:
+                try:
+                    from app.modules.suelo_riego.riegos.calculos import yyww_dia_to_fecha
+                    f_min_riego = yyww_dia_to_fecha(int(min(buckets_set)), 'LUNES')
+                except Exception:
+                    f_min_riego = None
+
+        riego_buckets_extra = obtener_buckets_con_riego(
+            por_dia=por_dia,
+            pm=pm,
+            bloque_f=bloque_f,
+            zona=zona,
+            fecha_min=f_min_riego,
+            fecha_max=hoy_local if not sems_sel else None,
+            semanas_permitidas=sems_sel if sems_sel else None,
+        )
+        buckets_set.update(riego_buckets_extra)
+        buckets_sorted = sorted(buckets_set)
 
         # Precipitación: WeatherLink Postgres como prioridad + respaldo histórico (2025) de `precipitacion_mm`
         finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
@@ -1304,6 +1341,8 @@ def api_dashboard():
                     lluvia_vals.append(round(float(c_day['precipitacion_mm']), 2))
                 else:
                     lluvia_vals.append(round(sum(lluvia_hist_dia[d_str].values()), 2))
+                if not dpv_por_bucket[d_str] and c_day and c_day.get('dpv_kpa') is not None:
+                    dpv_por_bucket[d_str].append(float(c_day['dpv_kpa']))
             lluvia_total = round(sum(lluvia_vals), 2)
         else:
             rain_info = obtener_precipitacion_semanal(buckets_sorted, id_finca=_finca_activa())
@@ -1354,10 +1393,6 @@ def api_dashboard():
         ]
 
         # Cruce de Riegos en mm (Aporte Goteros y Aporte Riegos Caminos; diario o suma semanal)
-        from app.modules.suelo_riego.riegos.service import (
-            obtener_balance_ultimo_dia,
-            obtener_series_riego_para_tensiometria,
-        )
         riego_series = obtener_series_riego_para_tensiometria(
             buckets_sorted,
             por_dia=por_dia,
@@ -1433,6 +1468,11 @@ def api_dashboard():
             except Exception:
                 return 99
 
+        sems_t_sorted = sorted(por_semana_t.keys())
+        ultima_sem_t = sems_t_sorted[-1] if sems_t_sorted else None
+        vals_ult_sem_t = por_semana_t.get(ultima_sem_t, []) if ultima_sem_t else []
+        prom_ult_sem_t = round(sum(vals_ult_sem_t) / len(vals_ult_sem_t), 2) if vals_ult_sem_t else None
+
         return jsonify({
             'ok': True,
             'modo': 'TENSIOMETROS',
@@ -1440,6 +1480,9 @@ def api_dashboard():
             'granularity': 'DIA' if por_dia else 'SEMANA',
             'kpis': {
                 'promedio': round(sum(vals) / len(vals), 2) if vals else None,
+                'ultima_semana': ultima_sem_t,
+                'promedio_ultima_semana': prom_ult_sem_t,
+                'conteo_ultima_semana': len(vals_ult_sem_t),
                 'minimo': round(min(vals), 2) if vals else None,
                 'maximo': round(max(vals), 2) if vals else None,
                 'total_lecturas': len(vals),
@@ -1459,7 +1502,7 @@ def api_dashboard():
             'serie_semanal': {
                 'labels': buckets_sorted,
                 'granularity': 'DIA' if por_dia else 'SEMANA',
-                'promedio': [round(sum(por_bucket[b]) / len(por_bucket[b]), 2) for b in buckets_sorted],
+                'promedio': [round(sum(por_bucket[b]) / len(por_bucket[b]), 2) if por_bucket[b] else None for b in buckets_sorted],
                 'lluvia_mm': lluvia_vals,
                 'lluvia_total_mm': lluvia_total,
                 'lluvia_fuente': lluvia_fuente,
@@ -1563,6 +1606,10 @@ def api_dashboard():
     if ultimas > 0 and len(sems_sorted) > ultimas:
         sems_sorted = sems_sorted[-ultimas:]
 
+    ultima_sem = sems_sorted[-1] if sems_sorted else None
+    vals_ultima_sem = por_semana.get(ultima_sem, []) if ultima_sem else []
+    prom_ultima_sem = round(sum(vals_ultima_sem) / len(vals_ultima_sem), 2) if vals_ultima_sem else None
+
     rain_info = obtener_precipitacion_semanal(sems_sorted, id_finca=_finca_activa())
     edades_sorted = sorted(por_edad.keys())
     detalle = [enriquecer_lectura_con_ideal(r.to_dict(), ideales) for r in rows[-80:][::-1]]
@@ -1573,6 +1620,9 @@ def api_dashboard():
         'parametro': param,
         'kpis': {
             'promedio': round(sum(vals) / len(vals), 2) if vals else None,
+            'ultima_semana': ultima_sem,
+            'promedio_ultima_semana': prom_ultima_sem,
+            'conteo_ultima_semana': len(vals_ultima_sem),
             'minimo': round(min(vals), 2) if vals else None,
             'maximo': round(max(vals), 2) if vals else None,
             'total_lecturas': len(vals),

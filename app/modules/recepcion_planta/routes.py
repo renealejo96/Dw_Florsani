@@ -20,7 +20,7 @@ from flask import (
     send_from_directory,
     session,
 )
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
@@ -43,6 +43,7 @@ from app.modules.recepcion_planta.models import (
     RecepcionParametroCatalogo,
     RecepcionPerfilUsuario,
     RecepcionProductoMaestro,
+    RecepcionSemanaCerrada,
     RecepcionVariedadAlias,
     RecepcionVariedadCatalogo,
     calcular_semana_comercial,
@@ -72,6 +73,54 @@ recepcion_planta_bp = Blueprint('recepcion_planta', __name__)
 # ==============================================================================
 # UTILIDADES INTERNAS
 # ==============================================================================
+_TABLA_SEMANAS_CERRADAS_OK = False
+
+
+def _asegurar_tabla_semanas_cerradas():
+    global _TABLA_SEMANAS_CERRADAS_OK
+    if _TABLA_SEMANAS_CERRADAS_OK:
+        return
+    try:
+        db.session.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS recepcion_semana_cerrada (
+                    semana VARCHAR(10) PRIMARY KEY,
+                    cerrado_por VARCHAR(120) NOT NULL DEFAULT '',
+                    cerrado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+        )
+        db.session.commit()
+        _TABLA_SEMANAS_CERRADAS_OK = True
+    except Exception:
+        db.session.rollback()
+
+
+def _obtener_semanas_cerradas() -> list[str]:
+    _asegurar_tabla_semanas_cerradas()
+    try:
+        return sorted(
+            [str(r.semana).strip() for r in RecepcionSemanaCerrada.query.all() if r.semana]
+        )
+    except Exception:
+        db.session.rollback()
+        return []
+
+
+def _esta_semana_cerrada(semana: str) -> bool:
+    s = str(semana or '').strip()
+    if not s:
+        return False
+    _asegurar_tabla_semanas_cerradas()
+    try:
+        return db.session.get(RecepcionSemanaCerrada, s) is not None
+    except Exception:
+        db.session.rollback()
+        return False
+
+
 def _get_media_root() -> Path:
     root = Path(current_app.config['UPLOAD_FOLDER']) / 'recepcion_evidencias'
     root.mkdir(parents=True, exist_ok=True)
@@ -371,6 +420,7 @@ def _render_modulo_recepcion(vista_inicial: str = None):
         siguiente_guia=generar_siguiente_codigo_guia(fecha_hoy),
         recepciones=recepciones_qs,
         recepciones_json=json.dumps(recepciones_serializadas, ensure_ascii=False),
+        semanas_cerradas_json=json.dumps(_obtener_semanas_cerradas(), ensure_ascii=False),
         total_guias=RecepcionGuia.query.count(),
     )
 
@@ -701,6 +751,17 @@ def api_guardar_recepcion():
     semana_actual_hoy = calcular_semana_comercial(fecha_actual_local())
     es_admin_req = verificar_es_admin(user)
 
+    # Bloqueo de semana cerrada por el Administrador: impide nuevos escaneos/cargas en esa semana
+    if _esta_semana_cerrada(semana_calc) and not (es_admin_req and modo_edicion_admin):
+        return jsonify({
+            'ok': False,
+            'bloqueada': True,
+            'error': (
+                f"🔒 La Semana {semana_calc} ya fue cerrada por el Administrador. "
+                "No se permiten nuevos escaneos ni modificaciones en esta semana."
+            ),
+        }), 403
+
     # Separación estricta de permisos por módulo (Recepción vs Calidad)
     if not es_admin_req:
         if estado_flujo in ('COMPLETADA', 'CERRADA') and not user.has_permission('calidad_planta'):
@@ -1021,7 +1082,7 @@ def api_guardar_recepcion():
 
                 total_params = max(1, len(parametros_activos))
                 calificacion_var = round(suma_puntos / total_params, 2)
-                porcentaje_var = round((calificacion_var / 3.0) * 100.0, 1)
+                porcentaje_var = round((suma_puntos / (total_params * 3.0)) * 100.0, 1)
 
                 if calificacion_var >= 2.60:
                     estado_var = 'MUY_BUENO'
@@ -1207,15 +1268,81 @@ def api_eliminar_factura_lote():
 @permission_required('calidad_planta')
 def api_finalizar_calificacion_factura():
     """
-    Finaliza y cierra definitivamente la calificación de una factura completa (todos sus Productos Maestros).
-    Una vez cerrada (estado_flujo='CERRADA'), queda en Solo Lectura en Calidad y solo puede editarla el Admin.
+    Finaliza y cierra definitivamente la calificación:
+    - alcance='PRODUCTO': cierra un Producto Maestro (y su fecha de envío) — permitido a Calidad y Admin.
+    - alcance='SEMANA': cierra toda la semana completa — restringido SOLO al Administrador.
     """
     data = request.get_json(silent=True) or {}
     ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
     numero_factura = (data.get('numero_factura') or '').strip()
+    alcance = (data.get('alcance') or 'PRODUCTO').strip().upper()
+    producto_maestro_req = (data.get('producto_maestro') or '').strip().upper()
+    fecha_envio_req = (data.get('fecha_envio') or '').strip()
+
+    if alcance == 'SEMANA':
+        if not verificar_es_admin(_get_current_user()):
+            return jsonify({
+                'ok': False,
+                'error': '🔒 Solo el Administrador puede finalizar y cerrar la calificación de la semana completa.',
+            }), 403
+        semana_req = (data.get('semana') or '').strip()
+        if not semana_req and ids:
+            g0 = db.session.get(RecepcionGuia, ids[0])
+            semana_req = g0.semana if g0 else ''
+        if not semana_req:
+            return jsonify({'ok': False, 'error': 'Indica la semana a cerrar.'}), 400
+
+        guias = (
+            RecepcionGuia.query
+            .options(
+                selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+                selectinload(RecepcionGuia.fotos),
+            )
+            .filter(RecepcionGuia.semana == semana_req)
+            .all()
+        )
+        pendientes = [
+            g.producto_maestro
+            for g in guias
+            if g.estado_flujo in ('EN_CONTEO', 'VALIDADO_DESCARGUE')
+        ]
+        if pendientes:
+            return jsonify({
+                'ok': False,
+                'error': f"Aún hay productos sin terminar en Semana {semana_req}: {', '.join(sorted(set(pendientes)))}.",
+            }), 400
+
+        for g in guias:
+            if g.estado_flujo == 'COMPLETADA':
+                g.estado_flujo = 'CERRADA'
+
+        _asegurar_tabla_semanas_cerradas()
+        if not db.session.get(RecepcionSemanaCerrada, semana_req):
+            db.session.add(
+                RecepcionSemanaCerrada(
+                    semana=semana_req,
+                    cerrado_por=obtener_nombre_responsable(_get_current_user()),
+                )
+            )
+        db.session.commit()
+
+        record_audit(
+            'RECEPCION_PLANTA',
+            'FINALIZAR_SEMANA',
+            'RecepcionSemanaCerrada',
+            guias[0].id if guias else 0,
+            user=session.get('username', 'admin'),
+            details={'semana': semana_req, 'total_guias': len(guias)},
+        )
+        return jsonify({
+            'ok': True,
+            'mensaje': f"🔒 Semana {semana_req} cerrada definitivamente por Administración. Ya no se permiten más escaneos para esta semana.",
+            'recepciones': [serializar_recepcion(g) for g in guias],
+            'semanas_cerradas': _obtener_semanas_cerradas(),
+        })
 
     if not ids:
-        return jsonify({'ok': False, 'error': 'No se indicaron guías de factura para finalizar.'}), 400
+        return jsonify({'ok': False, 'error': 'No se indicaron registros para finalizar.'}), 400
 
     guias = (
         RecepcionGuia.query
@@ -1227,13 +1354,13 @@ def api_finalizar_calificacion_factura():
         .all()
     )
     if not guias:
-        return jsonify({'ok': False, 'error': 'No se encontraron registros para esa factura.'}), 404
+        return jsonify({'ok': False, 'error': 'No se encontraron registros para finalizar.'}), 404
 
     pendientes = [g.producto_maestro for g in guias if g.estado_flujo not in ('COMPLETADA', 'CERRADA')]
     if pendientes:
         return jsonify({
             'ok': False,
-            'error': f"Aún faltan productos por guardar antes de finalizar la factura: {', '.join(pendientes)}.",
+            'error': f"Aún faltan productos por guardar antes de cerrar: {', '.join(pendientes)}.",
         }), 400
 
     for g in guias:
@@ -1242,16 +1369,58 @@ def api_finalizar_calificacion_factura():
 
     record_audit(
         'RECEPCION_PLANTA',
-        'FINALIZAR_FACTURA',
+        'FINALIZAR_PRODUCTO',
         'RecepcionGuia',
         guias[0].id,
         user=session.get('username', 'sistema'),
-        details={'numero_factura': numero_factura, 'ids': ids},
+        details={
+            'alcance': 'PRODUCTO',
+            'producto_maestro': producto_maestro_req or guias[0].producto_maestro,
+            'fecha_envio': fecha_envio_req,
+            'numero_factura': numero_factura,
+            'ids': ids,
+        },
+    )
+    pm_lbl = producto_maestro_req or guias[0].producto_maestro
+    f_lbl = f" ({fecha_envio_req})" if fecha_envio_req else ""
+    msg_ok = f"🔒 Calificación de {pm_lbl}{f_lbl} finalizada y cerrada."
+
+    return jsonify({
+        'ok': True,
+        'mensaje': msg_ok,
+        'recepciones': [serializar_recepcion(g) for g in guias],
+        'semanas_cerradas': _obtener_semanas_cerradas(),
+    })
+
+
+@recepcion_planta_bp.route('/api/semanas/reabrir/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('recepcion_planta', 'calidad_planta')
+def api_reabrir_semana_admin():
+    """Permite al Administrador reabrir una semana cerrada para permitir nuevos escaneos."""
+    if not verificar_es_admin(_get_current_user()):
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede reabrir una semana cerrada.'}), 403
+    data = request.get_json(silent=True) or {}
+    semana_req = (data.get('semana') or '').strip()
+    if not semana_req:
+        return jsonify({'ok': False, 'error': 'Indica la semana a reabrir.'}), 400
+    _asegurar_tabla_semanas_cerradas()
+    row = db.session.get(RecepcionSemanaCerrada, semana_req)
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+    record_audit(
+        'RECEPCION_PLANTA',
+        'REABRIR_SEMANA',
+        'RecepcionSemanaCerrada',
+        0,
+        user=session.get('username', 'admin'),
+        details={'semana': semana_req},
     )
     return jsonify({
         'ok': True,
-        'mensaje': f"🔒 Calificación de Factura #{numero_factura or guias[0].numero_factura} finalizada y cerrada.",
-        'recepciones': [serializar_recepcion(g) for g in guias],
+        'mensaje': f"🔓 Semana {semana_req} reabierta. Ya se permiten nuevos escaneos en esta semana.",
+        'semanas_cerradas': _obtener_semanas_cerradas(),
     })
 
 

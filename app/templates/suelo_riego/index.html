@@ -749,7 +749,7 @@
     }
     .xl-popover {
         position: fixed;
-        z-index: 2050;
+        z-index: 2350;
         width: 265px;
         max-width: calc(100vw - 16px);
         background: #FFFFFF;
@@ -885,6 +885,19 @@
         flex: 1 1 auto !important;
         height: auto !important;
         min-height: 0 !important;
+    }
+    .chart-fs-cond-toolbar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 9px 14px;
+        background: #F1F5F9;
+        border-bottom: 1px solid #CBD5E1;
+    }
+    .sr-card.chart-fullscreen .chart-fs-cond-toolbar.fs-cond-active {
+        display: flex;
     }
 
     /* Barra de recorrido / Zoom Slider estilo Power BI debajo del gráfico */
@@ -2060,6 +2073,58 @@
                             <a href="/estacion-meteorologica/" class="btn btn-sm btn-outline-info py-0 px-2 fw-semibold" title="Abrir Estación Meteorológica">🌦️</a>
                         </div>
                     </div>
+                    <!-- Barra de filtros rápidos exclusiva en Pantalla Completa (Conductividades y Tensiometría) -->
+                    <div class="chart-fs-cond-toolbar" id="chart-fs-cond-toolbar">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="small fw-bold text-dark">🌿 Productos:</span>
+                                <button type="button" id="fs-pm-btn" class="xl-multi-btn" style="min-width: 170px; height: 32px; font-size: 0.8rem;" onclick="abrirFiltroMultiDash(event, 'pm')">
+                                    <span class="xm-lbl" id="fs-pm-lbl">Todos los Productos</span>
+                                    <span class="xm-caret">▾</span>
+                                </button>
+                            </div>
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="small fw-bold text-dark">📍 Zona:</span>
+                                <select id="fs-zona-select" class="form-select form-select-sm fw-semibold" style="width: auto; min-width: 125px; height: 32px;" onchange="aplicarSelectDesdeFullscreen('zona', this.value)">
+                                    <option value="TODAS">Todas</option>
+                                </select>
+                            </div>
+                            <!-- Filtros extra solo en Tensiometría -->
+                            <div class="d-none align-items-center gap-2 flex-wrap" id="fs-tens-extra-wrap">
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="small fw-bold text-dark">🧱 Bloque:</span>
+                                    <select id="fs-bloque-select" class="form-select form-select-sm fw-semibold" style="width: auto; min-width: 115px; height: 32px;" onchange="aplicarSelectDesdeFullscreen('bloque', this.value)">
+                                        <option value="TODOS">Todos</option>
+                                    </select>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="small fw-bold text-dark">📏 Prof.:</span>
+                                    <button type="button" id="fs-prof-btn" class="xl-multi-btn" style="min-width: 125px; height: 32px; font-size: 0.8rem;" onclick="abrirFiltroMultiDash(event, 'prof')">
+                                        <span class="xm-lbl" id="fs-prof-lbl">Todas las Prof.</span>
+                                        <span class="xm-caret">▾</span>
+                                    </button>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="small fw-bold text-dark">📅 Sem.:</span>
+                                    <button type="button" id="fs-semana-btn" class="xl-multi-btn" style="min-width: 125px; height: 32px; font-size: 0.8rem;" onclick="abrirFiltroMultiDash(event, 'semana')">
+                                        <span class="xm-lbl" id="fs-semana-lbl">Todas</span>
+                                        <span class="xm-caret">▾</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Parámetros CE / pH / NHO2 / NHO3 solo en Conductividades -->
+                        <div class="d-flex align-items-center gap-1 flex-wrap" id="fs-cond-param-pills">
+                            <button type="button" id="fs-muestra-btn" class="xl-multi-btn me-1" style="min-width: 115px; height: 32px; font-size: 0.78rem;" onclick="abrirFiltroMultiDash(event, 'muestra')">
+                                <span class="xm-lbl" id="fs-muestra-lbl">🧪 Sonda</span>
+                                <span class="xm-caret">▾</span>
+                            </button>
+                            <button type="button" class="param-pill active" data-param="ce" onclick="seleccionarParamDash('ce')">⚡ CE</button>
+                            <button type="button" class="param-pill" data-param="ph" onclick="seleccionarParamDash('ph')">🧪 pH</button>
+                            <button type="button" class="param-pill" data-param="nho2" onclick="seleccionarParamDash('nho2')">🧬 NHO2</button>
+                            <button type="button" class="param-pill" data-param="nho3" onclick="seleccionarParamDash('nho3')">🌿 NHO3</button>
+                        </div>
+                    </div>
                     <div class="sr-card-body chart-canvas-wrap" style="height: 360px;">
                         <canvas id="chart-linea-semanal"></canvas>
                     </div>
@@ -2437,6 +2502,9 @@ function mostrarToastSR(msg, esError = false) {
 }
 
 function cambiarVistaSR(vista) {
+    if (vista !== 'dashboard' && typeof togglePantallaCompletaGrafico === 'function') {
+        togglePantallaCompletaGrafico(false);
+    }
     document.querySelectorAll('.sr-view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.sr-tab-btn').forEach(b => b.classList.remove('active'));
     const viewEl = document.getElementById(`view-${vista}`);
@@ -4322,6 +4390,64 @@ function cambiarHerramientaGrafico(tool) {
     }
 }
 
+function sincronizarBarraFullscreenConductividades() {
+    const bar = document.getElementById('chart-fs-cond-toolbar');
+    const card = document.getElementById('chart-semanal-card');
+    if (!bar) return;
+    const enFs = Boolean(card && card.classList.contains('chart-fullscreen'));
+    const esCond = (DASH_MODO === 'CONDUCTIVIDADES');
+    const esTens = (DASH_MODO === 'TENSIOMETROS');
+    bar.classList.toggle('fs-cond-active', enFs && (esCond || esTens));
+
+    const condPills = document.getElementById('fs-cond-param-pills');
+    if (condPills) {
+        condPills.classList.toggle('d-flex', esCond);
+        condPills.classList.toggle('d-none', !esCond);
+    }
+    const tensExtra = document.getElementById('fs-tens-extra-wrap');
+    if (tensExtra) {
+        tensExtra.classList.toggle('d-flex', esTens);
+        tensExtra.classList.toggle('d-none', !esTens);
+    }
+
+    // Espejar etiquetas de filtros múltiples (Producto, Muestra, Profundidad, Semana)
+    const copiarBtn = (srcBtnId, srcLblId, dstBtnId, dstLblId) => {
+        const sb = document.getElementById(srcBtnId);
+        const sl = document.getElementById(srcLblId);
+        const db = document.getElementById(dstBtnId);
+        const dl = document.getElementById(dstLblId);
+        if (sb && db) db.classList.toggle('active', sb.classList.contains('active'));
+        if (sl && dl) dl.textContent = sl.textContent;
+    };
+    copiarBtn('dash-pm-btn', 'dash-pm-lbl', 'fs-pm-btn', 'fs-pm-lbl');
+    copiarBtn('dash-muestra-btn', 'dash-muestra-lbl', 'fs-muestra-btn', 'fs-muestra-lbl');
+    copiarBtn('dash-prof-btn', 'dash-prof-lbl', 'fs-prof-btn', 'fs-prof-lbl');
+    copiarBtn('dash-semana-btn', 'dash-semana-lbl', 'fs-semana-btn', 'fs-semana-lbl');
+
+    // Espejar selects Zona y Bloque con los del dashboard principal
+    const copiarSelect = (srcId, dstId) => {
+        const s = document.getElementById(srcId);
+        const d = document.getElementById(dstId);
+        if (!s || !d) return;
+        d.innerHTML = s.innerHTML;
+        d.value = s.value;
+    };
+    copiarSelect('dash-zona', 'fs-zona-select');
+    copiarSelect('dash-bloque', 'fs-bloque-select');
+
+    // Sincronizar botones CE / pH / NHO2 / NHO3
+    document.querySelectorAll('#fs-cond-param-pills .param-pill').forEach(b => {
+        b.classList.toggle('active', b.dataset.param === DASH_PARAM);
+    });
+}
+
+function aplicarSelectDesdeFullscreen(tipo, val) {
+    const idSrc = tipo === 'bloque' ? 'dash-bloque' : 'dash-zona';
+    const selMain = document.getElementById(idSrc);
+    if (selMain) selMain.value = val;
+    onFiltroCascadaDashboard(tipo);
+}
+
 function togglePantallaCompletaGrafico(forceState = null) {
     const card = document.getElementById('chart-semanal-card');
     const bg = document.getElementById('chart-fs-backdrop');
@@ -4332,6 +4458,10 @@ function togglePantallaCompletaGrafico(forceState = null) {
     if (bg) bg.classList.toggle('open', abrir);
     if (btn) btn.textContent = abrir ? '✕ Salir' : '⛶ Ampliar';
     document.body.style.overflow = abrir ? 'hidden' : '';
+    if (!abrir && typeof cerrarPopoverExcel === 'function') {
+        cerrarPopoverExcel();
+    }
+    sincronizarBarraFullscreenConductividades();
     setTimeout(() => {
         if (chartSemanalInst) chartSemanalInst.resize();
     }, 60);
@@ -4469,7 +4599,7 @@ async function cargarRevisionDiariaTensiometria() {
 
 function seleccionarParamDash(param) {
     DASH_PARAM = param;
-    document.querySelectorAll('#dash-param-pills .param-pill').forEach(b => {
+    document.querySelectorAll('#dash-param-pills .param-pill, #fs-cond-param-pills .param-pill').forEach(b => {
         b.classList.toggle('active', b.dataset.param === param);
     });
     cargarDashboard();
@@ -4531,6 +4661,9 @@ function actualizarBotonesMultiDash() {
         if (!sems.length) lblS.textContent = 'Todas (ventana)';
         else if (sems.length <= 2) lblS.textContent = sems.map(s => `Sem ${s}`).join(', ');
         else lblS.textContent = `${sems.length} semanas`;
+    }
+    if (typeof sincronizarBarraFullscreenConductividades === 'function') {
+        sincronizarBarraFullscreenConductividades();
     }
 }
 
@@ -4677,12 +4810,19 @@ async function cargarDashboard() {
     if (!data.ok) return;
     DASH_LAST_DATA = data;
 
-    // KPIs
+    // KPIs (Última Semana + Promedio del período tanto en Conductividades como en Tensiometría)
     const k = data.kpis || {};
     const nomP = nombreParametroLegible();
-    document.getElementById('kpi-lbl-prom').textContent = `Promedio ${nomP}`;
-    document.getElementById('kpi-val-prom').textContent = k.promedio != null ? k.promedio.toFixed(2) : '—';
-    document.getElementById('kpi-sub-rango').textContent = k.minimo != null ? `Mín: ${k.minimo.toFixed(2)} · Máx: ${k.maximo.toFixed(2)}` : 'Sin datos en el filtro';
+    if (k.promedio_ultima_semana != null && k.ultima_semana) {
+        document.getElementById('kpi-lbl-prom').textContent = `Última Sem (${k.ultima_semana}) · ${nomP}`;
+        document.getElementById('kpi-val-prom').innerHTML = `${k.promedio_ultima_semana.toFixed(2)} <span style="font-size:0.78rem; font-weight:700; color:#475569; background:#F1F5F9; border:1px solid #CBD5E1; border-radius:6px; padding:2px 6px; vertical-align:middle;">Prom. período: ${k.promedio != null ? k.promedio.toFixed(2) : '—'}</span>`;
+        document.getElementById('kpi-sub-rango').textContent = `${k.conteo_ultima_semana || 0} lect. en Sem ${k.ultima_semana}` + (k.minimo != null ? ` · Mín ${k.minimo.toFixed(2)} / Máx ${k.maximo.toFixed(2)}` : '');
+    } else {
+        document.getElementById('kpi-lbl-prom').textContent = `Promedio ${nomP}`;
+        document.getElementById('kpi-val-prom').textContent = k.promedio != null ? k.promedio.toFixed(2) : '—';
+        document.getElementById('kpi-sub-rango').textContent = k.minimo != null ? `Mín: ${k.minimo.toFixed(2)} · Máx: ${k.maximo.toFixed(2)}` : 'Sin datos en el filtro';
+    }
+    sincronizarBarraFullscreenConductividades();
 
     document.getElementById('kpi-val-ideal').textContent = (k.ideal_min != null || k.ideal_max != null) ? `${k.ideal_min ?? '—'} – ${k.ideal_max ?? '—'}` : 'Sin definir';
     document.getElementById('kpi-sub-ideal').textContent = DASH_MODO === 'TENSIOMETROS'

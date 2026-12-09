@@ -222,15 +222,17 @@ class RecepcionGuia(db.Model):
         if self.total_plantas_recibidas > 0:
             suma_ponderada = sum(v.calificacion_variedad * v.plantas_recibidas for v in variedades)
             self.calificacion_ponderada_maestro = round(suma_ponderada / self.total_plantas_recibidas, 2)
+            suma_pct_pond = sum(v.porcentaje_calidad * v.plantas_recibidas for v in variedades)
+            self.porcentaje_calidad_maestro = round(suma_pct_pond / self.total_plantas_recibidas, 1)
         else:
             self.calificacion_ponderada_maestro = self.calificacion_producto_maestro
+            self.porcentaje_calidad_maestro = round((self.calificacion_producto_maestro / 3.0) * 100.0, 1)
 
-        self.porcentaje_calidad_maestro = round((self.calificacion_producto_maestro / 3.0) * 100.0, 1)
         self.alerta_empaque_critica = any(v.alerta_empaque for v in variedades)
 
-        if self.calificacion_producto_maestro >= 2.60:
+        if self.calificacion_ponderada_maestro >= 2.60:
             self.estado_calidad_maestro = 'MUY_BUENO'
-        elif self.calificacion_producto_maestro >= 1.85:
+        elif self.calificacion_ponderada_maestro >= 1.85:
             self.estado_calidad_maestro = 'REGULAR'
         else:
             self.estado_calidad_maestro = 'MUY_MALO'
@@ -361,6 +363,14 @@ class RecepcionFotoEvidencia(db.Model):
             'comentario': self.comentario,
             'creado_en': self.creado_en.strftime('%d/%m/%Y %H:%M') if self.creado_en else '',
         }
+
+
+class RecepcionSemanaCerrada(db.Model):
+    __tablename__ = 'recepcion_semana_cerrada'
+
+    semana = db.Column(db.String(10), primary_key=True)
+    cerrado_por = db.Column(db.String(120), default='', nullable=False)
+    cerrado_en = db.Column(db.DateTime, default=get_local_now, nullable=False)
 
 
 class RecepcionPerfilUsuario(db.Model):
