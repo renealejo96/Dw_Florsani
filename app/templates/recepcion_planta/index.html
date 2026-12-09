@@ -7199,8 +7199,8 @@
                 btn.style.borderColor = esSel ? "#0284C7" : "#CBD5E1";
             });
 
-            // Cargar datos de la factura
-            const recs = facturaObj.recepciones;
+            // Cargar datos de la factura (orden ascendente de creación para respetar el orden de la factura física)
+            const recs = [...facturaObj.recepciones].sort((a, b) => (a.id || 0) - (b.id || 0));
             recepcionIdActual = recs[0].id;
             recepcionIdsPorPM = {};
             recs.forEach(r => {
@@ -7254,6 +7254,11 @@
                             contenedores: v.contenedores_recibidos,
                         }];
 
+                    const ordenesLotes = lotesArr
+                        .map(l => parseInt(l && l.orden_factura, 10) || 0)
+                        .filter(n => n > 0);
+                    const ordenFac = ordenesLotes.length > 0 ? Math.min(...ordenesLotes) : Number.MAX_SAFE_INTEGER;
+
                     todasVars.push({
                         variedad: v.variedad,
                         producto_maestro: r.producto_maestro || obtenerProductoMaestroDeVariedad(v.variedad),
@@ -7264,9 +7269,15 @@
                         contenedores_factura: v.contenedores_factura || v.contenedores_recibidos,
                         contenedores_recibidos: v.contenedores_recibidos,
                         parametros: paramsMap,
+                        _orden_factura: ordenFac,
+                        _idx_origen: todasVars.length,
                     });
                 });
             });
+
+            if (todasVars.some(v => v._orden_factura < Number.MAX_SAFE_INTEGER)) {
+                todasVars.sort((a, b) => (a._orden_factura - b._orden_factura) || (a._idx_origen - b._idx_origen));
+            }
 
             variedadesAgregadas = todasVars;
             indiceVariedadPaso3 = 0;
@@ -8656,7 +8667,8 @@
             const filasReconstruidas = [];
             const idsPorPm = {};
             let fNum = 1;
-            facObj.recepciones.forEach(r => {
+            const recsOrdenadas = [...facObj.recepciones].sort((a, b) => (a.id || 0) - (b.id || 0));
+            recsOrdenadas.forEach(r => {
                 if (r.producto_maestro) idsPorPm[r.producto_maestro] = r.id;
                 (r.variedades || []).forEach(v => {
                     const lotes = (Array.isArray(v.lotes) && v.lotes.length > 0)
@@ -8668,11 +8680,14 @@
                             contenedores: v.contenedores_factura || v.contenedores_recibidos || 0,
                         }];
                     lotes.forEach(l => {
+                        const ordFac = parseInt(l && l.orden_factura, 10) || 0;
                         filasReconstruidas.push({
                             uid: generarUidFila(),
-                            fila_num: fNum++,
+                            fila_num: ordFac > 0 ? ordFac : fNum,
+                            _orden_factura: ordFac > 0 ? ordFac : Number.MAX_SAFE_INTEGER,
+                            _idx_origen: fNum++,
                             origen_foto: "Guardada",
-                            texto_leido: v.variedad,
+                            texto_leido: (l && l.texto_leido) || v.variedad,
                             texto_cantidad_leido: String(l.plantas || 0),
                             variedad: v.variedad,
                             producto_maestro: r.producto_maestro || obtenerProductoMaestroDeVariedad(v.variedad) || "",
@@ -8685,6 +8700,15 @@
                         });
                     });
                 });
+            });
+
+            if (filasReconstruidas.some(f => f._orden_factura < Number.MAX_SAFE_INTEGER)) {
+                filasReconstruidas.sort((a, b) => (a._orden_factura - b._orden_factura) || (a._idx_origen - b._idx_origen));
+            }
+            filasReconstruidas.forEach((f, idx) => {
+                f.fila_num = idx + 1;
+                delete f._orden_factura;
+                delete f._idx_origen;
             });
 
             borradorFactura = {
@@ -9217,7 +9241,7 @@
             }
 
             const grupos = {};
-            (borradorFactura.filas || []).forEach(f => {
+            (borradorFactura.filas || []).forEach((f, idxFila) => {
                 const v = (f.variedad || "").trim().toUpperCase();
                 if (!v) return;
                 const pm = (f.producto_maestro || obtenerProductoMaestroDeVariedad(v) || "GENERAL").toUpperCase();
@@ -9239,6 +9263,8 @@
                 const ct = Math.max(0, parseInt(f.contenedores, 10) || 0);
                 const tc = f.tipo_contenedor === "GAVETA" ? "GAVETA" : "BANDEJA";
                 grupos[v].lotes.push({
+                    orden_factura: idxFila + 1,
+                    texto_leido: (f.texto_leido || v).trim(),
                     guia_camion: f.nota_lote || borradorFactura.numero_factura || "Factura",
                     fecha_factura: borradorFactura.fecha_factura || "",
                     tipo_contenedor: tc,

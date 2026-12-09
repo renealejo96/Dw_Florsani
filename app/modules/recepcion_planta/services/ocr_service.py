@@ -125,7 +125,8 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
             "1. Extrae 'numero_factura': el número COMPLETO de factura o guía que aparece en el documento (todos los dígitos, ej: '001-002-0004512' o '4512', nunca lo trunques en '000').\n"
             "2. Extrae 'fecha_factura': la fecha de emisión/envío que aparece escrita o impresa en la factura/guía física (normalízala al formato DD/MM/YYYY, por ejemplo '12/11/2026'). Si no hay fecha visible, devuelve ''.\n"
             "3. En la tabla de la guía/factura, la columna 'CANTIDAD' (o Total Plantas / Cant.) corresponde al número de PLANTAS ('plantas'). Si hay columna de bandejas/gavetas, ponla en 'contenedores'; si NO existe esa columna en el papel, devuelve 0.\n"
-            "4. Extrae TODAS las filas escritas en la guía dentro de la lista 'variedades' en el MISMO orden vertical del papel. Para cada fila devuelve:\n"
+            "4. Extrae TODAS las filas escritas en la guía dentro de la lista 'variedades' ESTRICTAMENTE en el MISMO orden vertical de arriba hacia abajo del papel. "
+            "PROHIBIDO ordenar alfabéticamente o agrupar por Producto Maestro: si la factura mezcla productos o repite variedades en distintas filas, respeta SIEMPRE el orden visual exacto desde la fila superior (fila_num: 1) hasta la fila inferior (fila_num: N). Para cada fila devuelve:\n"
             "   - 'fila_num': número de orden vertical de la fila (1, 2, 3...).\n"
             "   - 'texto_leido': lo que dice literalmente el papel en la columna de variedad/descripción.\n"
             "   - 'texto_cantidad_leido': el texto exacto leído en la columna de cantidad de ESA MISMA fila (ej. '2.500').\n"
@@ -210,7 +211,30 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
         identificadas_count = 0
         revision_count = 0
 
-        for item in datos_brutos.get('variedades') or []:
+        raw_variedades = [
+            it for it in (datos_brutos.get('variedades') or [])
+            if isinstance(it, dict)
+        ]
+        # Respetar el orden exacto de la factura física (arriba hacia abajo):
+        # si la IA devolvió fila_num únicos y válidos (>= 1) para todas las filas,
+        # ordenamos de forma estable por fila_num para evitar cualquier desfase.
+        try:
+            nums_fila = [int(it.get('fila_num')) for it in raw_variedades]
+            if (
+                len(nums_fila) == len(raw_variedades)
+                and all(n >= 1 for n in nums_fila)
+                and len(set(nums_fila)) == len(nums_fila)
+            ):
+                raw_variedades = [
+                    it for _, it in sorted(
+                        enumerate(raw_variedades),
+                        key=lambda par: (int(par[1].get('fila_num')), par[0]),
+                    )
+                ]
+        except (TypeError, ValueError):
+            pass
+
+        for item in raw_variedades:
             texto_leido = str(item.get('texto_leido') or item.get('variedad') or '').strip().upper()
             var_ia = str(item.get('variedad') or '').strip().upper()
             req_rev_ia = bool(item.get('requiere_revision', False))
@@ -346,7 +370,7 @@ def escanear_guia_manuscrita(archivo, pm_contexto: str = ''):
 
             filas_procesadas.append(
                 {
-                    'fila_num': int(item.get('fila_num') or (len(filas_procesadas) + 1)),
+                    'fila_num': len(filas_procesadas) + 1,
                     'texto_leido': texto_leido or var_final or 'Fila sin nombre claro',
                     'texto_cantidad_leido': str(item.get('texto_cantidad_leido') or item.get('plantas') or '').strip(),
                     'variedad': var_final,
