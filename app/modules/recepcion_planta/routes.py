@@ -24,7 +24,12 @@ from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.modules.auth.routes import login_required, permission_required
+from app.modules.auth.routes import (
+    construir_menu_erp_usuario,
+    login_required,
+    permission_required,
+    resolver_ruta_erp_con_menu,
+)
 from app.shared.audit import record_audit
 from app.shared.models import User
 from app.shared.utils import get_local_now
@@ -333,6 +338,11 @@ def _render_modulo_recepcion(vista_inicial: str = None):
             or any(p not in ('recepcion_planta', 'calidad_planta') for p in (user.permissions or []))
         )
     )
+    menu_erp_grupos = construir_menu_erp_usuario(user) if puede_volver_erp else []
+    url_volver_erp = (
+        resolver_ruta_erp_con_menu(user, excluir_perms={'recepcion_planta', 'calidad_planta'})
+        if puede_volver_erp else ''
+    )
 
     puede_recepcion = bool(user and (user.role == 'ADMIN' or user.has_permission('recepcion_planta')))
     puede_calidad = bool(user and (user.role == 'ADMIN' or user.has_permission('calidad_planta')))
@@ -349,6 +359,8 @@ def _render_modulo_recepcion(vista_inicial: str = None):
         puede_recepcion=puede_recepcion,
         puede_calidad=puede_calidad,
         puede_volver_erp=puede_volver_erp,
+        menu_erp_grupos=menu_erp_grupos,
+        url_volver_erp=url_volver_erp,
         usuarios_json=json.dumps(usuarios_lista, ensure_ascii=False),
         parametros=parametros_activos,
         parametros_json=json.dumps(parametros_activos, ensure_ascii=False),

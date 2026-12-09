@@ -83,6 +83,253 @@ def resolver_ruta_inicio_usuario(user) -> str:
     return url_for('auth.login')
 
 
+def resolver_ruta_erp_con_menu(user, excluir_perms=None) -> str:
+    """
+    Resuelve la mejor ruta de regreso al ERP principal (que incluye el menú lateral
+    izquierdo) evitando bucles cuando el usuario no tiene acceso al Dashboard Gerencial
+    y sale de un módulo independiente (como Recepción/Calidad o Estación Meteorológica).
+    """
+    if not user or not user.is_active:
+        return url_for('auth.login')
+    if user_puede_ver_dashboard(user):
+        return url_for('dashboard')
+
+    excl = set(excluir_perms or ())
+    candidatos = [
+        ('fenogramas', 'fenogramas.index'),
+        ('cosechas', 'cosechas.index'),
+        ('conductividades', 'suelo_riego.conductividades'),
+        ('tensiometros', 'suelo_riego.tensiometros'),
+        ('riegos', 'suelo_riego.riegos'),
+        ('analisis_satelital', 'suelo_riego.analisis_satelital'),
+        ('logistica_transporte', 'logistica_transporte.index'),
+        ('tpsr', 'tpsr.registro'),
+        ('estado_cultivo', 'estado_cultivo.index'),
+        ('fumigacion', 'fumigacion.rotaciones_index'),
+        ('fertilizacion', 'fertilizacion.index'),
+        ('bodega', 'bodega.salidas'),
+        ('salidas_ver', 'bodega.salidas'),
+        ('orden_compra', 'orden_compra.index'),
+        ('aplicaciones_extras', 'fumigacion.aplicaciones_adicionales'),
+        ('drench', 'drench.index'),
+        ('trichos', 'trichos.index'),
+        ('desinfecciones', 'desinfecciones.index'),
+        ('catalogos', 'productos.index'),
+        ('importador', 'importador.index'),
+        ('estacion_meteorologica', 'estacion_meteorologica.index'),
+        ('recepcion_planta', 'recepcion_planta.recepcion'),
+        ('calidad_planta', 'recepcion_planta.calidad'),
+    ]
+    for perm, endpoint in candidatos:
+        if perm in excl:
+            continue
+        if user.has_permission(perm):
+            try:
+                return url_for(endpoint)
+            except Exception:
+                continue
+    return resolver_ruta_inicio_usuario(user)
+
+
+def construir_menu_erp_usuario(user) -> list[dict]:
+    """
+    Construye la estructura del menú lateral izquierdo del ERP filtrada estrictamente
+    por los permisos del usuario (para usar en el drawer de módulos standalone como
+    Recepción / Calidad de Planta).
+    """
+    if not user or not user.is_active:
+        return []
+
+    es_admin = (user.role == 'ADMIN')
+
+    def _can(*perms):
+        return es_admin or any(user.has_permission(p) for p in perms)
+
+    def _safe_url(endpoint, **kwargs):
+        try:
+            return url_for(endpoint, **kwargs)
+        except Exception:
+            return None
+
+    grupos = []
+
+    if user_puede_ver_dashboard(user):
+        u = _safe_url('dashboard')
+        if u:
+            grupos.append({
+                'num': '',
+                'titulo': '',
+                'items': [{'label': 'Dashboard Gerencial', 'icon': '📊', 'url': u, 'key': 'dashboard'}],
+            })
+
+    # 1. Gestión de Campo
+    if _can('tpsr', 'estado_cultivo', 'importador'):
+        items = []
+        if _can('tpsr'):
+            items.append({'label': 'Mapping / Registro Campo', 'icon': '🗺️', 'url': _safe_url('tpsr.registro')})
+            items.append({'label': 'Avance Semanal (TPSR)', 'icon': '📈', 'url': _safe_url('tpsr.index')})
+        if _can('estado_cultivo', 'tpsr'):
+            items.append({'label': 'Estado de Cultivo (Camas)', 'icon': '🌱', 'url': _safe_url('estado_cultivo.index')})
+        if _can('importador', 'tpsr'):
+            items.append({'label': 'Importador Semanal Excel', 'icon': '📥', 'url': _safe_url('importador.index')})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '1', 'titulo': 'Gestión de Campo', 'items': items})
+
+    # 2. Gestión de Cosechas
+    if _can('cosechas'):
+        items = [
+            {'label': 'Registros de Cosecha', 'icon': '✂️', 'url': _safe_url('cosechas.index')},
+            {'label': 'Nuevo Registro', 'icon': '➕', 'url': _safe_url('cosechas.nuevo_registro')},
+            {'label': 'Resumen Semanal', 'icon': '📅', 'url': _safe_url('cosechas.resumen')},
+            {'label': 'Estimados Semanales', 'icon': '📉', 'url': _safe_url('cosechas.estimados')},
+            {'label': 'Reportes y Tablero', 'icon': '📊', 'url': _safe_url('cosechas.reportes')},
+            {'label': 'Catálogos Cosecha', 'icon': '📦', 'url': _safe_url('cosechas.catalogos')},
+        ]
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '2', 'titulo': 'Gestión de Cosechas', 'items': items})
+
+    # 3. Fumigación & Planes
+    if _can('fumigacion', 'orden_compra', 'aplicaciones_extras'):
+        items = []
+        if _can('fumigacion'):
+            items.append({'label': 'Rotaciones Semanales', 'icon': '🔄', 'url': _safe_url('fumigacion.rotaciones_index')})
+        if _can('orden_compra'):
+            items.append({'label': 'Compras & Abastecimiento', 'icon': '🛒', 'url': _safe_url('orden_compra.index')})
+        if _can('aplicaciones_extras'):
+            items.append({'label': 'Aplicaciones Extras / Manchas', 'icon': '🎯', 'url': _safe_url('fumigacion.aplicaciones_adicionales')})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '3', 'titulo': 'Fumigación & Planes', 'items': items})
+
+    # 4. Almacén & Bodega
+    if _can('bodega', 'salidas_ver'):
+        items = []
+        if _can('salidas_ver', 'bodega'):
+            items.append({'label': 'Salidas y Despachos', 'icon': '📦', 'url': _safe_url('bodega.salidas')})
+        if _can('bodega'):
+            items.append({'label': 'Pesaje y Programas (Bodega)', 'icon': '⚖️', 'url': _safe_url('bodega.ordenes')})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '4', 'titulo': 'Almacén & Bodega', 'items': items})
+
+    # 5. Catálogos & Maestros
+    if _can('catalogos'):
+        items = [
+            {'label': 'Productos y Dosis', 'icon': '🧪', 'url': _safe_url('productos.index')},
+            {'label': 'Costos de Insumos & Bodegas', 'icon': '💰', 'url': _safe_url('productos.costos')},
+            {'label': 'Cultivos y Rangos', 'icon': '🌿', 'url': _safe_url('cultivos.index')},
+            {'label': 'Tabla de Litrajes', 'icon': '💧', 'url': _safe_url('litrajes.index')},
+        ]
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '5', 'titulo': 'Catálogos & Maestros', 'items': items})
+
+    # 6. Gestión de Fertilización
+    if _can('fertilizacion'):
+        items = [
+            {'label': 'Programas Trichos y Sólidos', 'icon': '🧮', 'url': _safe_url('fertilizacion.index')},
+            {'label': 'Check List & Aplicaciones', 'icon': '✅', 'url': _safe_url('fertilizacion.checklist')},
+            {'label': 'Rendimientos & Reportes', 'icon': '📊', 'url': _safe_url('fertilizacion.reportes')},
+            {'label': 'Catálogos & Bloques', 'icon': '⚙️', 'url': _safe_url('fertilizacion.configuracion')},
+        ]
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '6', 'titulo': 'Gestión de Fertilización', 'items': items})
+
+    # 7. Otros Agronómicos
+    if _can('drench', 'trichos', 'desinfecciones'):
+        items = []
+        if _can('drench'):
+            items.append({'label': 'Drench / Suelo', 'icon': '🚿', 'url': _safe_url('drench.index')})
+        if _can('trichos'):
+            items.append({'label': 'Trichos / Biológicos', 'icon': '🧬', 'url': _safe_url('trichos.index')})
+        if _can('desinfecciones'):
+            items.append({'label': 'Desinfecciones', 'icon': '🧴', 'url': _safe_url('desinfecciones.index')})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '7', 'titulo': 'Otros Agronómicos', 'items': items})
+
+    # 8. Ciclos & Fenología (Fenogramas)
+    if _can('fenogramas'):
+        items = [
+            {'label': 'Calificación Operarios', 'icon': '📋', 'url': _safe_url('fenogramas.index')},
+        ]
+        if _can('fenogramas', 'fenogramas_dashboard') or (user.role in ('ADMIN', 'AGRONOMO')):
+            items.append({'label': 'Dashboard Ejecutivo', 'icon': '📊', 'url': _safe_url('fenogramas.dashboard')})
+        items.extend([
+            {'label': 'Reglas Matriz Fenograma', 'icon': '📑', 'url': _safe_url('fenogramas.matriz')},
+            {'label': 'Fallas Operativas (0s)', 'icon': '❌', 'url': _safe_url('fenogramas.incumplidas')},
+            {'label': 'Camas Sin Match', 'icon': '⚠️', 'url': _safe_url('fenogramas.sin_match')},
+        ])
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '8', 'titulo': 'Ciclos & Fenología', 'items': items})
+
+    # 9. Calidad & Recepción de Planta
+    if _can('recepcion_planta', 'calidad_planta'):
+        items = []
+        if _can('recepcion_planta'):
+            items.append({'label': 'Recepción de Planta', 'icon': '📦', 'url': _safe_url('recepcion_planta.recepcion'), 'key': 'recepcion'})
+        if _can('calidad_planta'):
+            items.append({'label': 'Revisión Calidad de Planta', 'icon': '🌿', 'url': _safe_url('recepcion_planta.calidad'), 'key': 'calidad'})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '9', 'titulo': 'Calidad & Recepción', 'items': items})
+
+    # 10. Suelo & Riego
+    if _can('conductividades', 'tensiometros', 'riegos', 'analisis_satelital'):
+        items = []
+        if _can('conductividades'):
+            items.append({'label': 'Conductividades (CE / pH / N)', 'icon': '⚡', 'url': _safe_url('suelo_riego.conductividades')})
+        if _can('tensiometros'):
+            items.append({'label': 'Tensiómetros', 'icon': '🧭', 'url': _safe_url('suelo_riego.tensiometros')})
+        if _can('riegos') or _can('conductividades', 'tensiometros'):
+            items.append({'label': 'Registro de Riegos (mm)', 'icon': '💧', 'url': _safe_url('suelo_riego.riegos')})
+            items.append({'label': 'Dashboard Suelo & Riego', 'icon': '📈', 'url': _safe_url('suelo_riego.dashboard')})
+            items.append({'label': 'Bitácora Histórica', 'icon': '📘', 'url': _safe_url('suelo_riego.bitacora')})
+        if _can('analisis_satelital') or _can('conductividades', 'tensiometros'):
+            items.append({'label': 'Análisis Satelital (NDVI)', 'icon': '🛰️', 'url': _safe_url('suelo_riego.analisis_satelital')})
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '10', 'titulo': 'Suelo & Riego', 'items': items})
+
+    # 11. Estación Meteorológica
+    if _can('estacion_meteorologica'):
+        items = [
+            {'label': 'Estación Meteorológica', 'icon': '🌦️', 'url': _safe_url('estacion_meteorologica.index')},
+            {'label': 'Lluvia & Eventos', 'icon': '🌧️', 'url': _safe_url('estacion_meteorologica.rain_events_dashboard')},
+            {'label': 'Comparativa Fincas', 'icon': '⚖️', 'url': _safe_url('estacion_meteorologica.compare_stations')},
+        ]
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '11', 'titulo': 'Estación Meteorológica', 'items': items})
+
+    # 12. Logística y Transporte
+    if _can('logistica_transporte'):
+        items = [
+            {'label': 'Registradora de Viajes', 'icon': '🚜', 'url': _safe_url('logistica_transporte.index')},
+            {'label': 'Dashboard de Viajes', 'icon': '📈', 'url': _safe_url('logistica_transporte.bitacora', vista='dashboard')},
+            {'label': 'Bitácora de Viajes', 'icon': '📘', 'url': _safe_url('logistica_transporte.bitacora', vista='bitacora')},
+        ]
+        items = [i for i in items if i['url']]
+        if items:
+            grupos.append({'num': '12', 'titulo': 'Logística y Transporte', 'items': items})
+
+    # 13. Administración
+    if es_admin:
+        u = _safe_url('auth.usuarios')
+        if u:
+            grupos.append({
+                'num': '13',
+                'titulo': 'Administración',
+                'items': [{'label': 'Gestión de Usuarios', 'icon': '👥', 'url': u}],
+            })
+
+    return grupos
+
+
 def _es_url_raiz(raw_url: str | None) -> bool:
     if not raw_url:
         return True

@@ -6,7 +6,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from app.extensions import db
-from app.modules.auth.routes import login_required, permission_required
+from app.modules.auth.routes import login_required, permission_required, resolver_ruta_erp_con_menu
+from app.shared.models import User
 from app.modules.estacion_meteorologica import estacion_meteorologica_bp
 from app.modules.estacion_meteorologica.models import ClimaResumenSemanal
 from app.modules.estacion_meteorologica.services.local_weather_db import calcular_eto_diario_estacion
@@ -29,6 +30,15 @@ from app.modules.estacion_meteorologica.services.weather_service import (
 def _stations_public():
     cfg = get_stations_config()
     return {k: {'name': v['name'], 'id_finca': v['id_finca']} for k, v in cfg.items()}
+
+
+@estacion_meteorologica_bp.context_processor
+def _inject_erp_return_url():
+    uid = session.get('user_id')
+    user = db.session.get(User, uid) if uid else None
+    return {
+        'url_volver_erp': resolver_ruta_erp_con_menu(user, excluir_perms={'estacion_meteorologica'}) if user else '/'
+    }
 
 
 @estacion_meteorologica_bp.route('/')

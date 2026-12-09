@@ -1537,20 +1537,207 @@
             .rep-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
             .rep-photo-item img { height: 115px; }
         }
+
+        /* =========================================================
+           MENÚ LATERAL IZQUIERDO DEL ERP (DRAWER)
+           ========================================================= */
+        .erp-drawer-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(2px);
+            z-index: 11000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+        .erp-drawer-backdrop.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .erp-drawer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 280px;
+            max-width: 86vw;
+            background: #0F172A;
+            color: #FFFFFF;
+            z-index: 11001;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 6px 0 28px rgba(0, 0, 0, 0.45);
+            transform: translateX(-105%);
+            transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+            overflow: hidden;
+        }
+        .erp-drawer.open {
+            transform: translateX(0);
+        }
+        .erp-drawer-header {
+            padding: 15px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: #0B1220;
+            flex-shrink: 0;
+        }
+        .erp-drawer-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 0 18px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .erp-drawer-heading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 14px 10px 5px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #E0F2FE 0%, #BAE6FD 100%);
+            border: 1px solid #7DD3FC;
+            color: #0F172A;
+            font-size: 0.82rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+        .erp-drawer-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 21px;
+            height: 21px;
+            padding: 0 5px;
+            border-radius: 6px;
+            background: #0F172A;
+            color: #FFFFFF;
+            font-size: 0.72rem;
+            font-weight: 800;
+        }
+        .erp-drawer-link {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 9px 16px;
+            color: #E2E8F0;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            border-left: 3px solid transparent;
+            transition: background 0.14s ease, color 0.14s ease;
+        }
+        .erp-drawer-link:hover, .erp-drawer-link:focus {
+            background: rgba(56, 189, 248, 0.14);
+            color: #FFFFFF;
+        }
+        .erp-drawer-link.active {
+            background: rgba(16, 185, 129, 0.16);
+            border-left-color: #10B981;
+            color: #FFFFFF;
+            font-weight: 700;
+        }
+        .erp-drawer-footer {
+            padding: 12px 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            background: #0B1220;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .btn-erp-hamburger {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            border: 1.5px solid rgba(147, 197, 253, 0.45);
+            background: rgba(30, 58, 138, 0.55);
+            color: #FFFFFF;
+            font-size: 18px;
+            font-weight: 800;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.15s ease, transform 0.12s ease;
+        }
+        .btn-erp-hamburger:hover {
+            background: rgba(37, 99, 235, 0.8);
+        }
+        .btn-erp-hamburger:active {
+            transform: scale(0.95);
+        }
     </style>
 </head>
 <body>
 
+    {% if puede_volver_erp %}
+    <!-- Menú Lateral Izquierdo del ERP (Drawer) -->
+    <div id="erp-sidebar-backdrop" class="erp-drawer-backdrop" onclick="cerrarMenuLateralERP()"></div>
+    <aside id="erp-sidebar-drawer" class="erp-drawer" aria-label="Menú principal del ERP">
+        <div class="erp-drawer-header">
+            <div>
+                <div style="font-size: 16px; font-weight: 800; color: #FFFFFF; display: flex; align-items: center; gap: 6px;">
+                    <span>🌿</span> <span>AgroEz</span>
+                </div>
+                <div style="font-size: 10px; font-weight: 700; color: #94A3B8; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 2px;">
+                    Plataforma Florícola · ERP
+                </div>
+            </div>
+            <button type="button" onclick="cerrarMenuLateralERP()" title="Cerrar menú"
+                style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color: #FFFFFF; font-size: 15px; font-weight: 800; cursor: pointer;">
+                ✕
+            </button>
+        </div>
+        <div class="erp-drawer-body">
+            {% for grp in menu_erp_grupos %}
+                {% if grp.titulo %}
+                <div class="erp-drawer-heading">
+                    {% if grp.num %}<span class="erp-drawer-num">{{ grp.num }}</span>{% endif %}
+                    <span>{{ grp.titulo }}</span>
+                </div>
+                {% endif %}
+                {% for it in grp['items'] %}
+                <a href="{{ it.url }}" class="erp-drawer-link {% if it.url == request.path %}active{% endif %}">
+                    <span style="width: 20px; text-align: center; flex-shrink: 0;">{{ it.icon }}</span>
+                    <span>{{ it.label }}</span>
+                </a>
+                {% endfor %}
+            {% endfor %}
+        </div>
+        <div class="erp-drawer-footer">
+            <div style="min-width: 0;">
+                <div style="font-size: 12px; font-weight: 700; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {{ responsable_actual }}</div>
+                <div style="font-size: 10px; color: #94A3B8;">Florsani ERP</div>
+            </div>
+            <a href="{{ url_for('auth.logout') }}" style="background: rgba(239,68,68,0.18); border: 1px solid rgba(248,113,113,0.45); color: #FCA5A5; text-decoration: none; font-size: 11.5px; font-weight: 800; padding: 6px 10px; border-radius: 7px; white-space: nowrap;">
+                🚪 Salir
+            </a>
+        </div>
+    </aside>
+    {% endif %}
+
     <header class="topbar">
         <div class="topbar-inner">
             <div class="brand-block">
+                {% if puede_volver_erp %}
+                <button type="button" class="btn-erp-hamburger" onclick="abrirMenuLateralERP()" title="Abrir menú lateral del ERP" aria-label="Abrir menú lateral del ERP">
+                    ☰
+                </button>
+                {% endif %}
                 <div class="brand-badge">QC</div>
                 <div>
                     <div class="brand-title">Recepción de Planta</div>
                     <div class="user-session-line">
                         <span>👤 {{ responsable_actual }}</span>
                         {% if puede_volver_erp %}
-                        <a href="{{ url_for('dashboard') }}" style="color: #93C5FD; text-decoration: underline; font-size: 11px; font-weight: 700;">← ERP</a>
+                        <button type="button" onclick="abrirMenuLateralERP()" style="background: none; border: none; padding: 0; color: #93C5FD; text-decoration: underline; font-size: 11px; font-weight: 700; cursor: pointer;">☰ Menú ERP</button>
                         {% endif %}
                         <a href="{{ url_for('auth.logout') }}" style="color: #FDE047; text-decoration: underline; font-size: 11px;">(Salir)</a>
                     </div>
@@ -10257,6 +10444,26 @@
             }
             actualizarBadgesNavegacion();
         }
+
+        function abrirMenuLateralERP() {
+            const dr = document.getElementById("erp-sidebar-drawer");
+            const bd = document.getElementById("erp-sidebar-backdrop");
+            if (dr) dr.classList.add("open");
+            if (bd) bd.classList.add("open");
+            document.body.style.overflow = "hidden";
+        }
+
+        function cerrarMenuLateralERP() {
+            const dr = document.getElementById("erp-sidebar-drawer");
+            const bd = document.getElementById("erp-sidebar-backdrop");
+            if (dr) dr.classList.remove("open");
+            if (bd) bd.classList.remove("open");
+            document.body.style.overflow = "";
+        }
+
+        document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") cerrarMenuLateralERP();
+        });
 
         function mostrarToast(msg, esError = false) {
             const box = document.getElementById("toast-box");

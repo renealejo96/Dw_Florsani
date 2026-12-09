@@ -30,7 +30,7 @@
                 <i class="fas fa-cloud-sun me-2 text-primary"></i> <strong>Florsani</strong>
             </a>
             <div class="d-flex align-items-center gap-2 ms-auto d-lg-none">
-                <a class="btn-erp-return" href="/"><i class="fas fa-arrow-left"></i> ERP</a>
+                <a class="btn-erp-return" href="{{ url_volver_erp or '/' }}"><i class="fas fa-arrow-left"></i> ERP</a>
                 <button class="navbar-toggler navbar-toggler-weather" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="Menú">
                     <i class="fas fa-bars"></i>
                 </button>
@@ -41,7 +41,7 @@
                     <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/rain/events"><i class="fas fa-tint me-1"></i> Lluvia</a></li>
                     <li class="nav-item"><a class="nav-link" href="/estacion-meteorologica/compare"><i class="fas fa-balance-scale me-1"></i> Comparativa</a></li>
                     <li class="nav-item ms-lg-2"><a class="nav-link text-warning fw-semibold" href="/suelo-riego/dashboard"><i class="fas fa-bolt me-1"></i> Conductividades</a></li>
-                    <li class="nav-item ms-lg-2 d-none d-lg-block"><a class="btn-erp-return" href="/"><i class="fas fa-arrow-left"></i> Volver al ERP</a></li>
+                    <li class="nav-item ms-lg-2 d-none d-lg-block"><a class="btn-erp-return" href="{{ url_volver_erp or '/' }}"><i class="fas fa-arrow-left"></i> Volver al ERP</a></li>
                 </ul>
             </div>
         </div>
