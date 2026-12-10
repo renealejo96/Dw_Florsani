@@ -718,13 +718,13 @@
                     <div class="small text-muted" id="pl-clima-info">Clima del día: cargando...</div>
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2 rg-clima-controls">
-                    <div class="input-group input-group-sm" style="width: 170px;" title="Lluvia del día (mm)">
+                    <div class="input-group input-group-sm" style="width: 175px;" title="Lluvia acumulada del día automático desde Estación WeatherLink (solo lectura)">
                         <span class="input-group-text bg-info-subtle fw-bold">🌧️ mm</span>
-                        <input type="text" inputmode="decimal" autocomplete="off" class="form-control fw-bold" id="pl-lluvia-input" value="0" oninput="recalcularTodasFilasZona()" onblur="normalizarInputCampo(this, true)">
+                        <input type="text" class="form-control fw-bold bg-light text-primary" id="pl-lluvia-input" value="0.00" readonly tabindex="-1" style="cursor: default;">
                     </div>
-                    <div class="input-group input-group-sm" style="width: 170px;" title="Evapotranspiración / ETo del día (mm)">
+                    <div class="input-group input-group-sm" style="width: 175px;" title="ETo acumulada del día automático desde Estación WeatherLink (solo lectura)">
                         <span class="input-group-text bg-warning-subtle fw-bold">☀️ ETo</span>
-                        <input type="text" inputmode="decimal" autocomplete="off" class="form-control fw-bold" id="pl-evap-input" value="0" oninput="recalcularTodasFilasZona()" onblur="normalizarInputCampo(this, true)">
+                        <input type="text" class="form-control fw-bold bg-light text-dark" id="pl-evap-input" value="0.00" readonly tabindex="-1" style="cursor: default;">
                     </div>
                     <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="ponerZonaEnCero()" title="Poner todos los bloques de esta zona en 0">
                         0️⃣ Todo en 0
@@ -1190,7 +1190,7 @@ async function cargarPlanillaZona() {
         document.getElementById('pl-lluvia-input').value = Number(clima.precipitacion_mm || 0).toFixed(2);
         document.getElementById('pl-evap-input').value = Number(clima.evaporacion_mm || 0).toFixed(2);
         document.getElementById('pl-clima-info').innerHTML =
-            `📅 <strong>${clima.fecha}</strong> · Clima automático: <strong>${clima.fuente_clima}</strong> (Lluvia ${clima.precipitacion_mm} mm · ETo ${clima.evaporacion_mm} mm)`;
+            `📅 <strong>${clima.fecha}</strong> · 📡 Automático (<strong>${clima.fuente_clima}</strong>): Lluvia <strong>${Number(clima.precipitacion_mm || 0).toFixed(2)} mm</strong> · ETo <strong>${Number(clima.evaporacion_mm || 0).toFixed(2)} mm</strong> <span class="text-muted">(solo lectura)</span>`;
 
         if (!filasZonaActual.length) {
             tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No hay bloques activos en esta zona.</td></tr>';

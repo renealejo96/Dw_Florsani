@@ -1,5 +1,9 @@
+import datetime
 import time
 import requests
+
+_NATIVE_CLIMA_CACHE = {}
+_TZ_EC = datetime.timezone(datetime.timedelta(hours=-5))
 
 
 class WeatherLinkClient:
@@ -339,3 +343,86 @@ class WeatherLinkClient:
         """Obtener información/metadatos de la estación"""
         endpoint = "stations/" + self.station_id
         return self._make_request(endpoint)
+
+    def get_native_daily_clima(self, fecha_ec=None):
+        """
+        Obtiene desde WeatherLink API v2 (`/historic/`) el acumulado diario EXACTO
+        nativo de Davis para la fecha local de Ecuador (UTC-5):
+          - `et_mm`: suma de los valores horarios nativos `et` (pulgadas -> mm),
+            idéntico al valor "ET Day" mostrado en la app oficial de WeatherLink.
+          - `rain_mm`: acumulado de lluvia del día en mm.
+        Usa caché en memoria (10 min para hoy, 12 h para días pasados).
+        """
+        now_ec = datetime.datetime.now(_TZ_EC)
+        if fecha_ec is None:
+            target_date = now_ec.date()
+        elif isinstance(fecha_ec, datetime.datetime):
+            target_date = fecha_ec.date()
+        elif isinstance(fecha_ec, str):
+            target_date = datetime.date.fromisoformat(fecha_ec[:10])
+        else:
+            target_date = fecha_ec
+
+        es_hoy = (target_date == now_ec.date())
+        ttl = 600 if es_hoy else 43200
+        cache_key = (str(self.station_id), target_date.isoformat())
+        cached = _NATIVE_CLIMA_CACHE.get(cache_key)
+        if cached and (time.time() - cached['ts'] < ttl):
+            return cached['data']
+
+        start_dt = datetime.datetime(target_date.year, target_date.month, target_date.day, 0, 0, 0, tzinfo=_TZ_EC)
+        if es_hoy:
+            end_dt = now_ec
+        else:
+            end_dt = start_dt + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+
+        if end_dt <= start_dt:
+            return {'date': target_date.isoformat(), 'et_mm': None, 'rain_mm': None, 'n_et': 0}
+
+        try:
+            data = self._make_request(
+                f"historic/{self.station_id}",
+                {'start-timestamp': int(start_dt.timestamp()), 'end-timestamp': int(end_dt.timestamp())},
+            )
+        except Exception:
+            return {'date': target_date.isoformat(), 'et_mm': None, 'rain_mm': None, 'n_et': 0}
+
+        et_vals_in = []
+        rain_total_mm = 0.0
+        rain_found = False
+
+        for sens in (data.get('sensors') or []):
+            if sens.get('sensor_type') not in (23, 45, 53, 55):
+                continue
+            for rec in (sens.get('data') or []):
+                if rec.get('et') is not None:
+                    try:
+                        et_vals_in.append(float(rec['et']))
+                    except (TypeError, ValueError):
+                        pass
+                r_mm = rec.get('rainfall_mm')
+                if r_mm is None and rec.get('rainfall_in') is not None:
+                    try:
+                        r_mm = float(rec['rainfall_in']) * 25.4
+                    except (TypeError, ValueError):
+                        r_mm = None
+                if r_mm is not None:
+                    try:
+                        rain_total_mm += max(0.0, float(r_mm))
+                        rain_found = True
+                    except (TypeError, ValueError):
+                        pass
+
+        result = {
+            'date': target_date.isoformat(),
+            'et_mm': round(sum(et_vals_in) * 25.4, 2) if et_vals_in else None,
+            'rain_mm': round(rain_total_mm, 2) if rain_found else None,
+            'n_et': len(et_vals_in),
+        }
+        _NATIVE_CLIMA_CACHE[cache_key] = {'ts': time.time(), 'data': result}
+        return result
+
+    def get_native_et_day_mm(self, fecha_ec=None):
+        """Retorna únicamente el acumulado nativo Davis ETo del día en mm (o None)."""
+        res = self.get_native_daily_clima(fecha_ec=fecha_ec)
+        return res.get('et_mm')

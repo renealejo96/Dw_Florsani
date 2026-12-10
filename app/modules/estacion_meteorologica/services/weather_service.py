@@ -188,6 +188,12 @@ def recolectar_desde_weatherlink_a_postgres():
             client = WeatherLinkClient(cfg['api_key'], cfg['api_secret'], cfg['station_id'])
             payload = client.get_current_conditions()
             if payload and isinstance(payload, dict) and payload.get('timestamp'):
+                # En estaciones WeatherLink Live, /current no envía et_day; obtener el acumulado nativo Davis desde /historic
+                if payload.get('et_day_mm') is None:
+                    native_et = client.get_native_et_day_mm()
+                    if native_et is not None:
+                        payload['et_day_mm'] = native_et
+                        payload['et_source'] = 'Davis'
                 guardar_lectura_weatherlink_y_evento(
                     st_key, cfg['name'], cfg['station_id'], payload
                 )

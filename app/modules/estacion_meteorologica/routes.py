@@ -109,13 +109,19 @@ def get_current_data(station_key):
     try:
         data = client.get_current_conditions()
         if data.get('et_day_mm') is None:
-            eto_hist = calcular_eto_diario_estacion(station_key, days=3)
-            valid_eto = [r for r in eto_hist if r.get('et_mm') is not None]
-            if valid_eto:
-                last_eto = valid_eto[-1]
-                data['et_day_mm'] = last_eto['et_mm']
-                data['et_source'] = last_eto.get('source') or 'FAO-56'
-                data['et_date'] = last_eto.get('date')
+            native_clima = client.get_native_daily_clima()
+            if native_clima and native_clima.get('et_mm') is not None:
+                data['et_day_mm'] = native_clima['et_mm']
+                data['et_source'] = 'Davis'
+                data['et_date'] = native_clima.get('date')
+            else:
+                eto_hist = calcular_eto_diario_estacion(station_key, days=3)
+                valid_eto = [r for r in eto_hist if r.get('et_mm') is not None]
+                if valid_eto:
+                    last_eto = valid_eto[-1]
+                    data['et_day_mm'] = last_eto['et_mm']
+                    data['et_source'] = last_eto.get('source') or 'FAO-56'
+                    data['et_date'] = last_eto.get('date')
         return jsonify(data)
     except Exception as e:
         return jsonify({'error': str(e)}), 500

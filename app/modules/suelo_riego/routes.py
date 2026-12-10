@@ -2256,6 +2256,367 @@ def api_tensiometros_revision_diaria():
     })
 
 
+def _evaluar_semaforo_conductividad(val, vmin, vmax, param='ce'):
+    """
+    Evalúa un promedio de Conductividades contra su rango ideal [vmin, vmax]:
+      - VERDE: dentro del rango ideal [vmin, vmax]
+      - AMARILLO: fuera del rango ideal, pero cerca (dentro del margen de tolerancia)
+      - ROJO: desfasado de la meta (fuera por más del margen de tolerancia)
+      - SIN_IDEAL: no hay rango ideal configurado para este parámetro/cultivo
+    """
+    if val is None or (vmin is None and vmax is None):
+        return {'estado': 'SIN_IDEAL', 'etiqueta': 'Sin ideal', 'desviacion': None}
+
+    v = float(val)
+    lo = float(vmin) if vmin is not None else None
+    hi = float(vmax) if vmax is not None else None
+
+    ok_min = True if lo is None else (v >= lo)
+    ok_max = True if hi is None else (v <= hi)
+    if ok_min and ok_max:
+        return {'estado': 'VERDE', 'etiqueta': 'En rango ideal', 'desviacion': 0.0}
+
+    # Calcular margen "fuera pero cerca" (amarillo) según parámetro y amplitud del rango
+    span = abs(hi - lo) if (lo is not None and hi is not None) else 0.0
+    if param == 'ce':
+        margen = max(0.30, round(span * 0.25, 2))
+    elif param == 'ph':
+        margen = max(0.30, round(span * 0.25, 2))
+    else:  # nho2 / nho3 (ppm)
+        ref = hi if hi is not None else (lo if lo is not None else 100.0)
+        margen = max(15.0, round(span * 0.25, 1) if span > 0 else round(abs(ref) * 0.15, 1))
+
+    if lo is not None and v < lo:
+        diff = round(v - lo, 2)  # negativo
+        if (lo - v) <= margen:
+            return {'estado': 'AMARILLO', 'etiqueta': f'Bajo cercano ({diff:+.2f})', 'desviacion': diff}
+        return {'estado': 'ROJO', 'etiqueta': f'Bajo desfasado ({diff:+.2f})', 'desviacion': diff}
+
+    diff = round(v - hi, 2)  # positivo
+    if (v - hi) <= margen:
+        return {'estado': 'AMARILLO', 'etiqueta': f'Alto cercano ({diff:+.2f})', 'desviacion': diff}
+    return {'estado': 'ROJO', 'etiqueta': f'Alto desfasado ({diff:+.2f})', 'desviacion': diff}
+
+
+@suelo_riego_bp.route('/api/conductividades/matriz-semanal')
+@login_required
+def api_conductividades_matriz_semanal():
+    """
+    Tabla semanal de Conductividades agrupada por Producto Maestro y Variedad,
+    con columnas por día de la semana (Lunes, Martes, Miércoles, ...) mostrando
+    el promedio del parámetro activo (CE, pH, NHO2, NHO3) y su semáforo vs ideales.
+    """
+    param = (request.args.get('parametro') or 'ce').strip().lower()
+    if param not in ('ce', 'ph', 'nho2', 'nho3'):
+        param = 'ce'
+
+    pm_raw = (request.args.get('producto_maestro') or 'TODOS').strip()
+    tm_raw = (request.args.get('tipo_muestra') or 'TODOS').strip()
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    semana_req = (request.args.get('semana') or '').strip()
+    edad_min = parse_int(request.args.get('edad_min'))
+    edad_max = parse_int(request.args.get('edad_max'))
+
+    pms_sel = [p.strip().upper() for p in pm_raw.split(',') if p.strip() and p.strip().upper() != 'TODOS']
+    tms_sel = [t.strip().upper() for t in tm_raw.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+
+    col_param = getattr(SueloLecturaConductividad, param)
+    q_base = SueloLecturaConductividad.query.filter(col_param.isnot(None))
+    if pms_sel:
+        q_base = q_base.filter(SueloLecturaConductividad.producto_maestro.in_(pms_sel))
+    if tms_sel:
+        q_base = q_base.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if zona and zona != 'TODAS':
+        q_base = q_base.filter(SueloLecturaConductividad.zona == zona)
+    if edad_min is not None:
+        q_base = q_base.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
+    if edad_max is not None:
+        q_base = q_base.filter(SueloLecturaConductividad.edad_semanas <= edad_max)
+
+    sems_rows = (
+        q_base.with_entities(SueloLecturaConductividad.semana)
+        .distinct()
+        .order_by(SueloLecturaConductividad.semana.desc())
+        .all()
+    )
+    semanas_disp = [s[0] for s in sems_rows if s[0]]
+
+    if not semanas_disp:
+        return jsonify({
+            'ok': True,
+            'parametro': param,
+            'semana_activa': semana_req or '',
+            'semanas_disponibles': [],
+            'dias': [],
+            'filas': [],
+            'conteo_semaforo': {'VERDE': 0, 'AMARILLO': 0, 'ROJO': 0, 'SIN_IDEAL': 0},
+        })
+
+    semana_activa = semana_req if (semana_req and semana_req in semanas_disp) else semanas_disp[0]
+
+    rows = (
+        q_base.filter(SueloLecturaConductividad.semana == semana_activa)
+        .order_by(
+            SueloLecturaConductividad.producto_maestro.asc(),
+            SueloLecturaConductividad.variedad.asc(),
+            SueloLecturaConductividad.fecha.asc(),
+        )
+        .all()
+    )
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+
+    dias_nombres = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+    dias_cortos = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+
+    # Derivar las 7 fechas calendario (Lunes..Domingo) de la semana YYWW
+    fechas_sem = {}
+    if len(semana_activa) == 4 and semana_activa.isdigit():
+        try:
+            iso_yr = 2000 + int(semana_activa[:2])
+            iso_wk = int(semana_activa[2:])
+            for wd in range(7):
+                fechas_sem[wd] = date.fromisocalendar(iso_yr, iso_wk, wd + 1)
+        except ValueError:
+            fechas_sem = {}
+
+    grupos = {}
+    dias_con_datos = set()
+
+    for r in rows:
+        v = getattr(r, param, None)
+        if v is None or not r.fecha:
+            continue
+        wd = r.fecha.weekday()  # 0=Lunes .. 6=Domingo
+        dias_con_datos.add(wd)
+        if wd not in fechas_sem:
+            fechas_sem[wd] = r.fecha
+
+        pm = (r.producto_maestro or 'SIN PRODUCTO').strip().upper()
+        var = (r.variedad or '').strip() or 'GENERAL'
+        key = (pm, var)
+        if key not in grupos:
+            grupos[key] = {
+                'producto_maestro': pm,
+                'variedad': var,
+                'por_dia': defaultdict(list),
+                'todos_vals': [],
+                'edades': [],
+                'tipos': [],
+                'bloques_por_dia': defaultdict(set),
+            }
+        g = grupos[key]
+        g['por_dia'][wd].append(float(v))
+        g['todos_vals'].append(float(v))
+        if r.edad_semanas is not None:
+            g['edades'].append(int(r.edad_semanas))
+        if r.tipo_muestra:
+            g['tipos'].append(r.tipo_muestra)
+        if r.codigo_bloque:
+            g['bloques_por_dia'][wd].add(str(r.codigo_bloque))
+
+    dias_out = []
+    for wd in range(7):
+        f_obj = fechas_sem.get(wd)
+        dias_out.append({
+            'idx': wd,
+            'nombre': dias_nombres[wd],
+            'corto': dias_cortos[wd],
+            'fecha': f_obj.isoformat() if f_obj else '',
+            'fecha_corta': f_obj.strftime('%d/%m') if f_obj else '',
+            'tiene_datos': wd in dias_con_datos,
+        })
+
+    conteo_sem = {'VERDE': 0, 'AMARILLO': 0, 'ROJO': 0, 'SIN_IDEAL': 0}
+    filas = []
+
+    for (_, _), g in sorted(grupos.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        edad_ref = int(round(sum(g['edades']) / len(g['edades']))) if g['edades'] else None
+        tm_ref = tms_sel[0] if len(tms_sel) == 1 else (g['tipos'][0] if g['tipos'] else 'SONDA')
+        var_lookup = None if g['variedad'] == 'GENERAL' else g['variedad']
+        ideal_row = buscar_ideal_aplicable(g['producto_maestro'], tm_ref, edad_ref, ideales, variedad=var_lookup)
+        vmin = getattr(ideal_row, f'{param}_min', None) if ideal_row else None
+        vmax = getattr(ideal_row, f'{param}_max', None) if ideal_row else None
+
+        celdas_dia = {}
+        for wd in range(7):
+            vals_d = g['por_dia'].get(wd)
+            if not vals_d:
+                celdas_dia[str(wd)] = None
+                continue
+            avg_d = round(sum(vals_d) / len(vals_d), 2)
+            ev = _evaluar_semaforo_conductividad(avg_d, vmin, vmax, param=param)
+            conteo_sem[ev['estado']] = conteo_sem.get(ev['estado'], 0) + 1
+            celdas_dia[str(wd)] = {
+                'val': avg_d,
+                'n': len(vals_d),
+                'bloques': sorted(g['bloques_por_dia'].get(wd, set())),
+                'semaforo': ev['estado'],
+                'etiqueta': ev['etiqueta'],
+            }
+
+        prom_sem_row = round(sum(g['todos_vals']) / len(g['todos_vals']), 2) if g['todos_vals'] else None
+        ev_sem = _evaluar_semaforo_conductividad(prom_sem_row, vmin, vmax, param=param)
+
+        filas.append({
+            'producto_maestro': g['producto_maestro'],
+            'variedad': g['variedad'],
+            'edad_prom': edad_ref,
+            'ideal_min': vmin,
+            'ideal_max': vmax,
+            'dias': celdas_dia,
+            'promedio_semana': {
+                'val': prom_sem_row,
+                'n': len(g['todos_vals']),
+                'semaforo': ev_sem['estado'],
+                'etiqueta': ev_sem['etiqueta'],
+            },
+        })
+
+    return jsonify({
+        'ok': True,
+        'parametro': param,
+        'semana_activa': semana_activa,
+        'semanas_disponibles': semanas_disp,
+        'dias': dias_out,
+        'filas': filas,
+        'conteo_semaforo': conteo_sem,
+    })
+
+
+@suelo_riego_bp.route('/api/conductividades/resumen-productos')
+@login_required
+def api_conductividades_resumen_productos():
+    """
+    Resumen gerencial de Conductividades promedio por Producto Maestro (Última Semana + Período)
+    con evaluación de semáforo vs ideales, más metadatos de filtros para el Dashboard Gerencial.
+    """
+    param = (request.args.get('parametro') or 'ce').strip().lower()
+    if param not in ('ce', 'ph', 'nho2', 'nho3'):
+        param = 'ce'
+    tm_raw = (request.args.get('tipo_muestra') or 'SONDA').strip()
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    semana_req = (request.args.get('semana') or '').strip()
+    ultimas = parse_int(request.args.get('ultimas_semanas'))
+    if ultimas is None:
+        ultimas = 16
+
+    tms_sel = [t.strip().upper() for t in tm_raw.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+
+    col_param = getattr(SueloLecturaConductividad, param)
+    q = SueloLecturaConductividad.query.filter(col_param.isnot(None))
+    if tms_sel:
+        q = q.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if zona and zona != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.zona == zona)
+    if semana_req and semana_req.upper() != 'TODAS':
+        q = q.filter(SueloLecturaConductividad.semana == semana_req)
+
+    rows = q.order_by(SueloLecturaConductividad.anio.asc(), SueloLecturaConductividad.semana_num.asc()).all()
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+
+    sems_all = sorted({r.semana for r in rows if r.semana})
+    if semana_req and semana_req.upper() != 'TODAS':
+        rows_win = rows
+    elif ultimas > 0 and len(sems_all) > ultimas:
+        sems_win = set(sems_all[-ultimas:])
+        rows_win = [r for r in rows if r.semana in sems_win]
+    else:
+        rows_win = rows
+
+    por_pm = {}
+    for r in rows_win:
+        v = getattr(r, param, None)
+        if v is None:
+            continue
+        pm = (r.producto_maestro or 'SIN PRODUCTO').strip().upper()
+        if pm not in por_pm:
+            por_pm[pm] = {'vals': [], 'por_sem': defaultdict(list), 'bloques': set(), 'tipos': []}
+        por_pm[pm]['vals'].append(float(v))
+        if r.semana:
+            por_pm[pm]['por_sem'][r.semana].append(float(v))
+        if r.codigo_bloque:
+            por_pm[pm]['bloques'].add(str(r.codigo_bloque))
+        if r.tipo_muestra:
+            por_pm[pm]['tipos'].append(r.tipo_muestra)
+
+    items = []
+    for pm, g in sorted(por_pm.items(), key=lambda kv: kv[0]):
+        sems_pm = sorted(g['por_sem'].keys())
+        ult_sem = sems_pm[-1] if sems_pm else ''
+        vals_ult = g['por_sem'].get(ult_sem, []) if ult_sem else []
+        prom_ult = round(sum(vals_ult) / len(vals_ult), 2) if vals_ult else None
+        prom_per = round(sum(g['vals']) / len(g['vals']), 2) if g['vals'] else None
+
+        tm_ref = tms_sel[0] if len(tms_sel) == 1 else (g['tipos'][0] if g['tipos'] else 'SONDA')
+        ideal_row = buscar_ideal_aplicable(pm, tm_ref, None, ideales)
+        vmin = getattr(ideal_row, f'{param}_min', None) if ideal_row else None
+        vmax = getattr(ideal_row, f'{param}_max', None) if ideal_row else None
+
+        ev_ult = _evaluar_semaforo_conductividad(prom_ult, vmin, vmax, param=param)
+        items.append({
+            'producto_maestro': pm,
+            'ultima_semana': ult_sem,
+            'promedio_ultima': prom_ult,
+            'conteo_ultima': len(vals_ult),
+            'promedio_periodo': prom_per,
+            'total_lecturas': len(g['vals']),
+            'bloques': len(g['bloques']),
+            'ideal_min': vmin,
+            'ideal_max': vmax,
+            'semaforo': ev_ult['estado'],
+            'etiqueta': ev_ult['etiqueta'],
+        })
+
+    # Metadatos de filtros disponibles para el Dashboard Gerencial
+    prods_cond = sorted({
+        (r[0] or '').strip().upper()
+        for r in db.session.query(SueloLecturaConductividad.producto_maestro).distinct().all()
+        if r[0]
+    })
+    prods_tens = sorted({
+        (r[0] or '').strip().upper()
+        for r in db.session.query(SueloLecturaTensiometro.producto_maestro).distinct().all()
+        if r[0]
+    })
+    zonas_cond = {
+        (r[0] or '').strip()
+        for r in db.session.query(SueloLecturaConductividad.zona).distinct().all()
+        if r[0]
+    }
+    zonas_tens = {
+        (r[0] or '').strip()
+        for r in db.session.query(SueloLecturaTensiometro.zona).distinct().all()
+        if r[0]
+    }
+    bloques_tens = sorted({
+        (r[0] or '').strip()
+        for r in db.session.query(SueloLecturaTensiometro.codigo_bloque).distinct().all()
+        if r[0]
+    })
+    sems_tens = sorted(
+        {
+            (r[0] or '').strip()
+            for r in db.session.query(SueloLecturaTensiometro.semana).distinct().all()
+            if r[0]
+        },
+        reverse=True,
+    )
+
+    return jsonify({
+        'ok': True,
+        'parametro': param,
+        'ultima_semana_global': sems_all[-1] if sems_all else '',
+        'items': items,
+        'meta': {
+            'productos_cond': prods_cond,
+            'productos_tens': prods_tens,
+            'zonas': sorted(zonas_cond | zonas_tens),
+            'bloques_tens': bloques_tens,
+            'semanas_tens': sems_tens,
+        },
+    })
+
+
 @suelo_riego_bp.route('/api/importar/tensiometros-excel', methods=['POST'])
 @login_required
 def api_importar_tensiometros_excel():

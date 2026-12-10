@@ -45,14 +45,38 @@ DIAS_CORTO_ES = {
 def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> dict:
     """
     Obtiene precipitación (mm) y evapotranspiración/evaporación (mm) para (semana, dia):
-    1) Prioriza la Estación Meteorológica nativa en PostgreSQL (`weather_readings`).
-    2) Si no hay lecturas de estación para esa fecha, recurre a `riego_clima_diario`.
+    1) Para hoy y últimos 14 días: consulta el acumulado diario EXACTO nativo de Davis
+       WeatherLink (`/historic/` -> suma horaria de `et` × 25.4 + lluvia diaria, con caché).
+    2) Si la fecha es más antigua o no hay conexión WeatherLink: usa `weather_readings`
+       en PostgreSQL (`MAX(et_day_mm)` o FAO-56).
+    3) Fallback final: `riego_clima_diario`.
     """
     dia_n = normalizar_dia(dia)
     fecha_obj = yyww_dia_to_fecha(int(semana), dia_n)
     elev = STATION_ELEVATION_M.get(station_key, 2650.0)
 
-    # 1. Estación meteorológica nativa en PostgreSQL
+    # 1. Acumulado nativo Davis WeatherLink (idéntico a la app oficial de WeatherLink)
+    try:
+        hoy_ec = get_local_today()
+        dias_diff = (hoy_ec - fecha_obj).days
+        if 0 <= dias_diff <= 14:
+            from app.modules.estacion_meteorologica.services.weather_service import get_weatherlink_client
+            wl_client, _ = get_weatherlink_client(station_key)
+            if wl_client:
+                native = wl_client.get_native_daily_clima(fecha_obj)
+                if native and (native.get('et_mm') is not None or native.get('rain_mm') is not None):
+                    prec = round(max(0.0, float(native.get('rain_mm') or 0.0)), 2)
+                    evap = round(max(0.0, float(native.get('et_mm') or 0.0)), 2)
+                    return {
+                        'fecha': fecha_obj.isoformat(),
+                        'precipitacion_mm': prec,
+                        'evaporacion_mm': evap,
+                        'fuente_clima': 'WEATHERLINK_DAVIS',
+                    }
+    except Exception:
+        pass
+
+    # 2. Estación meteorológica nativa en PostgreSQL
     try:
         row = db.session.execute(
             text(

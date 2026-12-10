@@ -1903,3 +1903,168 @@ def exportar_excel(pk=None):
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={'Content-Disposition': f'attachment; filename="{filename}"'},
     )
+
+
+@recepcion_planta_bp.route('/api/resumen-gerencial')
+@login_required
+def api_resumen_gerencial():
+    """
+    Resumen ejecutivo de Calidad de Planta para el Dashboard Gerencial:
+    KPIs + Dona de distribución por volumen + Pareto 80/20 de defectos +
+    Radar de parámetros (semana/período seleccionado vs semana anterior).
+    """
+    semana_req = (request.args.get('semana') or 'TODAS').strip().upper()
+
+    guias = (
+        RecepcionGuia.query
+        .filter(RecepcionGuia.estado_flujo.in_(['COMPLETADA', 'CERRADA']))
+        .order_by(RecepcionGuia.semana.desc(), RecepcionGuia.id.desc())
+        .all()
+    )
+
+    semanas_disp = sorted({(g.semana or '').strip() for g in guias if g.semana}, reverse=True)
+    semana_sel = semana_req if (semana_req != 'TODAS' and semana_req in semanas_disp) else 'TODAS'
+
+    def _pct_variedad(v):
+        params = list(v.parametros or [])
+        if params:
+            suma = 0
+            for p in params:
+                pts = int(p.puntaje or 3)
+                suma += pts if 1 <= pts <= 3 else 3
+            return (suma / (len(params) * 3.0)) * 100.0
+        if v.porcentaje_calidad is not None:
+            return float(v.porcentaje_calidad)
+        return 100.0
+
+    # Acumular radar por semana para comparativo con semana anterior
+    param_por_sem = {}
+    for g in guias:
+        sk = (g.semana or '').strip()
+        if not sk:
+            continue
+        if sk not in param_por_sem:
+            param_por_sem[sk] = {}
+        for v in (g.variedades or []):
+            for p in (v.parametros or []):
+                pn = (p.nombre_parametro or 'Parámetro').strip()
+                pts = int(p.puntaje or 3)
+                pts = pts if 1 <= pts <= 3 else 3
+                if pn not in param_por_sem[sk]:
+                    param_por_sem[sk][pn] = {'sum': 0, 'cnt': 0}
+                param_por_sem[sk][pn]['sum'] += pts
+                param_por_sem[sk][pn]['cnt'] += 1
+
+    guias_filt = [g for g in guias if semana_sel == 'TODAS' or (g.semana or '').strip() == semana_sel]
+
+    total_plantas = 0
+    total_muestreadas = 0
+    suma_pond = 0.0
+    plantas_calif = 0
+    suma_simple = 0.0
+    cnt_simple = 0
+    pms_set = set()
+    vars_set = set()
+    dist_vol = {'optimo': 0, 'regular': 0, 'grave': 0}
+    def_map = {}
+    param_actual = {}
+
+    for g in guias_filt:
+        pm = (g.producto_maestro or 'GENERAL').strip().upper()
+        pms_set.add(pm)
+        total_plantas += int(g.total_plantas_recibidas or 0)
+        total_muestreadas += int(g.total_plantas_muestreadas or 0)
+
+        for v in (g.variedades or []):
+            vn = (v.variedad or 'SIN VARIEDAD').strip()
+            vars_set.add(f'{pm}::{vn}')
+            v_pl = int(v.plantas_recibidas or 0)
+            v_pct = _pct_variedad(v)
+            if v_pl > 0:
+                suma_pond += (v_pct * v_pl)
+                plantas_calif += v_pl
+            suma_simple += v_pct
+            cnt_simple += 1
+
+            peso = v_pl if v_pl > 0 else 1
+            if v_pct >= 86.6:
+                dist_vol['optimo'] += peso
+            elif v_pct >= 61.6:
+                dist_vol['regular'] += peso
+            else:
+                dist_vol['grave'] += peso
+
+            for p in (v.parametros or []):
+                pn = (p.nombre_parametro or 'Parámetro').strip()
+                pts = int(p.puntaje or 3)
+                pts = pts if 1 <= pts <= 3 else 3
+                pl_af = int(p.plantas_afectadas or 0)
+
+                if pn not in param_actual:
+                    param_actual[pn] = {'sum': 0, 'cnt': 0}
+                param_actual[pn]['sum'] += pts
+                param_actual[pn]['cnt'] += 1
+
+                if pts < 3 or pl_af > 0:
+                    if pn not in def_map:
+                        def_map[pn] = {'nombre': pn, 'plantas_afectadas': 0, 'incidencias': 0}
+                    def_map[pn]['plantas_afectadas'] += pl_af
+                    def_map[pn]['incidencias'] += 1
+
+    calidad_global = round(
+        (suma_pond / plantas_calif) if plantas_calif > 0 else ((suma_simple / cnt_simple) if cnt_simple > 0 else 0.0),
+        1,
+    )
+    pct_muestreo = round((total_muestreadas / total_plantas) * 100.0, 1) if total_plantas > 0 else 0.0
+
+    pareto = sorted(
+        def_map.values(),
+        key=lambda x: (-x['plantas_afectadas'], -x['incidencias'], x['nombre']),
+    )
+
+    # Radar: semana anterior para comparativo
+    sems_asc = sorted(param_por_sem.keys())
+    sem_prev = ''
+    if semana_sel != 'TODAS' and semana_sel in sems_asc:
+        idx = sems_asc.index(semana_sel)
+        if idx > 0:
+            sem_prev = sems_asc[idx - 1]
+    elif len(sems_asc) >= 2:
+        sem_prev = sems_asc[-2]
+
+    param_nombres = sorted(param_actual.keys())
+    radar_actual = [
+        round((param_actual[n]['sum'] / (param_actual[n]['cnt'] * 3.0)) * 100.0, 1)
+        for n in param_nombres
+    ]
+    radar_prev = []
+    if sem_prev and sem_prev in param_por_sem:
+        mp = param_por_sem[sem_prev]
+        radar_prev = [
+            round((mp[n]['sum'] / (mp[n]['cnt'] * 3.0)) * 100.0, 1) if (n in mp and mp[n]['cnt'] > 0) else None
+            for n in param_nombres
+        ]
+
+    return jsonify({
+        'ok': True,
+        'semana_seleccionada': semana_sel,
+        'semanas_disponibles': semanas_disp,
+        'kpis': {
+            'calidad_global': calidad_global,
+            'total_plantas': total_plantas,
+            'total_muestreadas': total_muestreadas,
+            'pct_muestreo': pct_muestreo,
+            'total_productos': len(pms_set),
+            'total_variedades': len(vars_set),
+            'total_guias': len(guias_filt),
+        },
+        'distribucion_volumen': dist_vol,
+        'pareto': pareto,
+        'radar': {
+            'labels': param_nombres,
+            'actual': radar_actual,
+            'actual_label': f'Sem {semana_sel}' if semana_sel != 'TODAS' else 'Todas las Semanas',
+            'anterior': radar_prev,
+            'anterior_label': f'Sem Anterior ({sem_prev})' if sem_prev else '',
+        },
+    })

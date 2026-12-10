@@ -852,11 +852,117 @@
     .rev-hdr-mayor { background: #EF4444 !important; color: #FFFFFF !important; font-weight: 800; }
     .rev-hdr-cols th { background: #A7F3D0 !important; color: #064E3B !important; font-weight: 800; text-transform: uppercase; font-size: 0.74rem; text-align: center; }
     .rev-cell-val { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 800; }
-    .sem-dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.22); }
+    .sem-dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.22); box-shadow: inset 0 1px 2px rgba(255,255,255,0.45); }
     .sem-ROJO { background: #DC2626; }
     .sem-AMARILLO { background: #F59E0B; }
     .sem-VERDE { background: #10B981; }
     .sem-AZUL { background: #0284C7; }
+    .sem-GRIS, .sem-SIN_IDEAL { background: #94A3B8; }
+
+    /* Tabla Semanal de Conductividades por Producto / Variedad / Día */
+    .cond-mat-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        background: #FFFFFF;
+    }
+    .cond-mat-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+        min-width: 520px;
+    }
+    .cond-mat-table thead th {
+        background: #0F172A;
+        color: #F8FAFC;
+        font-weight: 800;
+        font-size: 0.74rem;
+        padding: 8px 8px;
+        border-right: 1px solid #334155;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    .cond-mat-table thead th.cm-day-active {
+        background: #064E3B;
+        color: #ECFDF5;
+    }
+    .cond-mat-table thead th.cm-col-prom {
+        background: #1E293B;
+        color: #FDE047;
+    }
+    .cond-mat-table tbody td {
+        padding: 7px 8px;
+        border-top: 1px solid #E2E8F0;
+        border-right: 1px solid #E2E8F0;
+        vertical-align: middle;
+        text-align: center;
+    }
+    .cond-mat-table tbody tr:hover td {
+        background: #F8FAFC;
+    }
+    .cond-mat-table th.cm-sticky-prod,
+    .cond-mat-table td.cm-sticky-prod {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        text-align: left;
+        min-width: 120px;
+        max-width: 155px;
+    }
+    .cond-mat-table th.cm-sticky-var,
+    .cond-mat-table td.cm-sticky-var {
+        position: sticky;
+        left: 120px;
+        z-index: 2;
+        text-align: left;
+        min-width: 145px;
+        max-width: 190px;
+        border-right: 2px solid #CBD5E1;
+    }
+    .cond-mat-table thead th.cm-sticky-prod,
+    .cond-mat-table thead th.cm-sticky-var {
+        z-index: 4;
+        background: #0F172A;
+    }
+    .cond-mat-table tbody td.cm-sticky-prod,
+    .cond-mat-table tbody td.cm-sticky-var {
+        background: #FFFFFF;
+    }
+    .cond-mat-table tbody tr:hover td.cm-sticky-prod,
+    .cond-mat-table tbody tr:hover td.cm-sticky-var {
+        background: #F1F5F9;
+    }
+    .cm-cell-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.79rem;
+        white-space: nowrap;
+        cursor: default;
+    }
+    .cm-cell-VERDE { background: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; }
+    .cm-cell-AMARILLO { background: #FFFBEB; color: #92400E; border: 1px solid #FCD34D; }
+    .cm-cell-ROJO { background: #FEF2F2; color: #991B1B; border: 1px solid #FCA5A5; }
+    .cm-cell-SIN_IDEAL { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
+    .cm-cell-n {
+        display: block;
+        font-size: 0.66rem;
+        color: #64748B;
+        font-weight: 600;
+        margin-top: 2px;
+    }
+    @media (max-width: 768px) {
+        .cond-mat-table th.cm-sticky-prod,
+        .cond-mat-table td.cm-sticky-prod { min-width: 96px; max-width: 112px; font-size: 0.72rem; }
+        .cond-mat-table th.cm-sticky-var,
+        .cond-mat-table td.cm-sticky-var { left: 96px; min-width: 115px; max-width: 138px; font-size: 0.72rem; }
+    }
     .rev-subtab-wrap { display: inline-flex; background: #E2E8F0; padding: 3px; border-radius: 9px; gap: 3px; }
     .rev-subtab-btn { border: none; background: transparent; color: #475569; font-weight: 700; font-size: 0.82rem; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
     .rev-subtab-btn.active { background: #0F172A; color: #FFFFFF; box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
@@ -2201,6 +2307,38 @@
                             🌧️ Lluvia 0.00 · 💧 Goteros 0.00 · 🚿 Caminos 0.00 mm
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla Semanal por Producto, Variedad y Día con Semáforo vs Ideales (Solo Conductividades) -->
+        <div class="sr-card mb-3" id="card-cond-matriz-diaria">
+            <div class="sr-card-header bg-light">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold mb-0" id="cond-mat-titulo">📅 Promedio por Producto, Variedad y Día · CE (mS/cm)</h6>
+                        <span class="badge bg-dark" id="cond-mat-sem-badge">Sem —</span>
+                        <span id="cond-mat-resumen-bolas" class="d-inline-flex align-items-center gap-2 small fw-bold"></span>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Semáforo contra rango ideal:
+                        <span class="ms-1"><span class="sem-dot sem-VERDE align-middle"></span> En parámetro ideal</span>
+                        <span class="ms-2"><span class="sem-dot sem-AMARILLO align-middle"></span> Fuera pero cerca</span>
+                        <span class="ms-2"><span class="sem-dot sem-ROJO align-middle"></span> Desfasado de la meta</span>
+                        <span class="ms-2"><span class="sem-dot sem-GRIS align-middle"></span> Sin ideal</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaMatrizCond(-1)" title="Semana anterior">◀</button>
+                    <select id="cond-mat-semana" class="form-select form-select-sm fw-bold" style="width: auto; min-width: 118px;" onchange="cargarMatrizSemanalConductividades(this.value)">
+                        <option value="">Sem —</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaMatrizCond(1)" title="Semana siguiente">▶</button>
+                </div>
+            </div>
+            <div class="sr-card-body p-2 p-md-3">
+                <div id="cond-mat-contenedor">
+                    <div class="text-center py-4 text-muted small">Cargando tabla semanal por producto y variedad...</div>
                 </div>
             </div>
         </div>
@@ -4020,6 +4158,8 @@ function cambiarModoDashboard(modo) {
     if (dpvBadge) dpvBadge.classList.toggle('d-none', esCond);
     const granTog = document.getElementById('dash-gran-toggle');
     if (granTog) granTog.classList.toggle('d-none', esCond);
+    const cardMatCond = document.getElementById('card-cond-matriz-diaria');
+    if (cardMatCond) cardMatCond.classList.toggle('d-none', !esCond);
 
     // Mantener selección múltiple válida para el modo activo (por defecto GYPSOPHILA)
     asegurarPmPorDefectoDashboard();
@@ -4865,6 +5005,158 @@ async function cargarDashboard() {
     renderizarGraficosDashboard();
     construirCabeceraYFiltrosDetalle(false);
     cargarDetalleDashboard(true);
+    if (DASH_MODO === 'CONDUCTIVIDADES') {
+        cargarMatrizSemanalConductividades();
+    }
+}
+
+let COND_MATRIZ_SEMANAS = [];
+
+function moverSemanaMatrizCond(delta) {
+    if (!COND_MATRIZ_SEMANAS || !COND_MATRIZ_SEMANAS.length) return;
+    const sel = document.getElementById('cond-mat-semana');
+    if (!sel) return;
+    // COND_MATRIZ_SEMANAS viene ordenada descendente (0 = más reciente)
+    let idx = COND_MATRIZ_SEMANAS.indexOf(sel.value);
+    if (idx < 0) idx = 0;
+    // delta = -1 -> semana anterior (idx + 1); delta = +1 -> semana siguiente (idx - 1)
+    const nuevoIdx = Math.min(COND_MATRIZ_SEMANAS.length - 1, Math.max(0, idx - delta));
+    const nuevaSem = COND_MATRIZ_SEMANAS[nuevoIdx];
+    sel.value = nuevaSem;
+    cargarMatrizSemanalConductividades(nuevaSem);
+}
+
+async function cargarMatrizSemanalConductividades(semanaForzada = null) {
+    const cont = document.getElementById('cond-mat-contenedor');
+    if (!cont) return;
+
+    const pm = obtenerPmCsvDashboard();
+    const muestrasSel = DASH_MULTI_SEL.muestra || [];
+    const tm = muestrasSel.length ? muestrasSel.join(',') : 'TODOS';
+    const zona = document.getElementById('dash-zona')?.value || 'TODAS';
+    const emin = document.getElementById('dash-edad-min')?.value || '';
+    const emax = document.getElementById('dash-edad-max')?.value || '';
+    const selSemEl = document.getElementById('cond-mat-semana');
+    const semEnviar = semanaForzada !== null ? semanaForzada : (selSemEl?.value || '');
+
+    const nomP = nombreParametroLegible();
+    const titEl = document.getElementById('cond-mat-titulo');
+    if (titEl) titEl.textContent = `📅 Promedio por Producto, Variedad y Día · ${nomP}`;
+
+    const params = new URLSearchParams({
+        parametro: DASH_PARAM,
+        producto_maestro: pm,
+        tipo_muestra: tm,
+        zona: zona,
+    });
+    if (semEnviar) params.set('semana', semEnviar);
+    if (emin !== '') params.set('edad_min', emin);
+    if (emax !== '') params.set('edad_max', emax);
+
+    try {
+        const resp = await fetch(`/suelo-riego/api/conductividades/matriz-semanal?${params.toString()}`);
+        const data = await resp.json();
+        if (!data.ok) return;
+
+        COND_MATRIZ_SEMANAS = data.semanas_disponibles || [];
+        if (selSemEl) {
+            if (COND_MATRIZ_SEMANAS.length) {
+                selSemEl.innerHTML = COND_MATRIZ_SEMANAS.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
+                selSemEl.value = data.semana_activa || COND_MATRIZ_SEMANAS[0];
+            } else {
+                selSemEl.innerHTML = '<option value="">Sin datos</option>';
+            }
+        }
+        const badgeSem = document.getElementById('cond-mat-sem-badge');
+        if (badgeSem) badgeSem.textContent = data.semana_activa ? `Sem ${data.semana_activa}` : 'Sin semana';
+
+        const cs = data.conteo_semaforo || {};
+        const resBolas = document.getElementById('cond-mat-resumen-bolas');
+        if (resBolas) {
+            resBolas.innerHTML = `
+                <span class="badge bg-success-subtle text-success border border-success-subtle"><span class="sem-dot sem-VERDE align-middle me-1" style="width:9px;height:9px;"></span>${cs.VERDE || 0}</span>
+                <span class="badge bg-warning-subtle text-dark border border-warning-subtle"><span class="sem-dot sem-AMARILLO align-middle me-1" style="width:9px;height:9px;"></span>${cs.AMARILLO || 0}</span>
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><span class="sem-dot sem-ROJO align-middle me-1" style="width:9px;height:9px;"></span>${cs.ROJO || 0}</span>
+            `;
+        }
+
+        const filas = data.filas || [];
+        const dias = (data.dias || []).filter(d => d.tiene_datos);
+        if (!filas.length || !dias.length) {
+            cont.innerHTML = `<div class="text-center py-4 text-muted small">Sin lecturas de <strong>${nomP}</strong> para los filtros seleccionados en esta semana.</div>`;
+            return;
+        }
+
+        const fmtVal = (v) => {
+            if (v == null) return '—';
+            const num = Number(v);
+            return (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3') ? num.toFixed(1) : num.toFixed(2);
+        };
+        const fmtIdeal = (lo, hi) => {
+            if (lo == null && hi == null) return '<span class="text-muted">—</span>';
+            return `<span class="badge bg-light text-dark border fw-bold" style="font-size:0.72rem;">${lo != null ? fmtVal(lo) : '—'} – ${hi != null ? fmtVal(hi) : '—'}</span>`;
+        };
+        const renderCelda = (cell, lo, hi) => {
+            if (!cell || cell.val == null) return '<span class="text-muted" style="opacity:0.4;">—</span>';
+            const st = cell.semaforo || 'SIN_IDEAL';
+            const idealTxt = (lo != null || hi != null) ? `${lo ?? '—'}–${hi ?? '—'}` : 'Sin ideal';
+            const blqTxt = (cell.bloques && cell.bloques.length) ? ` · Bloques: ${cell.bloques.join(', ')}` : '';
+            const tip = `${nomP}: ${fmtVal(cell.val)} (${cell.n} lect.${blqTxt}) · Ideal: ${idealTxt} · ${cell.etiqueta || ''}`;
+            return `
+                <span class="cm-cell-pill cm-cell-${st}" title="${tip.replace(/"/g, '&quot;')}">
+                    <span class="sem-dot sem-${st}"></span>
+                    <span>${fmtVal(cell.val)}</span>
+                </span>
+                ${cell.n > 1 ? `<span class="cm-cell-n">${cell.n} lect.</span>` : ''}
+            `;
+        };
+
+        const thDias = dias.map(d => `
+            <th class="${d.tiene_datos ? 'cm-day-active' : ''}">
+                <div>${d.nombre}</div>
+                ${d.fecha_corta ? `<div style="font-size:0.65rem; font-weight:600; opacity:0.8;">${d.fecha_corta}</div>` : ''}
+            </th>
+        `).join('');
+
+        const bodyRows = filas.map(fl => {
+            const tdsDia = dias.map(d => {
+                const cell = fl.dias ? fl.dias[String(d.idx)] : null;
+                return `<td>${renderCelda(cell, fl.ideal_min, fl.ideal_max)}</td>`;
+            }).join('');
+            const promCell = renderCelda(fl.promedio_semana, fl.ideal_min, fl.ideal_max);
+            return `
+                <tr>
+                    <td class="cm-sticky-prod fw-bold text-dark">🌿 ${fl.producto_maestro}</td>
+                    <td class="cm-sticky-var fw-semibold text-secondary">
+                        ${fl.variedad}
+                        ${fl.edad_prom != null ? `<div style="font-size:0.67rem; color:#64748B;">Edad prom: ${fl.edad_prom} sem</div>` : ''}
+                    </td>
+                    <td>${fmtIdeal(fl.ideal_min, fl.ideal_max)}</td>
+                    ${tdsDia}
+                    <td style="background:#F8FAFC; border-left:2px solid #CBD5E1;">${promCell}</td>
+                </tr>
+            `;
+        }).join('');
+
+        cont.innerHTML = `
+            <div class="cond-mat-wrap">
+                <table class="cond-mat-table">
+                    <thead>
+                        <tr>
+                            <th class="cm-sticky-prod">Producto</th>
+                            <th class="cm-sticky-var">Variedad</th>
+                            <th>Ideal</th>
+                            ${thDias}
+                            <th class="cm-col-prom">Prom. Sem</th>
+                        </tr>
+                    </thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>
+        `;
+    } catch (err) {
+        cont.innerHTML = '<div class="text-center py-3 text-danger small">Error cargando tabla semanal de conductividades.</div>';
+    }
 }
 
 function renderizarGraficosDashboard() {

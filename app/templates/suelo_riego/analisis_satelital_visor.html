@@ -1737,7 +1737,11 @@
                 <span class="badge ${getCropBadge(p.cultivo)}">${p.cultivo || 'Sin datos'}</span>
               </h6>
               <hr class="my-1">
-              <strong>Camas:</strong> ${p.camas_activas || 0} de ${p.camas_total || 0} activas (${p.pct_activa || 0}%)<br>
+              <strong>Camas:</strong> ${p.camas_activas || 0} de ${p.camas_total || 0} activas (${p.pct_activa || 0}%)
+              <div style="font-size:0.75rem; color:#cbd5e1; margin:2px 0;">
+                🌱 Siembra: <strong>${p.camas_siembra || 0}</strong> · ✂️ Poda: <strong>${p.camas_poda || 0}</strong> · ⬜ Vacías: <strong>${p.camas_vacias || 0}</strong>${p.edad_semanas_erp != null ? ` · ⏳ Edad prom: <strong>${p.edad_semanas_erp} sem</strong>` : ''}
+              </div>
+              ${p.variedad_resumen && p.variedad_resumen !== 'VACIO / TUMBA' ? `<strong>Variedad(es):</strong> <span class="text-info">${p.variedad_resumen}</span><br>` : ''}
               <strong>Estado Agronómico:</strong> <span class="text-warning">${p.categoria_agronomica || '--'}</span><br>
               <strong>Área:</strong> ${p.area_m2} m² (${p.area_ha} ha) | <strong>Técnico:</strong> Técnico ${p.tecnico}<br>
               <hr class="my-1">

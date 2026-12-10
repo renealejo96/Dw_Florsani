@@ -69,6 +69,242 @@
         text-transform: uppercase;
         font-weight: 700;
     }
+
+    /* === MONITOR SUELO & RIEGO (CONDUCTIVIDADES + TENSIOMETRÍA) + FULLSCREEN === */
+    .ger-sr-switch {
+        display: inline-flex;
+        background: #e2e8f0;
+        padding: 3px;
+        border-radius: 10px;
+        gap: 3px;
+    }
+    .ger-sr-sw-btn {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-weight: 800;
+        font-size: 0.78rem;
+        padding: 5px 11px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .ger-sr-sw-btn.active {
+        background: #0f172a;
+        color: #ffffff;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+    }
+    .ger-param-pill {
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-weight: 700;
+        font-size: 0.74rem;
+        padding: 3px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .ger-param-pill:hover { border-color: #059669; color: #059669; }
+    .ger-param-pill.active {
+        background: #059669;
+        border-color: #059669;
+        color: #ffffff;
+    }
+    .ger-multi-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        height: 30px;
+        padding: 0 9px;
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #1e293b;
+        cursor: pointer;
+        max-width: 190px;
+    }
+    .ger-multi-btn.active {
+        border-color: #059669;
+        background: #ecfdf5;
+        color: #065f46;
+    }
+    .ger-multi-btn .gm-lbl {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ger-multi-popover {
+        position: fixed;
+        z-index: 2350;
+        width: 265px;
+        max-width: calc(100vw - 16px);
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 12px;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.26);
+        display: none;
+        overflow: hidden;
+        font-size: 0.8rem;
+    }
+    .ger-multi-popover.open { display: block; }
+    .ger-multi-pop-head {
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 7px 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 800;
+    }
+    .ger-multi-pop-body { padding: 8px 10px; }
+    .ger-multi-pop-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+    .ger-multi-chk-item {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 6px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 600;
+        user-select: none;
+    }
+    .ger-multi-chk-item:hover { background: #f1f5f9; }
+    .ger-multi-pop-foot {
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        padding: 6px 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    /* Fullscreen del gráfico Suelo & Riego */
+    .ger-fs-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(3px);
+        z-index: 2190;
+        display: none;
+    }
+    .ger-fs-backdrop.open { display: block; }
+    .ger-sr-card.chart-fullscreen {
+        position: fixed !important;
+        inset: 14px !important;
+        z-index: 2200 !important;
+        margin: 0 !important;
+        height: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45) !important;
+        border-radius: 14px !important;
+    }
+    .ger-sr-card.chart-fullscreen .ger-sr-canvas-wrap {
+        flex: 1 1 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+    }
+    .ger-fs-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 7px;
+        padding: 7px 10px;
+        margin-bottom: 8px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+    }
+    .ger-sr-card.chart-fullscreen .ger-fs-toolbar {
+        background: #f1f5f9;
+        padding: 9px 12px;
+    }
+
+    /* Barra de recorrido / Zoom Slider estilo Power BI */
+    .ger-pbi-scroll-wrap {
+        padding: 6px 8px 2px;
+        margin-top: 6px;
+        border-top: 1px solid #e2e8f0;
+        user-select: none;
+        touch-action: none;
+    }
+    .ger-pbi-scroll-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 4px;
+    }
+    .ger-pbi-track {
+        position: relative;
+        height: 14px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+    .ger-pbi-thumb {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: linear-gradient(90deg, #0ea5e9, #059669);
+        border-radius: 999px;
+        cursor: grab;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        min-width: 24px;
+    }
+    .ger-pbi-handle {
+        width: 10px;
+        height: 10px;
+        margin: 0 2px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        cursor: ew-resize;
+    }
+
+    /* Semáforo cuadro Conductividades por Producto Maestro */
+    .ger-sem-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+        border: 1px solid rgba(0,0,0,0.2);
+    }
+    .ger-sem-VERDE { background: #10b981; }
+    .ger-sem-AMARILLO { background: #f59e0b; }
+    .ger-sem-ROJO { background: #dc2626; }
+    .ger-sem-SIN_IDEAL { background: #94a3b8; }
+    .ger-pm-row { cursor: pointer; transition: background 0.12s ease; }
+    .ger-pm-row:hover { background: #f0fdf4 !important; }
+    .ger-pm-row.is-selected { background: #dcfce7 !important; }
+
+    /* Calidad de Planta: Dona + Leyenda */
+    .ger-dona-wrap {
+        position: relative;
+        width: 185px;
+        height: 185px;
+        margin: 0 auto;
+    }
+    .ger-dona-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        text-align: center;
+    }
 </style>
 {% endblock %}
 
@@ -487,7 +723,240 @@
             </div>
         </div>
     </div>
+
+    <!-- ================================================================== -->
+    <!-- BENTO SECTION: SUELO & RIEGO (CONDUCTIVIDADES + TENSIOMETRÍA)      -->
+    <!-- ================================================================== -->
+    <div id="ger-sr-fs-backdrop" class="ger-fs-backdrop" onclick="gerToggleFsSR(false)"></div>
+    <div class="row g-3 mb-4">
+        <!-- Gráfico Unificado (8 cols): Conductividades & Tensiometría con Fullscreen, Zoom/Pan y Multi-Filtros -->
+        <div class="col-12 col-lg-8">
+            <div class="chart-bento-card ger-sr-card d-flex flex-column" id="ger-sr-chart-card">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2 pb-2 border-bottom">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="ger-sr-switch">
+                                <button type="button" class="ger-sr-sw-btn active" id="ger-sw-cond" onclick="gerCambiarModoSR('CONDUCTIVIDADES')">
+                                    ⚡ Conductividades
+                                </button>
+                                <button type="button" class="ger-sr-sw-btn" id="ger-sw-tens" onclick="gerCambiarModoSR('TENSIOMETROS')">
+                                    💧 Tensiometría
+                                </button>
+                            </div>
+                            <!-- Parámetros rápidos Conductividades -->
+                            <div class="d-flex align-items-center gap-1 flex-wrap" id="ger-sr-cond-pills">
+                                <button type="button" class="ger-param-pill active" data-param="ce" onclick="gerSelParamSR('ce')">⚡ CE</button>
+                                <button type="button" class="ger-param-pill" data-param="ph" onclick="gerSelParamSR('ph')">🧪 pH</button>
+                                <button type="button" class="ger-param-pill" data-param="nho2" onclick="gerSelParamSR('nho2')">🧬 NHO2</button>
+                                <button type="button" class="ger-param-pill" data-param="nho3" onclick="gerSelParamSR('nho3')">🌿 NHO3</button>
+                            </div>
+                            <!-- Granularidad rápida Tensiometría -->
+                            <div class="btn-group btn-group-sm d-none" id="ger-sr-tens-gran" role="group">
+                                <button type="button" class="btn btn-dark fw-bold py-0 px-2" id="ger-btn-gran-dia" onclick="gerCambiarGranTens('DIA')" style="font-size:0.74rem;">📅 Día</button>
+                                <button type="button" class="btn btn-outline-dark fw-semibold py-0 px-2" id="ger-btn-gran-sem" onclick="gerCambiarGranTens('SEMANA')" style="font-size:0.74rem;">📆 Sem</button>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-1" id="ger-sr-subtitulo">
+                            Cargando evolución de Conductividades y precipitación...
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-success fw-bold py-0 px-2" id="ger-btn-tool-zoom" onclick="gerCambiarHerramientaSR('ZOOM')" style="font-size:0.74rem;">🔍 Zoom</button>
+                            <button type="button" class="btn btn-outline-success fw-semibold py-0 px-2" id="ger-btn-tool-pan" onclick="gerCambiarHerramientaSR('PAN')" style="font-size:0.74rem;">✋ Mover</button>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-0 px-2" onclick="gerResetZoomSR()" style="font-size:0.74rem;" title="Restablecer zoom">🔄 Reset</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-0 px-2" id="ger-btn-fs-sr" onclick="gerToggleFsSR()" style="font-size:0.74rem;" title="Ver gráfico en pantalla completa">⛶ Ampliar</button>
+                        <span class="badge bg-warning-subtle text-dark border fw-bold d-none" id="ger-sr-ce-badge" style="font-size:0.7rem;">⚡ CE: —</span>
+                        <span class="badge bg-info-subtle text-primary border fw-bold" id="ger-sr-lluvia-badge" style="font-size:0.7rem;">🌧️ 0.0 mm</span>
+                    </div>
+                </div>
+
+                <!-- Barra completa de filtros (visible en normal y en Pantalla Completa: igual al módulo Suelo & Riego) -->
+                <div class="ger-fs-toolbar" id="ger-sr-fs-toolbar">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" id="ger-fs-pm-btn" class="ger-multi-btn" style="min-width:140px;" onclick="gerAbrirMultiPopSR(event, 'pm')" title="Filtrar uno o varios cultivos">
+                            <span class="gm-lbl" id="ger-fs-pm-lbl">🌿 Productos: Todos</span>
+                            <span>▾</span>
+                        </button>
+                        <!-- Tipo de Muestra (solo Conductividades, arranca en Sonda) -->
+                        <button type="button" id="ger-fs-muestra-btn" class="ger-multi-btn active" onclick="gerAbrirMultiPopSR(event, 'muestra')" title="Tipo de Muestra (por defecto Sonda)">
+                            <span class="gm-lbl" id="ger-fs-muestra-lbl">🧪 Sonda</span>
+                            <span>▾</span>
+                        </button>
+                        <!-- Extras solo en Tensiometría: Bloque, Profundidad (múltiple), Semana (múltiple) -->
+                        <div class="d-none align-items-center gap-2 flex-wrap" id="ger-fs-tens-extra">
+                            <select id="ger-fs-bloque" class="form-select form-select-sm fw-semibold" style="width:auto; min-width:105px; height:30px; font-size:0.75rem;" onchange="gerOnFiltroSR()" title="Filtrar por Bloque">
+                                <option value="TODOS">🧱 Bloques</option>
+                            </select>
+                            <button type="button" id="ger-fs-prof-btn" class="ger-multi-btn" onclick="gerAbrirMultiPopSR(event, 'prof')" title="Filtrar por Profundidad (15/20/40/60 cm)">
+                                <span class="gm-lbl" id="ger-fs-prof-lbl">📏 Prof: Todas</span>
+                                <span>▾</span>
+                            </button>
+                            <button type="button" id="ger-fs-sem-btn" class="ger-multi-btn" onclick="gerAbrirMultiPopSR(event, 'semana')" title="Filtrar semanas específicas">
+                                <span class="gm-lbl" id="ger-fs-sem-lbl">📅 Sem: Todas</span>
+                                <span>▾</span>
+                            </button>
+                        </div>
+                        <select id="ger-fs-zona" class="form-select form-select-sm fw-semibold" style="width:auto; min-width:110px; height:30px; font-size:0.75rem;" onchange="gerOnFiltroSR()" title="Filtrar por Zona">
+                            <option value="TODAS">📍 Zonas</option>
+                        </select>
+                        <select id="ger-fs-ultimas" class="form-select form-select-sm fw-semibold" style="width:auto; height:30px; font-size:0.75rem;" onchange="gerOnVentanaChangeSR()" title="Ventana de semanas">
+                            <option value="4">4 sem</option>
+                            <option value="8">8 sem</option>
+                            <option value="16" selected>16 sem</option>
+                            <option value="26">26 sem</option>
+                            <option value="0">Histórico</option>
+                        </select>
+                        <div class="input-group input-group-sm" style="width:142px; height:30px;" title="Rango de edad de planta (semanas)">
+                            <span class="input-group-text px-1 fw-bold" style="font-size:0.7rem;">🌱</span>
+                            <input type="number" id="ger-fs-emin" class="form-control px-1 text-center" min="0" placeholder="Min" style="font-size:0.73rem;" onchange="gerOnFiltroSR()">
+                            <span class="input-group-text px-1" style="font-size:0.7rem;">-</span>
+                            <input type="number" id="ger-fs-emax" class="form-control px-1 text-center" min="0" placeholder="Max" style="font-size:0.73rem;" onchange="gerOnFiltroSR()">
+                        </div>
+                    </div>
+                    <div class="form-check form-switch mb-0 d-flex align-items-center gap-1" title="Separar líneas por Tipo de Muestra o Profundidad">
+                        <input class="form-check-input m-0" type="checkbox" id="ger-sr-comparar" onchange="gerReRenderGraficoSR()">
+                        <label class="form-check-label fw-bold text-secondary" for="ger-sr-comparar" style="font-size:0.72rem; cursor:pointer;" id="ger-sr-comparar-lbl">Comparar</label>
+                    </div>
+                </div>
+
+                <!-- Lienzo del gráfico -->
+                <div class="ger-sr-canvas-wrap position-relative" style="height: 300px; width: 100%;">
+                    <canvas id="ger-sr-canvas"></canvas>
+                </div>
+
+                <!-- Barra inferior de recorrido / Zoom Slider estilo Power BI -->
+                <div class="ger-pbi-scroll-wrap" id="ger-pbi-scrollbar">
+                    <div class="ger-pbi-scroll-meta">
+                        <span id="ger-pbi-ini">—</span>
+                        <span class="text-primary" id="ger-pbi-ventana">↔ Arrastra para zoom o recorre la ventana</span>
+                        <span id="ger-pbi-fin">—</span>
+                    </div>
+                    <div class="ger-pbi-track" id="ger-pbi-track" onpointerdown="gerPbiTrackClick(event)">
+                        <div class="ger-pbi-thumb" id="ger-pbi-thumb" style="left:0%; width:100%;" onpointerdown="gerPbiStartDrag(event, 'move')">
+                            <span class="ger-pbi-handle" onpointerdown="gerPbiStartDrag(event, 'left')"></span>
+                            <span class="ger-pbi-handle" onpointerdown="gerPbiStartDrag(event, 'right')"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cuadro al lado (4 cols): Conductividades Promedio por Producto Maestro -->
+        <div class="col-12 col-lg-4">
+            <div class="chart-bento-card d-flex flex-column" id="ger-cond-pm-card">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2 pb-2 border-bottom">
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark" id="ger-cond-pm-titulo">
+                            ⚡ Conductividad Promedio por Producto
+                        </h6>
+                        <div class="small text-muted" style="font-size:0.73rem;">
+                            <span class="ger-sem-dot ger-sem-VERDE align-middle"></span> Ideal
+                            <span class="ger-sem-dot ger-sem-AMARILLO align-middle ms-1"></span> Cerca
+                            <span class="ger-sem-dot ger-sem-ROJO align-middle ms-1"></span> Desfasado
+                            · Clic para filtrar gráfico
+                        </div>
+                    </div>
+                    <a href="/suelo-riego/dashboard" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold text-nowrap" style="font-size:0.72rem;">
+                        Módulo →
+                    </a>
+                </div>
+                <div class="table-responsive flex-grow-1" style="max-height: 340px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
+                        <thead class="table-light sticky-top text-secondary">
+                            <tr>
+                                <th>Producto</th>
+                                <th class="text-center" id="ger-cond-pm-col-sem">Sem {{ '%02d%02d'|format((selected_year|int) % 100, selected_week_num|int) }}</th>
+                                <th class="text-center">Ideal</th>
+                                <th class="text-end">Lect.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ger-cond-pm-tbody">
+                            <tr><td colspan="4" class="text-center py-4 text-muted">Cargando promedios...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- BENTO SECTION: ASEGURAMIENTO DE CALIDAD DE PLANTA                  -->
+    <!-- ================================================================== -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white" id="ger-calidad-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-3 border-bottom">
+            <div>
+                <h5 class="fw-bold mb-1 text-dark d-flex align-items-center flex-wrap gap-2">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle p-2 rounded-3">
+                        <i class="fa-solid fa-seedling fs-6"></i>
+                    </span>
+                    <span>Aseguramiento de Calidad de Planta (Recepciones)</span>
+                    <span class="badge bg-dark fs-7" id="ger-cal-kpi-pct">—</span>
+                </h5>
+                <p class="text-muted small mb-0" id="ger-cal-kpi-sub">
+                    Distribución de volumen por semáforo, Diagrama de Pareto 80/20 de defectos y Perfil Radial por parámetro.
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <label for="ger-cal-semana" class="small text-secondary fw-bold mb-0">📅 Semana:</label>
+                <select id="ger-cal-semana" class="form-select form-select-sm fw-bold" style="width:auto; min-width:140px;" onchange="gerCargarCalidadPlanta(this.value)">
+                    <option value="TODAS">Todas las Semanas</option>
+                </select>
+                <a href="/recepcion-planta/calidad" class="btn btn-outline-success btn-sm fw-semibold text-nowrap">
+                    <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Abrir Calidad
+                </a>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <!-- 1. Dona de Distribución de Calidad por Volumen -->
+            <div class="col-12 col-lg-4">
+                <div class="border rounded-3 p-3 h-100 bg-light-subtle d-flex flex-column">
+                    <h6 class="fw-bold mb-0 text-dark small">🎯 Distribución de Calidad por Volumen</h6>
+                    <div class="text-muted mb-2" style="font-size:0.72rem;">Proporción real de plantas Óptimas, Regulares y Graves</div>
+                    <div id="ger-cal-dona-wrap" class="flex-grow-1 d-flex flex-column justify-content-center">
+                        <div class="ger-dona-wrap">
+                            <canvas id="ger-cal-dona-canvas"></canvas>
+                            <div class="ger-dona-center">
+                                <div id="ger-cal-dona-val" class="fw-bolder" style="font-size:1.35rem; line-height:1.1;">—</div>
+                                <div id="ger-cal-dona-lbl" class="text-muted fw-bold text-uppercase" style="font-size:0.65rem;">Calidad</div>
+                            </div>
+                        </div>
+                        <div id="ger-cal-dona-leg" class="d-flex flex-column gap-1 mt-2" style="font-size:0.75rem;"></div>
+                    </div>
+                    <div id="ger-cal-dona-vacio" class="text-center py-4 text-muted small d-none">Sin datos calificados.</div>
+                </div>
+            </div>
+
+            <!-- 2. Diagrama de Pareto 80/20 de Defectos -->
+            <div class="col-12 col-lg-4">
+                <div class="border rounded-3 p-3 h-100 bg-light-subtle d-flex flex-column">
+                    <h6 class="fw-bold mb-0 text-dark small">📉 Diagrama de Pareto 80/20 de Defectos</h6>
+                    <div class="text-muted mb-2" id="ger-cal-pareto-sub" style="font-size:0.72rem;">Parámetros que concentran el 80% de las afectaciones</div>
+                    <div id="ger-cal-pareto-wrap" class="position-relative flex-grow-1" style="min-height:230px;">
+                        <canvas id="ger-cal-pareto-canvas"></canvas>
+                    </div>
+                    <div id="ger-cal-pareto-vacio" class="d-none my-auto"></div>
+                </div>
+            </div>
+
+            <!-- 3. Diagrama Radial (Araña) por Parámetro -->
+            <div class="col-12 col-lg-4">
+                <div class="border rounded-3 p-3 h-100 bg-light-subtle d-flex flex-column">
+                    <h6 class="fw-bold mb-0 text-dark small">🕸️ Diagrama Radial por Parámetro</h6>
+                    <div class="text-muted mb-2" id="ger-cal-radar-sub" style="font-size:0.72rem;">Puntaje promedio (0–100%) por criterio técnico</div>
+                    <div id="ger-cal-radar-wrap" class="position-relative flex-grow-1" style="min-height:235px;">
+                        <canvas id="ger-cal-radar-canvas"></canvas>
+                    </div>
+                    <div id="ger-cal-radar-vacio" class="text-center py-4 text-muted small d-none">Sin parámetros calificados.</div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+<!-- Popover flotante de selección múltiple para Suelo & Riego en Dashboard Gerencial -->
+<div id="ger-sr-multi-pop" class="ger-multi-popover" onclick="event.stopPropagation()"></div>
 <!-- Modal Detalle Consumo por Bodega -->
 <div class="modal fade" id="modalDetalleConsumoBodega" tabindex="-1" aria-labelledby="modalBodegaTitulo" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 1400px; width: 95vw;">
@@ -625,8 +1094,10 @@ function abrirDetalleBodega(bodegaName) {
 }
 </script>
 
-<!-- Chart.js Engine -->
+<!-- Chart.js Engine + Zoom/Pan Plugin -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // ==============================================================
@@ -1893,6 +2364,960 @@ document.addEventListener('DOMContentLoaded', function() {
             modalInstance.show();
         }
     };
+
+    // =========================================================================
+    // SECCIÓN GERENCIAL: SUELO & RIEGO (CONDUCTIVIDADES + TENSIOMETRÍA) Y CALIDAD
+    // =========================================================================
+    (function initGerencialSueloRiegoYCalidad() {
+        const SR_STATE = {
+            modo: 'CONDUCTIVIDADES',
+            param: 'ce',
+            granTens: 'DIA',
+            tool: 'ZOOM',
+            ultimasPorModo: { CONDUCTIVIDADES: '16', TENSIOMETROS: '4' },
+            multi: { pm: [], muestra: ['SONDA'], prof: [], semana: [] },
+            meta: { productos_cond: [], productos_tens: [], zonas: [], bloques_tens: [], semanas_tens: [] },
+            chart: null,
+            lastData: null,
+            popTipo: null,
+            pbiDrag: null,
+            panDrag: null,
+        };
+        const CAL_CHARTS = { dona: null, pareto: null, radar: null };
+
+        const NOM_PARAM = {
+            ce: 'Conductividad CE (mS/cm)',
+            ph: 'pH',
+            nho2: 'Nitritos NHO2 (ppm)',
+            nho3: 'Nitratos NHO3 (ppm)',
+        };
+
+        function srNombreParam() {
+            return SR_STATE.modo === 'TENSIOMETROS' ? 'Tensión Hídrica (kPa)' : (NOM_PARAM[SR_STATE.param] || 'CE');
+        }
+
+        function srActualizarEtiquetasMulti() {
+            const setBtn = (btnId, lblId, arr, defTxt, fmt) => {
+                const b = document.getElementById(btnId);
+                const l = document.getElementById(lblId);
+                if (b) b.classList.toggle('active', arr.length > 0);
+                if (l) {
+                    if (!arr.length) l.textContent = defTxt;
+                    else if (arr.length <= 2) l.textContent = arr.map(fmt).join(', ');
+                    else l.textContent = `${arr.length} selec.`;
+                }
+            };
+            const pms = SR_STATE.multi.pm || [];
+            setBtn('ger-fs-pm-btn', 'ger-fs-pm-lbl', pms, '🌿 Productos: Todos', x => x);
+
+            const mLbls = { SONDA: '🧪 Sonda', GOTEROS: '💧 Goteros', PRUEBA_BALDE: '🪣 Balde' };
+            setBtn('ger-fs-muestra-btn', 'ger-fs-muestra-lbl', SR_STATE.multi.muestra || [], '🧪 Muestra: Todas', x => mLbls[x] || x);
+            setBtn('ger-fs-prof-btn', 'ger-fs-prof-lbl', SR_STATE.multi.prof || [], '📏 Prof: Todas', x => `${x} cm`);
+            setBtn('ger-fs-sem-btn', 'ger-fs-sem-lbl', SR_STATE.multi.semana || [], '📅 Sem: Todas', x => `Sem ${x}`);
+        }
+
+        function srSincronizarBarraFs() {
+            const esCond = SR_STATE.modo === 'CONDUCTIVIDADES';
+            const btnM = document.getElementById('ger-fs-muestra-btn');
+            if (btnM) btnM.classList.toggle('d-none', !esCond);
+            const tensE = document.getElementById('ger-fs-tens-extra');
+            if (tensE) {
+                tensE.classList.toggle('d-flex', !esCond);
+                tensE.classList.toggle('d-none', esCond);
+            }
+            const lblCmp = document.getElementById('ger-sr-comparar-lbl');
+            if (lblCmp) lblCmp.textContent = esCond ? 'Comparar muestras' : 'Comparar prof.';
+            document.querySelectorAll('#ger-sr-cond-pills .ger-param-pill').forEach(b => {
+                b.classList.toggle('active', b.dataset.param === SR_STATE.param);
+            });
+            srActualizarEtiquetasMulti();
+        }
+
+        function srCerrarPop() {
+            const pop = document.getElementById('ger-sr-multi-pop');
+            if (pop) pop.classList.remove('open');
+            SR_STATE.popTipo = null;
+        }
+        document.addEventListener('click', () => srCerrarPop());
+
+        window.gerAbrirMultiPopSR = function(ev, tipo) {
+            ev.stopPropagation();
+            const pop = document.getElementById('ger-sr-multi-pop');
+            if (!pop) return;
+            if (SR_STATE.popTipo === tipo && pop.classList.contains('open')) {
+                srCerrarPop();
+                return;
+            }
+            SR_STATE.popTipo = tipo;
+
+            let titulo = 'Productos';
+            let opts = [];
+            if (tipo === 'pm') {
+                titulo = 'Cultivo / Producto (múltiple)';
+                const lista = SR_STATE.modo === 'TENSIOMETROS' ? SR_STATE.meta.productos_tens : SR_STATE.meta.productos_cond;
+                opts = (lista || []).map(p => ({ val: p, lbl: p }));
+            } else if (tipo === 'muestra') {
+                titulo = 'Tipo de Muestra';
+                opts = [
+                    { val: 'SONDA', lbl: '🧪 Sonda' },
+                    { val: 'GOTEROS', lbl: '💧 Goteros' },
+                    { val: 'PRUEBA_BALDE', lbl: '🪣 Prueba de Balde' },
+                ];
+            } else if (tipo === 'prof') {
+                titulo = 'Profundidad (cm)';
+                opts = [
+                    { val: '15', lbl: '15 cm (8–15 kPa)' },
+                    { val: '20', lbl: '20 cm (8–15 kPa)' },
+                    { val: '40', lbl: '40 cm (15–25 kPa)' },
+                    { val: '60', lbl: '60 cm (15–25 kPa)' },
+                ];
+            } else if (tipo === 'semana') {
+                titulo = 'Semana(s)';
+                opts = (SR_STATE.meta.semanas_tens || []).map(s => ({ val: s, lbl: `Semana ${s}` }));
+            }
+
+            const selSet = new Set(SR_STATE.multi[tipo] || []);
+            const allChk = selSet.size === 0;
+            const listHtml = opts.map(o => {
+                const chk = (allChk || selSet.has(o.val)) ? 'checked' : '';
+                return `<label class="ger-multi-chk-item" data-lbl="${o.lbl.toLowerCase()}"><input type="checkbox" class="form-check-input m-0 ger-opt-chk" value="${o.val}" ${chk}><span>${o.lbl}</span></label>`;
+            }).join('');
+
+            pop.innerHTML = `
+                <div class="ger-multi-pop-head">
+                    <span>🔽 ${titulo}</span>
+                    <button type="button" class="btn-close" style="font-size:0.65rem;" onclick="document.getElementById('ger-sr-multi-pop').classList.remove('open')"></button>
+                </div>
+                <div class="ger-multi-pop-body">
+                    ${(tipo === 'pm' || tipo === 'semana') ? `<input type="text" id="ger-pop-search" class="form-control form-control-sm mb-2" placeholder="🔍 Buscar...">` : ''}
+                    <label class="ger-multi-chk-item fw-bold text-primary border-bottom mb-1">
+                        <input type="checkbox" id="ger-pop-all" class="form-check-input m-0" ${allChk ? 'checked' : ''}>
+                        <span>(Seleccionar todo · ${opts.length})</span>
+                    </label>
+                    <div class="ger-multi-pop-list" id="ger-pop-list">${listHtml}</div>
+                </div>
+                <div class="ger-multi-pop-foot">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" id="ger-pop-clear">Todos</button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold py-0 px-3" id="ger-pop-apply">Aplicar</button>
+                </div>
+            `;
+
+            const searchEl = document.getElementById('ger-pop-search');
+            if (searchEl) {
+                searchEl.addEventListener('input', () => {
+                    const q = searchEl.value.trim().toLowerCase();
+                    pop.querySelectorAll('#ger-pop-list .ger-multi-chk-item').forEach(el => {
+                        el.style.display = (!q || (el.dataset.lbl || '').includes(q)) ? 'flex' : 'none';
+                    });
+                });
+            }
+            const chkAllEl = document.getElementById('ger-pop-all');
+            if (chkAllEl) {
+                chkAllEl.addEventListener('change', () => {
+                    pop.querySelectorAll('#ger-pop-list .ger-multi-chk-item').forEach(el => {
+                        if (el.style.display === 'none') return;
+                        const c = el.querySelector('.ger-opt-chk');
+                        if (c) c.checked = chkAllEl.checked;
+                    });
+                });
+            }
+            document.getElementById('ger-pop-clear')?.addEventListener('click', () => {
+                SR_STATE.multi[tipo] = [];
+                srCerrarPop();
+                srActualizarEtiquetasMulti();
+                gerCargarGraficoSR();
+                if (tipo === 'muestra') gerCargarResumenCondPM();
+            });
+            document.getElementById('ger-pop-apply')?.addEventListener('click', () => {
+                const all = Array.from(pop.querySelectorAll('#ger-pop-list .ger-opt-chk'));
+                const checked = all.filter(c => c.checked).map(c => c.value);
+                SR_STATE.multi[tipo] = (checked.length === 0 || checked.length === all.length) ? [] : checked;
+                if ((tipo === 'prof' || tipo === 'muestra') && SR_STATE.multi[tipo].length >= 2) {
+                    const chkCmp = document.getElementById('ger-sr-comparar');
+                    if (chkCmp) chkCmp.checked = true;
+                }
+                srCerrarPop();
+                srActualizarEtiquetasMulti();
+                gerCargarGraficoSR();
+                if (tipo === 'muestra') gerCargarResumenCondPM();
+                srResaltarFilasPM();
+            });
+
+            const rect = ev.currentTarget.getBoundingClientRect();
+            pop.classList.add('open');
+            const popW = pop.offsetWidth || 265;
+            let left = rect.left;
+            if (left + popW > window.innerWidth - 10) left = Math.max(8, window.innerWidth - popW - 10);
+            let top = rect.bottom + 5;
+            if (top + pop.offsetHeight > window.innerHeight - 10) top = Math.max(8, rect.top - pop.offsetHeight - 5);
+            pop.style.left = `${left}px`;
+            pop.style.top = `${top}px`;
+            if (searchEl) setTimeout(() => searchEl.focus(), 20);
+        };
+
+        window.gerCambiarModoSR = function(modo) {
+            SR_STATE.modo = modo;
+            const esCond = modo === 'CONDUCTIVIDADES';
+            document.getElementById('ger-sw-cond')?.classList.toggle('active', esCond);
+            document.getElementById('ger-sw-tens')?.classList.toggle('active', !esCond);
+            const cPills = document.getElementById('ger-sr-cond-pills');
+            if (cPills) {
+                cPills.classList.toggle('d-flex', esCond);
+                cPills.classList.toggle('d-none', !esCond);
+            }
+            document.getElementById('ger-sr-tens-gran')?.classList.toggle('d-none', esCond);
+            document.getElementById('ger-sr-ce-badge')?.classList.toggle('d-none', esCond);
+
+            // Filtrar selección PM válida para el modo activo
+            const prodsModo = new Set(esCond ? SR_STATE.meta.productos_cond : SR_STATE.meta.productos_tens);
+            if (prodsModo.size > 0 && SR_STATE.multi.pm.length) {
+                SR_STATE.multi.pm = SR_STATE.multi.pm.filter(p => prodsModo.has(p));
+            }
+            const selUlt = document.getElementById('ger-fs-ultimas');
+            if (selUlt) selUlt.value = SR_STATE.ultimasPorModo[modo] || (esCond ? '16' : '4');
+            srSincronizarBarraFs();
+            srResaltarFilasPM();
+            gerCargarGraficoSR();
+        };
+
+        window.gerOnVentanaChangeSR = function() {
+            const val = document.getElementById('ger-fs-ultimas')?.value || '16';
+            SR_STATE.ultimasPorModo[SR_STATE.modo] = val;
+            gerCargarGraficoSR();
+        };
+
+        window.gerReRenderGraficoSR = function() {
+            if (SR_STATE.lastData) srRenderizarGrafico(SR_STATE.lastData);
+        };
+
+        window.gerSelParamSR = function(param) {
+            SR_STATE.param = param;
+            srSincronizarBarraFs();
+            gerCargarGraficoSR();
+            gerCargarResumenCondPM();
+        };
+
+        window.gerCambiarGranTens = function(gran) {
+            SR_STATE.granTens = gran;
+            document.getElementById('ger-btn-gran-dia')?.classList.toggle('btn-dark', gran === 'DIA');
+            document.getElementById('ger-btn-gran-dia')?.classList.toggle('btn-outline-dark', gran !== 'DIA');
+            document.getElementById('ger-btn-gran-sem')?.classList.toggle('btn-dark', gran === 'SEMANA');
+            document.getElementById('ger-btn-gran-sem')?.classList.toggle('btn-outline-dark', gran !== 'SEMANA');
+            gerCargarGraficoSR();
+        };
+
+        window.gerOnFiltroSR = function() {
+            gerCargarGraficoSR();
+            gerCargarResumenCondPM();
+        };
+
+        window.gerToggleFsSR = function(forceState = null) {
+            const card = document.getElementById('ger-sr-chart-card');
+            const bg = document.getElementById('ger-sr-fs-backdrop');
+            const btn = document.getElementById('ger-btn-fs-sr');
+            if (!card) return;
+            const abrir = forceState !== null ? Boolean(forceState) : !card.classList.contains('chart-fullscreen');
+            card.classList.toggle('chart-fullscreen', abrir);
+            if (bg) bg.classList.toggle('open', abrir);
+            if (btn) btn.textContent = abrir ? '✕ Salir' : '⛶ Ampliar';
+            document.body.style.overflow = abrir ? 'hidden' : '';
+            if (!abrir) srCerrarPop();
+            srSincronizarBarraFs();
+            setTimeout(() => { if (SR_STATE.chart) SR_STATE.chart.resize(); }, 60);
+        };
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const card = document.getElementById('ger-sr-chart-card');
+                if (card && card.classList.contains('chart-fullscreen')) gerToggleFsSR(false);
+            }
+        });
+
+        window.gerCambiarHerramientaSR = function(tool) {
+            SR_STATE.tool = tool;
+            const esZoom = tool === 'ZOOM';
+            document.getElementById('ger-btn-tool-zoom')?.classList.toggle('btn-success', esZoom);
+            document.getElementById('ger-btn-tool-zoom')?.classList.toggle('btn-outline-success', !esZoom);
+            document.getElementById('ger-btn-tool-pan')?.classList.toggle('btn-success', !esZoom);
+            document.getElementById('ger-btn-tool-pan')?.classList.toggle('btn-outline-success', esZoom);
+            const cv = document.getElementById('ger-sr-canvas');
+            if (cv) cv.style.cursor = esZoom ? 'crosshair' : 'grab';
+            if (SR_STATE.chart && SR_STATE.chart.options?.plugins?.zoom) {
+                SR_STATE.chart.options.plugins.zoom.zoom.drag.enabled = esZoom;
+                SR_STATE.chart.update('none');
+            }
+        };
+
+        window.gerResetZoomSR = function() {
+            if (SR_STATE.chart && typeof SR_STATE.chart.resetZoom === 'function') {
+                SR_STATE.chart.resetZoom();
+                gerActualizarPbiBar();
+            }
+        };
+
+        function gerPbiRange() {
+            if (!SR_STATE.chart) return null;
+            const labels = SR_STATE.chart.data?.labels || [];
+            const total = labels.length;
+            if (!total) return null;
+            const sx = SR_STATE.chart.scales?.x;
+            let mn = sx && typeof sx.min === 'number' ? Math.max(0, Math.round(sx.min)) : 0;
+            let mx = sx && typeof sx.max === 'number' ? Math.min(total - 1, Math.round(sx.max)) : total - 1;
+            if (mx < mn) mx = mn;
+            return { min: mn, max: mx, total, labels };
+        }
+
+        function gerPbiAplicar(mn, mx) {
+            if (!SR_STATE.chart) return;
+            const labels = SR_STATE.chart.data?.labels || [];
+            if (labels.length <= 1) return;
+            const lo = Math.max(0, Math.min(labels.length - 1, Math.round(mn)));
+            const hi = Math.max(lo, Math.min(labels.length - 1, Math.round(mx)));
+            SR_STATE.chart.options.scales.x.min = lo;
+            SR_STATE.chart.options.scales.x.max = hi;
+            SR_STATE.chart.update('none');
+            gerActualizarPbiBar();
+        }
+
+        function gerActualizarPbiBar() {
+            const rng = gerPbiRange();
+            const thumb = document.getElementById('ger-pbi-thumb');
+            const lIni = document.getElementById('ger-pbi-ini');
+            const lFin = document.getElementById('ger-pbi-fin');
+            const lVen = document.getElementById('ger-pbi-ventana');
+            if (!rng || !thumb) return;
+            const denom = Math.max(1, rng.total - 1);
+            const leftPct = (rng.min / denom) * 100;
+            const widthPct = Math.max(6, ((rng.max - rng.min) / denom) * 100);
+            thumb.style.left = `${Math.min(100 - widthPct, Math.max(0, leftPct))}%`;
+            thumb.style.width = `${Math.min(100, widthPct)}%`;
+            if (lIni) lIni.textContent = rng.labels[rng.min] || '—';
+            if (lFin) lFin.textContent = rng.labels[rng.max] || '—';
+            if (lVen) {
+                const nVis = rng.max - rng.min + 1;
+                lVen.textContent = nVis < rng.total
+                    ? `🔎 Mostrando ${nVis} de ${rng.total} puntos`
+                    : `↔ Arrastra en el gráfico para zoom o mueve los extremos`;
+            }
+        }
+
+        window.gerPbiTrackClick = function(ev) {
+            if (ev.target.closest('#ger-pbi-thumb')) return;
+            const rng = gerPbiRange();
+            const track = document.getElementById('ger-pbi-track');
+            if (!rng || !track || rng.total <= 1) return;
+            const rect = track.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+            const span = rng.max - rng.min;
+            let lo = Math.round(ratio * (rng.total - 1) - span / 2);
+            lo = Math.max(0, Math.min(rng.total - 1 - span, lo));
+            gerPbiAplicar(lo, lo + span);
+        };
+
+        window.gerPbiStartDrag = function(ev, mode) {
+            ev.stopPropagation();
+            const rng = gerPbiRange();
+            const track = document.getElementById('ger-pbi-track');
+            if (!rng || !track || rng.total <= 1) return;
+            SR_STATE.pbiDrag = {
+                mode,
+                startX: ev.clientX,
+                width: Math.max(40, track.getBoundingClientRect().width),
+                initMin: rng.min,
+                initMax: rng.max,
+                maxIdx: rng.total - 1,
+            };
+        };
+
+        window.addEventListener('pointermove', (ev) => {
+            if (!SR_STATE.pbiDrag) return;
+            const st = SR_STATE.pbiDrag;
+            const dIdx = Math.round(((ev.clientX - st.startX) / st.width) * st.maxIdx);
+            if (st.mode === 'move') {
+                const span = st.initMax - st.initMin;
+                let lo = Math.max(0, Math.min(st.maxIdx - span, st.initMin + dIdx));
+                gerPbiAplicar(lo, lo + span);
+            } else if (st.mode === 'left') {
+                const lo = Math.max(0, Math.min(st.initMax - 1, st.initMin + dIdx));
+                gerPbiAplicar(lo, st.initMax);
+            } else if (st.mode === 'right') {
+                const hi = Math.max(st.initMin + 1, Math.min(st.maxIdx, st.initMax + dIdx));
+                gerPbiAplicar(st.initMin, hi);
+            }
+        });
+        window.addEventListener('pointerup', () => { SR_STATE.pbiDrag = null; SR_STATE.panDrag = null; });
+
+        // Arrastre horizontal sobre el canvas en modo ✋ Mover
+        const cvSR = document.getElementById('ger-sr-canvas');
+        if (cvSR) {
+            cvSR.addEventListener('pointerdown', (e) => {
+                if (SR_STATE.tool !== 'PAN') return;
+                const rng = gerPbiRange();
+                if (!rng || (rng.max - rng.min) >= rng.total - 1) return;
+                const area = SR_STATE.chart?.chartArea;
+                const wPx = area ? Math.max(80, area.right - area.left) : (cvSR.clientWidth || 400);
+                SR_STATE.panDrag = {
+                    startX: e.clientX,
+                    pxPerIdx: wPx / Math.max(1, rng.max - rng.min),
+                    initMin: rng.min,
+                    initMax: rng.max,
+                    maxIdx: rng.total - 1,
+                };
+            });
+            cvSR.addEventListener('pointermove', (e) => {
+                if (!SR_STATE.panDrag) return;
+                const st = SR_STATE.panDrag;
+                const shift = Math.round(-(e.clientX - st.startX) / st.pxPerIdx);
+                const span = st.initMax - st.initMin;
+                const lo = Math.max(0, Math.min(st.maxIdx - span, st.initMin + shift));
+                gerPbiAplicar(lo, lo + span);
+            });
+        }
+
+        async function gerCargarGraficoSR() {
+            const pms = SR_STATE.multi.pm || [];
+            const pmCsv = pms.length ? pms.join(',') : 'TODOS';
+            const tmCsv = (SR_STATE.multi.muestra || []).length ? SR_STATE.multi.muestra.join(',') : 'TODOS';
+            const zona = document.getElementById('ger-fs-zona')?.value || 'TODAS';
+            const blq = document.getElementById('ger-fs-bloque')?.value || 'TODOS';
+            const ultimas = document.getElementById('ger-fs-ultimas')?.value || (SR_STATE.modo === 'TENSIOMETROS' ? '4' : '16');
+            const emin = document.getElementById('ger-fs-emin')?.value || '';
+            const emax = document.getElementById('ger-fs-emax')?.value || '';
+            const profCsv = (SR_STATE.multi.prof || []).join(',');
+            const semCsv = (SR_STATE.multi.semana || []).join(',');
+
+            const params = new URLSearchParams({
+                modo: SR_STATE.modo,
+                producto_maestro: pmCsv,
+                parametro: SR_STATE.modo === 'TENSIOMETROS' ? 'tension_kpa' : SR_STATE.param,
+                tipo_muestra: tmCsv,
+                zona: zona,
+                ultimas_semanas: ultimas,
+            });
+            if (SR_STATE.modo === 'TENSIOMETROS') {
+                if (blq && blq !== 'TODOS') params.set('codigo_bloque', blq);
+                if (profCsv) params.set('profundidad_cm', profCsv);
+                if (semCsv) params.set('semana', semCsv);
+                params.set('granularidad', SR_STATE.granTens);
+            }
+            if (emin !== '') params.set('edad_min', emin);
+            if (emax !== '') params.set('edad_max', emax);
+
+            try {
+                const resp = await fetch(`/suelo-riego/api/dashboard?${params.toString()}`);
+                const data = await resp.json();
+                if (!data.ok) return;
+                SR_STATE.lastData = data;
+                srRenderizarGrafico(data);
+            } catch (err) {
+                console.error('Error cargando gráfico Suelo & Riego en Gerencial:', err);
+            }
+        }
+
+        function srRenderizarGrafico(data) {
+            const s = data.serie_semanal || { labels: [], promedio: [], lluvia_mm: [] };
+            const k = data.kpis || {};
+            const esTens = SR_STATE.modo === 'TENSIOMETROS';
+            const esDia = s.granularity === 'DIA';
+            const nomP = srNombreParam();
+
+            const subEl = document.getElementById('ger-sr-subtitulo');
+            if (subEl) {
+                const ultTxt = (k.promedio_ultima_semana != null && k.ultima_semana)
+                    ? `Última Sem (${k.ultima_semana}): <strong>${Number(k.promedio_ultima_semana).toFixed(2)}</strong> · Prom. período: <strong>${k.promedio != null ? Number(k.promedio).toFixed(2) : '—'}</strong>`
+                    : (k.promedio != null ? `Promedio ${nomP}: <strong>${Number(k.promedio).toFixed(2)}</strong>` : 'Sin datos para este filtro');
+                subEl.innerHTML = `${ultTxt} · ${k.total_bloques || 0} bloque(s)`;
+            }
+            const rainB = document.getElementById('ger-sr-lluvia-badge');
+            if (rainB) rainB.textContent = `🌧️ ${Number(k.lluvia_total_mm || 0).toFixed(1)} mm`;
+            const ceB = document.getElementById('ger-sr-ce-badge');
+            if (ceB && esTens) ceB.textContent = k.ce_promedio != null ? `⚡ CE: ${Number(k.ce_promedio).toFixed(2)}` : '⚡ CE: —';
+
+            const datasets = [];
+            if (esTens && s.conductividad_ce && s.conductividad_ce.length === s.labels.length) {
+                datasets.push({
+                    type: 'bar',
+                    label: '⚡ CE Sonda (mS/cm)',
+                    data: s.conductividad_ce,
+                    yAxisID: 'yCe',
+                    stack: 'ce_sonda',
+                    backgroundColor: 'rgba(234, 88, 12, 0.28)',
+                    borderColor: '#EA580C',
+                    borderWidth: 1.8,
+                    borderRadius: 5,
+                    grouped: false,
+                    maxBarThickness: 38,
+                    order: 5,
+                });
+            }
+
+            const lluviaSerie = (s.lluvia_mm && s.lluvia_mm.length === s.labels.length) ? s.lluvia_mm : s.labels.map(() => 0);
+            datasets.push({
+                type: 'bar',
+                label: esDia ? '🌧️ Lluvia Día (mm)' : '🌧️ Lluvia Sem (mm)',
+                data: lluviaSerie,
+                yAxisID: 'yRain',
+                stack: 'agua_mm',
+                backgroundColor: 'rgba(14, 165, 233, 0.78)',
+                borderColor: '#0284C7',
+                borderWidth: 1,
+                borderRadius: 3,
+                grouped: !esTens,
+                maxBarThickness: esTens ? 18 : 30,
+                order: 4,
+            });
+
+            if (esTens && s.riego_goteo_mm && s.riego_goteo_mm.length === s.labels.length) {
+                datasets.push({
+                    type: 'bar',
+                    label: '💧 Goteros (mm)',
+                    data: s.riego_goteo_mm,
+                    yAxisID: 'yRain',
+                    stack: 'agua_mm',
+                    backgroundColor: 'rgba(139, 92, 246, 0.85)',
+                    borderColor: '#7C3AED',
+                    borderWidth: 1,
+                    borderRadius: 3,
+                    grouped: false,
+                    maxBarThickness: 18,
+                    order: 4,
+                });
+            }
+            if (esTens && s.riego_caminos_mm && s.riego_caminos_mm.length === s.labels.length) {
+                datasets.push({
+                    type: 'bar',
+                    label: '🚿 Caminos (mm)',
+                    data: s.riego_caminos_mm,
+                    yAxisID: 'yRain',
+                    stack: 'agua_mm',
+                    backgroundColor: 'rgba(22, 163, 74, 0.82)',
+                    borderColor: '#15803D',
+                    borderWidth: 1,
+                    borderRadius: 3,
+                    grouped: false,
+                    maxBarThickness: 18,
+                    order: 4,
+                });
+            }
+            if (esTens && s.eto_mm && s.eto_mm.length === s.labels.length && s.eto_mm.some(v => v != null)) {
+                datasets.push({
+                    type: 'line',
+                    label: '☀️ Meta ETo (mm)',
+                    data: s.eto_mm,
+                    yAxisID: 'yRain',
+                    borderColor: '#D97706',
+                    borderWidth: 2,
+                    borderDash: [5, 4],
+                    pointRadius: 2.5,
+                    tension: 0.2,
+                    spanGaps: true,
+                    order: 2,
+                });
+            }
+
+            const comparar = Boolean(document.getElementById('ger-sr-comparar')?.checked);
+            const porGrupo = s.por_grupo || {};
+            const groupKeys = Object.keys(porGrupo);
+            const paletteGrp = {
+                SONDA: '#059669',
+                GOTEROS: '#0284C7',
+                PRUEBA_BALDE: '#D97706',
+                '15 cm': '#0284C7',
+                '20 cm': '#059669',
+                '40 cm': '#D97706',
+                '60 cm': '#7C3AED',
+            };
+            if (comparar && groupKeys.length > 0) {
+                groupKeys.forEach(gk => {
+                    const col = paletteGrp[gk] || '#0F172A';
+                    datasets.push({
+                        type: 'line',
+                        label: gk,
+                        data: porGrupo[gk] || [],
+                        yAxisID: 'y',
+                        borderColor: col,
+                        backgroundColor: col,
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                        spanGaps: true,
+                        pointRadius: esDia ? 2.5 : 3.5,
+                        pointHoverRadius: 5,
+                        fill: false,
+                        order: 1,
+                    });
+                });
+            } else {
+                datasets.push({
+                    type: 'line',
+                    label: nomP,
+                    data: s.promedio || [],
+                    yAxisID: 'y',
+                    borderColor: esTens ? '#0F172A' : '#059669',
+                    backgroundColor: esTens ? 'rgba(15, 23, 42, 0.08)' : 'rgba(5, 150, 105, 0.12)',
+                    borderWidth: 3,
+                    tension: 0.25,
+                    spanGaps: true,
+                    pointRadius: esDia ? 3 : 4,
+                    pointHoverRadius: 6,
+                    fill: !esTens,
+                    order: 1,
+                });
+            }
+
+            if (k.ideal_min != null && s.labels.length) {
+                datasets.push({
+                    type: 'line',
+                    label: `Ideal Mín (${k.ideal_min})`,
+                    data: s.labels.map(() => k.ideal_min),
+                    yAxisID: 'y',
+                    borderColor: '#10B981',
+                    borderWidth: 1.5,
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    order: 3,
+                });
+            }
+            if (k.ideal_max != null && s.labels.length) {
+                datasets.push({
+                    type: 'line',
+                    label: `Ideal Máx (${k.ideal_max})`,
+                    data: s.labels.map(() => k.ideal_max),
+                    yAxisID: 'y',
+                    borderColor: '#EF4444',
+                    borderWidth: 1.5,
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    order: 3,
+                });
+            }
+
+            if (SR_STATE.chart) {
+                try { SR_STATE.chart.destroy(); } catch (e) {}
+            }
+            const ctx = document.getElementById('ger-sr-canvas')?.getContext('2d');
+            if (!ctx) return;
+
+            const scales = {
+                x: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' }, maxRotation: 40 } },
+                y: {
+                    position: 'left',
+                    beginAtZero: SR_STATE.param !== 'ph',
+                    title: { display: true, text: nomP, font: { size: 10.5, weight: '700' } },
+                    grid: { color: 'rgba(148, 163, 184, 0.22)' },
+                },
+                yRain: {
+                    position: 'right',
+                    beginAtZero: true,
+                    stacked: true,
+                    grid: { drawOnChartArea: false },
+                    title: { display: true, text: esTens ? 'Agua / ETo (mm)' : 'Lluvia (mm)', font: { size: 10, weight: '700' }, color: '#0284C7' },
+                },
+            };
+            if (esTens) {
+                scales.yCe = {
+                    position: 'right',
+                    display: false,
+                    beginAtZero: true,
+                    suggestedMax: 5,
+                    grid: { drawOnChartArea: false },
+                };
+            }
+
+            SR_STATE.chart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: s.labels || [], datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5, weight: '600' } } },
+                        zoom: {
+                            pan: { enabled: false },
+                            zoom: {
+                                drag: { enabled: SR_STATE.tool === 'ZOOM', backgroundColor: 'rgba(14, 165, 233, 0.16)', borderColor: '#0284C7', borderWidth: 1 },
+                                wheel: { enabled: true, modifierKey: 'ctrl' },
+                                mode: 'x',
+                                onZoomComplete: () => gerActualizarPbiBar(),
+                            },
+                        },
+                    },
+                    scales,
+                },
+            });
+            gerActualizarPbiBar();
+        }
+
+        function srResaltarFilasPM() {
+            const selSet = new Set(SR_STATE.multi.pm || []);
+            document.querySelectorAll('#ger-cond-pm-tbody tr.ger-pm-row').forEach(tr => {
+                tr.classList.toggle('is-selected', selSet.has(tr.dataset.pm));
+            });
+        }
+
+        window.gerTogglePmDesdeTabla = function(pm) {
+            const idx = SR_STATE.multi.pm.indexOf(pm);
+            if (idx >= 0) SR_STATE.multi.pm.splice(idx, 1);
+            else SR_STATE.multi.pm = [pm];
+            srActualizarEtiquetasMulti();
+            srResaltarFilasPM();
+            gerCargarGraficoSR();
+        };
+
+        const GER_SEMANA_YYWW = "{{ '%02d%02d'|format((selected_year|int) % 100, selected_week_num|int) }}";
+
+        async function gerCargarResumenCondPM() {
+            const tbody = document.getElementById('ger-cond-pm-tbody');
+            const tit = document.getElementById('ger-cond-pm-titulo');
+            if (!tbody) return;
+            const tmCsv = (SR_STATE.multi.muestra || []).length ? SR_STATE.multi.muestra.join(',') : 'TODOS';
+            const zona = document.getElementById('ger-fs-zona')?.value || 'TODAS';
+
+            const mLblMap = { SONDA: 'Sonda', GOTEROS: 'Goteros', PRUEBA_BALDE: 'Balde' };
+            const mTag = (SR_STATE.multi.muestra || []).length
+                ? SR_STATE.multi.muestra.map(m => mLblMap[m] || m).join('/')
+                : 'Todas';
+            if (tit) tit.textContent = `⚡ ${NOM_PARAM[SR_STATE.param] || 'Conductividad'} (${mTag}) · Sem ${GER_SEMANA_YYWW}`;
+
+            try {
+                const resp = await fetch(`/suelo-riego/api/conductividades/resumen-productos?parametro=${encodeURIComponent(SR_STATE.param)}&tipo_muestra=${encodeURIComponent(tmCsv)}&zona=${encodeURIComponent(zona)}&semana=${encodeURIComponent(GER_SEMANA_YYWW)}`);
+                const data = await resp.json();
+                if (!data.ok) return;
+
+                if (data.meta) {
+                    SR_STATE.meta = data.meta;
+                    const selZ = document.getElementById('ger-fs-zona');
+                    if (selZ && selZ.options.length <= 1) {
+                        selZ.innerHTML = '<option value="TODAS">Todas</option>' + (data.meta.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
+                    }
+                    const selB = document.getElementById('ger-fs-bloque');
+                    if (selB && selB.options.length <= 1) {
+                        selB.innerHTML = '<option value="TODOS">Todos</option>' + (data.meta.bloques_tens || []).map(b => `<option value="${b}">${b}</option>`).join('');
+                    }
+                }
+
+                const items = data.items || [];
+                if (!items.length) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">Sin lecturas de <strong>${NOM_PARAM[SR_STATE.param] || 'CE'}</strong> en la <strong>Sem ${GER_SEMANA_YYWW}</strong>.</td></tr>`;
+                    return;
+                }
+                const fmt = (v) => v == null ? '—' : ((SR_STATE.param === 'nho2' || SR_STATE.param === 'nho3') ? Number(v).toFixed(1) : Number(v).toFixed(2));
+                const selSet = new Set(SR_STATE.multi.pm || []);
+
+                tbody.innerHTML = items.map(it => {
+                    const st = it.semaforo || 'SIN_IDEAL';
+                    const idTxt = (it.ideal_min != null || it.ideal_max != null) ? `${fmt(it.ideal_min)}–${fmt(it.ideal_max)}` : '—';
+                    const pmEsc = String(it.producto_maestro).replace(/'/g, "\\'");
+                    return `
+                        <tr class="ger-pm-row ${selSet.has(it.producto_maestro) ? 'is-selected' : ''}" data-pm="${it.producto_maestro}" onclick="gerTogglePmDesdeTabla('${pmEsc}')" title="${it.etiqueta || ''} · Sem ${GER_SEMANA_YYWW} (${it.conteo_ultima} lect.)">
+                            <td>
+                                <div class="fw-bold text-dark" style="line-height:1.15;">${it.producto_maestro}</div>
+                                <div class="text-muted" style="font-size:0.67rem;">${it.bloques} bloque(s)</div>
+                            </td>
+                            <td class="text-center">
+                                <span class="d-inline-flex align-items-center gap-1 fw-bold">
+                                    <span class="ger-sem-dot ger-sem-${st}"></span>
+                                    <span class="font-monospace">${fmt(it.promedio_ultima)}</span>
+                                </span>
+                            </td>
+                            <td class="text-center text-muted font-monospace" style="font-size:0.72rem;">${idTxt}</td>
+                            <td class="text-end font-monospace fw-semibold text-secondary">${it.conteo_ultima}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-3 text-danger">Error cargando promedios.</td></tr>';
+            }
+        }
+
+        // === CALIDAD DE PLANTA (DONA + PARETO 80/20 + RADAR) ===
+        window.gerCargarCalidadPlanta = async function(semSel = null) {
+            const selEl = document.getElementById('ger-cal-semana');
+            const sem = semSel !== null ? semSel : (selEl?.value || 'TODAS');
+            try {
+                const resp = await fetch(`/recepcion-planta/api/resumen-gerencial?semana=${encodeURIComponent(sem)}`);
+                const data = await resp.json();
+                if (!data.ok) return;
+
+                if (selEl && data.semanas_disponibles) {
+                    const prev = data.semana_seleccionada || 'TODAS';
+                    selEl.innerHTML = '<option value="TODAS">Todas las Semanas</option>' +
+                        data.semanas_disponibles.map(s => `<option value="${s}">Semana ${s}</option>`).join('');
+                    selEl.value = prev;
+                }
+
+                const k = data.kpis || {};
+                const pct = Number(k.calidad_global || 0);
+                const semCol = pct >= 86.6 ? { solid: '#10B981', dark: '#065F46', lbl: 'ÓPTIMO', cls: 'bg-success' }
+                    : (pct >= 61.6 ? { solid: '#F59E0B', dark: '#92400E', lbl: 'REGULAR', cls: 'bg-warning text-dark' }
+                    : { solid: '#EF4444', dark: '#991B1B', lbl: 'GRAVE', cls: 'bg-danger' });
+
+                const badgePct = document.getElementById('ger-cal-kpi-pct');
+                if (badgePct) {
+                    badgePct.className = `badge ${k.total_guias ? semCol.cls : 'bg-secondary'} fs-7`;
+                    badgePct.textContent = k.total_guias ? `${pct.toFixed(1)}% · ${semCol.lbl}` : 'Sin datos';
+                }
+                const subKpi = document.getElementById('ger-cal-kpi-sub');
+                if (subKpi) {
+                    subKpi.innerHTML = k.total_guias
+                        ? `📦 <strong>${Number(k.total_plantas || 0).toLocaleString()}</strong> plantas · 🔎 Muestreo <strong>${k.pct_muestreo}%</strong> (${Number(k.total_muestreadas || 0).toLocaleString()} pl) · 🌿 <strong>${k.total_productos}</strong> prod. / <strong>${k.total_variedades}</strong> var.`
+                        : 'Aún no hay recepciones calificadas registradas.';
+                }
+
+                // 1. DONA
+                if (CAL_CHARTS.dona) { try { CAL_CHARTS.dona.destroy(); } catch (e) {} CAL_CHARTS.dona = null; }
+                const dv = data.distribucion_volumen || { optimo: 0, regular: 0, grave: 0 };
+                const totDv = (dv.optimo || 0) + (dv.regular || 0) + (dv.grave || 0);
+                document.getElementById('ger-cal-dona-wrap')?.classList.toggle('d-none', totDv <= 0);
+                document.getElementById('ger-cal-dona-vacio')?.classList.toggle('d-none', totDv > 0);
+                if (totDv > 0) {
+                    const dvVal = document.getElementById('ger-cal-dona-val');
+                    const dvLbl = document.getElementById('ger-cal-dona-lbl');
+                    if (dvVal) { dvVal.textContent = `${pct.toFixed(1)}%`; dvVal.style.color = semCol.dark; }
+                    if (dvLbl) dvLbl.textContent = semCol.lbl;
+                    const leg = document.getElementById('ger-cal-dona-leg');
+                    if (leg) {
+                        leg.innerHTML = [
+                            { t: '🟢 Óptimo (≥86.7%)', v: dv.optimo, c: '#065F46' },
+                            { t: '🟡 Regular (61.7–86.6%)', v: dv.regular, c: '#92400E' },
+                            { t: '🔴 Grave (<61.7%)', v: dv.grave, c: '#991B1B' },
+                        ].map(it => {
+                            const p = ((it.v / totDv) * 100).toFixed(1);
+                            return `<div class="d-flex justify-content-between align-items-center bg-white border rounded px-2 py-1"><span class="fw-semibold">${it.t}</span><span class="fw-bold font-monospace" style="color:${it.c};">${p}% <small class="text-muted">(${Math.round(it.v).toLocaleString()})</small></span></div>`;
+                        }).join('');
+                    }
+                    const ctxD = document.getElementById('ger-cal-dona-canvas')?.getContext('2d');
+                    if (ctxD) {
+                        CAL_CHARTS.dona = new Chart(ctxD, {
+                            type: 'doughnut',
+                            data: {
+                                labels: ['Óptimo', 'Regular', 'Grave'],
+                                datasets: [{ data: [dv.optimo, dv.regular, dv.grave], backgroundColor: ['#10B981', '#F59E0B', '#EF4444'], borderColor: '#FFFFFF', borderWidth: 3 }],
+                            },
+                            options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { display: false } } },
+                        });
+                    }
+                }
+
+                // 2. PARETO 80/20
+                if (CAL_CHARTS.pareto) { try { CAL_CHARTS.pareto.destroy(); } catch (e) {} CAL_CHARTS.pareto = null; }
+                const par = data.pareto || [];
+                const parWrap = document.getElementById('ger-cal-pareto-wrap');
+                const parVac = document.getElementById('ger-cal-pareto-vacio');
+                const parSub = document.getElementById('ger-cal-pareto-sub');
+                if (!par.length) {
+                    if (parWrap) parWrap.classList.add('d-none');
+                    if (parVac) {
+                        parVac.classList.remove('d-none');
+                        parVac.innerHTML = '<div class="alert alert-success py-2 px-3 small fw-bold mb-0">✅ 100% Conforme · Sin incidencias ni daños reportados.</div>';
+                    }
+                } else {
+                    if (parWrap) parWrap.classList.remove('d-none');
+                    if (parVac) parVac.classList.add('d-none');
+                    const usarPl = par.some(d => d.plantas_afectadas > 0);
+                    const vals = par.map(d => usarPl ? d.plantas_afectadas : d.incidencias);
+                    const tot = vals.reduce((a, b) => a + b, 0) || 1;
+                    let ac = 0;
+                    const cum = vals.map(v => { ac += v; return Number(((ac / tot) * 100).toFixed(1)); });
+                    const i80 = cum.findIndex(p => p >= 80);
+                    const top80 = i80 >= 0 ? (i80 + 1) : par.length;
+                    if (parSub) parSub.textContent = `Top ${top80} parámetro(s) explican el ${cum[top80 - 1]}% de ${usarPl ? 'las plantas afectadas' : 'las incidencias'}`;
+
+                    const ctxP = document.getElementById('ger-cal-pareto-canvas')?.getContext('2d');
+                    if (ctxP) {
+                        CAL_CHARTS.pareto = new Chart(ctxP, {
+                            type: 'bar',
+                            data: {
+                                labels: par.map(d => d.nombre.length > 14 ? d.nombre.slice(0, 13) + '…' : d.nombre),
+                                datasets: [
+                                    { type: 'bar', label: usarPl ? 'Plantas' : 'Incid.', data: vals, yAxisID: 'yV', backgroundColor: 'rgba(249, 115, 22, 0.80)', borderColor: '#EA580C', borderRadius: 4, maxBarThickness: 36, order: 3 },
+                                    { type: 'line', label: '% Acum.', data: cum, yAxisID: 'yC', borderColor: '#1D4ED8', borderWidth: 2.3, pointRadius: 3.5, tension: 0.2, order: 1 },
+                                    { type: 'line', label: '80%', data: par.map(() => 80), yAxisID: 'yC', borderColor: '#DC2626', borderWidth: 1.3, borderDash: [5, 4], pointRadius: 0, order: 2 },
+                                ],
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                interaction: { mode: 'index', intersect: false },
+                                plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                                scales: {
+                                    x: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '700' } } },
+                                    yV: { position: 'left', beginAtZero: true, ticks: { font: { size: 9.5 } } },
+                                    yC: { position: 'right', min: 0, max: 105, grid: { drawOnChartArea: false }, ticks: { stepSize: 20, callback: v => v <= 100 ? `${v}%` : '', font: { size: 9.5 } } },
+                                },
+                            },
+                        });
+                    }
+                }
+
+                // 3. RADAR (ARAÑA)
+                if (CAL_CHARTS.radar) { try { CAL_CHARTS.radar.destroy(); } catch (e) {} CAL_CHARTS.radar = null; }
+                const rad = data.radar || { labels: [], actual: [], anterior: [] };
+                const radWrap = document.getElementById('ger-cal-radar-wrap');
+                const radVac = document.getElementById('ger-cal-radar-vacio');
+                const radSub = document.getElementById('ger-cal-radar-sub');
+                if (!rad.labels || rad.labels.length < 3) {
+                    if (radWrap) radWrap.classList.add('d-none');
+                    if (radVac) radVac.classList.remove('d-none');
+                } else {
+                    if (radWrap) radWrap.classList.remove('d-none');
+                    if (radVac) radVac.classList.add('d-none');
+                    const dsets = [{
+                        label: rad.actual_label || 'Actual',
+                        data: rad.actual,
+                        backgroundColor: 'rgba(16, 185, 129, 0.22)',
+                        borderColor: '#059669',
+                        borderWidth: 2.3,
+                        pointRadius: 3,
+                    }];
+                    if (rad.anterior && rad.anterior.some(v => v != null)) {
+                        dsets.push({
+                            label: rad.anterior_label || 'Anterior',
+                            data: rad.anterior,
+                            backgroundColor: 'rgba(2, 132, 199, 0.10)',
+                            borderColor: '#0284C7',
+                            borderWidth: 1.8,
+                            borderDash: [5, 4],
+                            pointRadius: 2.5,
+                        });
+                        if (radSub) radSub.textContent = `${rad.actual_label} vs ${rad.anterior_label}`;
+                    } else if (radSub) {
+                        radSub.textContent = `Puntaje promedio por criterio (${rad.actual_label})`;
+                    }
+                    const ctxR = document.getElementById('ger-cal-radar-canvas')?.getContext('2d');
+                    if (ctxR) {
+                        CAL_CHARTS.radar = new Chart(ctxR, {
+                            type: 'radar',
+                            data: {
+                                labels: rad.labels.map(n => n.length > 14 ? n.slice(0, 13) + '…' : n),
+                                datasets: dsets,
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                                scales: {
+                                    r: {
+                                        min: 0, max: 100,
+                                        ticks: { stepSize: 20, backdropColor: 'transparent', font: { size: 9 } },
+                                        pointLabels: { font: { size: 9.5, weight: '700' } },
+                                    },
+                                },
+                            },
+                        });
+                    }
+                }
+            } catch (err) {
+                console.error('Error cargando Calidad de Planta en Gerencial:', err);
+            }
+        };
+
+        // Arranque automático de ambas secciones gerenciales
+        srActualizarEtiquetasMulti();
+        gerCargarResumenCondPM();
+        gerCargarGraficoSR();
+        gerCargarCalidadPlanta('TODAS');
+    })();
 
 });
 </script>

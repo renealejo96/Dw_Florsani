@@ -515,11 +515,8 @@ def guardar_lectura_weatherlink_y_evento(station_key, station_name, station_id, 
     is_raining = bool(payload.get('is_raining')) if payload.get('is_raining') is not None else (rain_rate > 0)
     rain_daily_eff = rain_daily if rain_daily is not None else (legacy_rain or 0.0)
 
+    # Guardar et_day_mm SOLO cuando viene de Davis WeatherLink (nunca estampar FAO-56 parcial/de ayer)
     et_day_mm = _safe_float(payload.get('et_day_mm'))
-    if et_day_mm is None:
-        eto_hoy = calcular_eto_diario_estacion(station_key, days=2)
-        if eto_hoy:
-            et_day_mm = eto_hoy[-1].get('et_mm')
 
     db.session.execute(
         text(
