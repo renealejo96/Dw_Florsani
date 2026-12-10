@@ -1553,28 +1553,10 @@ def api_dashboard():
     rows = q.order_by(SueloLecturaConductividad.anio.asc(), SueloLecturaConductividad.semana_num.asc()).all()
     ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
 
-    ideal_ref = None
-    if len(pms_sel) == 1:
-        edad_mid = None
-        if edad_min is not None and edad_max is not None:
-            edad_mid = (edad_min + edad_max) // 2
-        elif edad_min is not None:
-            edad_mid = edad_min
-        elif edad_max is not None:
-            edad_mid = edad_max
-        ideal_ref = buscar_ideal_aplicable(
-            pms_sel[0],
-            tms_sel[0] if len(tms_sel) == 1 else 'SONDA',
-            edad_mid,
-            ideales,
-        )
-
-    ideal_min = getattr(ideal_ref, f'{param}_min', None) if ideal_ref else None
-    ideal_max = getattr(ideal_ref, f'{param}_max', None) if ideal_ref else None
-
     por_semana = defaultdict(list)
     por_muestra = defaultdict(lambda: defaultdict(list))
     por_edad = defaultdict(list)
+    vars_por_semana = defaultdict(set)
     vals = []
     bloques_set = set()
     en_rango = 0
@@ -1588,6 +1570,8 @@ def api_dashboard():
         bloques_set.add(r.codigo_bloque)
         por_semana[r.semana].append(v)
         por_muestra[r.tipo_muestra][r.semana].append(v)
+        if r.variedad and str(r.variedad).strip():
+            vars_por_semana[r.semana].add(str(r.variedad).strip().upper())
         if r.edad_semanas is not None:
             por_edad[int(r.edad_semanas)].append(v)
 
@@ -1606,6 +1590,39 @@ def api_dashboard():
     if ultimas > 0 and len(sems_sorted) > ultimas:
         sems_sorted = sems_sorted[-ultimas:]
 
+    # Calcular ideal de referencia para la gráfica: si todas las lecturas de la ventana
+    # pertenecen a una sola variedad, usar esa variedad; caso contrario usar la regla General del PM.
+    ideal_ref = None
+    ideal_origen = None
+    if len(pms_sel) == 1:
+        edad_mid = None
+        if edad_min is not None and edad_max is not None:
+            edad_mid = (edad_min + edad_max) // 2
+        elif edad_min is not None:
+            edad_mid = edad_min
+        elif edad_max is not None:
+            edad_mid = edad_max
+        vars_win = set()
+        for s_k in sems_sorted:
+            vars_win.update(vars_por_semana.get(s_k, set()))
+        unica_var = next(iter(vars_win)) if len(vars_win) == 1 else None
+        ideal_ref = buscar_ideal_aplicable(
+            pms_sel[0],
+            tms_sel[0] if len(tms_sel) == 1 else 'SONDA',
+            edad_mid,
+            ideales,
+            variedad=unica_var,
+        )
+        if ideal_ref:
+            ideal_origen = (
+                f"{ideal_ref.producto_maestro} · {ideal_ref.variedad}"
+                if getattr(ideal_ref, 'variedad', None)
+                else f"General {ideal_ref.producto_maestro}"
+            )
+
+    ideal_min = getattr(ideal_ref, f'{param}_min', None) if ideal_ref else None
+    ideal_max = getattr(ideal_ref, f'{param}_max', None) if ideal_ref else None
+
     ultima_sem = sems_sorted[-1] if sems_sorted else None
     vals_ultima_sem = por_semana.get(ultima_sem, []) if ultima_sem else []
     prom_ultima_sem = round(sum(vals_ultima_sem) / len(vals_ultima_sem), 2) if vals_ultima_sem else None
@@ -1613,6 +1630,131 @@ def api_dashboard():
     rain_info = obtener_precipitacion_semanal(sems_sorted, id_finca=_finca_activa())
     edades_sorted = sorted(por_edad.keys())
     detalle = [enriquecer_lectura_con_ideal(r.to_dict(), ideales) for r in rows[-80:][::-1]]
+
+    # Agregación Producto Maestro por Zona (Última Semana y Período)
+    q_zp = SueloLecturaConductividad.query
+    if tms_sel:
+        q_zp = q_zp.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if zona and zona != 'TODAS':
+        q_zp = q_zp.filter(SueloLecturaConductividad.zona == zona)
+    if edad_min is not None:
+        q_zp = q_zp.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
+    if edad_max is not None:
+        q_zp = q_zp.filter(SueloLecturaConductividad.edad_semanas <= edad_max)
+
+    rows_zp = q_zp.order_by(SueloLecturaConductividad.anio.asc(), SueloLecturaConductividad.semana_num.asc()).all()
+    sems_zp_set = set()
+    rows_zp_valid = []
+    for r in rows_zp:
+        v = getattr(r, param, None)
+        if v is None:
+            continue
+        sems_zp_set.add(r.semana)
+        rows_zp_valid.append((r, float(v)))
+
+    sems_zp_sorted = sorted(sems_zp_set)
+    if ultimas > 0 and len(sems_zp_sorted) > ultimas:
+        sems_zp_sorted = sems_zp_sorted[-ultimas:]
+    sems_zp_win = set(sems_zp_sorted)
+    ultima_sem_zp = sems_zp_sorted[-1] if sems_zp_sorted else ultima_sem
+
+    def _build_zona_pm(filtro_sems):
+        zp_map = defaultdict(lambda: defaultdict(list))
+        zp_bloques = defaultdict(lambda: defaultdict(set))
+        pm_all_vals = defaultdict(list)
+        pm_edades = defaultdict(list)
+        pm_tipos = defaultdict(list)
+        zona_all_vals = defaultdict(list)
+        prods_set = set()
+        for r, v in rows_zp_valid:
+            if r.semana not in filtro_sems:
+                continue
+            z_lbl = (r.zona or 'SIN ZONA').strip().upper()
+            pm_lbl = (r.producto_maestro or 'SIN PRODUCTO').strip().upper()
+            zp_map[z_lbl][pm_lbl].append(v)
+            if r.codigo_bloque:
+                zp_bloques[z_lbl][pm_lbl].add(str(r.codigo_bloque))
+            pm_all_vals[pm_lbl].append(v)
+            zona_all_vals[z_lbl].append(v)
+            if r.edad_semanas is not None:
+                pm_edades[pm_lbl].append(int(r.edad_semanas))
+            if r.tipo_muestra:
+                pm_tipos[pm_lbl].append(r.tipo_muestra)
+            prods_set.add(pm_lbl)
+        zonas_ord = sorted(zp_map.keys())
+        prods_ord = sorted(prods_set)
+
+        filas_tabla = []
+        for pm in prods_ord:
+            edad_ref = int(round(sum(pm_edades[pm]) / len(pm_edades[pm]))) if pm_edades[pm] else None
+            tm_ref = tms_sel[0] if len(tms_sel) == 1 else (pm_tipos[pm][0] if pm_tipos[pm] else 'SONDA')
+            ideal_row = buscar_ideal_aplicable(pm, tm_ref, edad_ref, ideales)
+            vmin = getattr(ideal_row, f'{param}_min', None) if ideal_row else None
+            vmax = getattr(ideal_row, f'{param}_max', None) if ideal_row else None
+
+            celdas = {}
+            for z in zonas_ord:
+                vals_z = zp_map[z].get(pm)
+                if not vals_z:
+                    celdas[z] = None
+                    continue
+                avg_z = round(sum(vals_z) / len(vals_z), 2)
+                ev = _evaluar_semaforo_conductividad(avg_z, vmin, vmax, param=param)
+                celdas[z] = {
+                    'val': avg_z,
+                    'n': len(vals_z),
+                    'bloques': sorted(zp_bloques[z].get(pm, set())),
+                    'semaforo': ev['estado'],
+                    'etiqueta': ev['etiqueta'],
+                }
+
+            all_v = pm_all_vals[pm]
+            avg_all = round(sum(all_v) / len(all_v), 2) if all_v else None
+            ev_all = _evaluar_semaforo_conductividad(avg_all, vmin, vmax, param=param)
+            filas_tabla.append({
+                'producto_maestro': pm,
+                'ideal_min': vmin,
+                'ideal_max': vmax,
+                'zonas': celdas,
+                'promedio_general': {
+                    'val': avg_all,
+                    'n': len(all_v),
+                    'semaforo': ev_all['estado'],
+                    'etiqueta': ev_all['etiqueta'],
+                },
+            })
+
+        prom_por_zona = {
+            z: {
+                'val': round(sum(zona_all_vals[z]) / len(zona_all_vals[z]), 2) if zona_all_vals[z] else None,
+                'n': len(zona_all_vals[z]),
+            }
+            for z in zonas_ord
+        }
+
+        return {
+            'zonas': zonas_ord,
+            'productos': prods_ord,
+            'filas': filas_tabla,
+            'promedio_zona': prom_por_zona,
+            'series': {
+                pm: [
+                    round(sum(zp_map[z][pm]) / len(zp_map[z][pm]), 2) if zp_map[z].get(pm) else None
+                    for z in zonas_ord
+                ]
+                for pm in prods_ord
+            },
+            'conteos': {
+                pm: [len(zp_map[z].get(pm, [])) for z in zonas_ord]
+                for pm in prods_ord
+            },
+        }
+
+    por_zona_producto = {
+        'ultima_semana_lbl': ultima_sem_zp,
+        'periodo': _build_zona_pm(sems_zp_win),
+        'ultima_semana': _build_zona_pm({ultima_sem_zp} if ultima_sem_zp else set()),
+    }
 
     return jsonify({
         'ok': True,
@@ -1630,6 +1772,7 @@ def api_dashboard():
             'pct_en_rango': round(100.0 * en_rango / evaluables, 1) if evaluables else None,
             'ideal_min': ideal_min,
             'ideal_max': ideal_max,
+            'ideal_origen': ideal_origen,
             'lluvia_total_mm': rain_info['total_mm'],
             'lluvia_fuente': rain_info['fuente'],
         },
@@ -1657,6 +1800,7 @@ def api_dashboard():
             'promedio': [round(sum(por_edad[e]) / len(por_edad[e]), 2) for e in edades_sorted],
             'conteos': [len(por_edad[e]) for e in edades_sorted],
         },
+        'por_zona_producto': por_zona_producto,
         'tabla_detalle': detalle,
     })
 
@@ -1971,7 +2115,11 @@ def api_listar_ideales():
     items = [
         i.to_dict()
         for i in SueloIdealConductividad.query.filter_by(activo=True)
-        .order_by(SueloIdealConductividad.producto_maestro, SueloIdealConductividad.edad_min)
+        .order_by(
+            SueloIdealConductividad.producto_maestro,
+            SueloIdealConductividad.variedad.asc().nullsfirst(),
+            SueloIdealConductividad.edad_min,
+        )
         .all()
     ]
     return jsonify({'ok': True, 'items': items})
@@ -2378,7 +2526,19 @@ def api_conductividades_matriz_semanal():
         except ValueError:
             fechas_sem = {}
 
-    grupos = {}
+    def _nuevo_bucket(pm_name, var_name=None):
+        return {
+            'producto_maestro': pm_name,
+            'variedad': var_name,
+            'por_dia': defaultdict(list),
+            'todos_vals': [],
+            'edades': [],
+            'tipos': [],
+            'bloques_por_dia': defaultdict(set),
+        }
+
+    grupos_pm = {}
+    grupos_var = {}
     dias_con_datos = set()
 
     for r in rows:
@@ -2392,26 +2552,22 @@ def api_conductividades_matriz_semanal():
 
         pm = (r.producto_maestro or 'SIN PRODUCTO').strip().upper()
         var = (r.variedad or '').strip() or 'GENERAL'
-        key = (pm, var)
-        if key not in grupos:
-            grupos[key] = {
-                'producto_maestro': pm,
-                'variedad': var,
-                'por_dia': defaultdict(list),
-                'todos_vals': [],
-                'edades': [],
-                'tipos': [],
-                'bloques_por_dia': defaultdict(set),
-            }
-        g = grupos[key]
-        g['por_dia'][wd].append(float(v))
-        g['todos_vals'].append(float(v))
-        if r.edad_semanas is not None:
-            g['edades'].append(int(r.edad_semanas))
-        if r.tipo_muestra:
-            g['tipos'].append(r.tipo_muestra)
-        if r.codigo_bloque:
-            g['bloques_por_dia'][wd].add(str(r.codigo_bloque))
+        vf = float(v)
+
+        if pm not in grupos_pm:
+            grupos_pm[pm] = _nuevo_bucket(pm, None)
+        if (pm, var) not in grupos_var:
+            grupos_var[(pm, var)] = _nuevo_bucket(pm, var)
+
+        for bucket in (grupos_pm[pm], grupos_var[(pm, var)]):
+            bucket['por_dia'][wd].append(vf)
+            bucket['todos_vals'].append(vf)
+            if r.edad_semanas is not None:
+                bucket['edades'].append(int(r.edad_semanas))
+            if r.tipo_muestra:
+                bucket['tipos'].append(r.tipo_muestra)
+            if r.codigo_bloque:
+                bucket['bloques_por_dia'][wd].add(str(r.codigo_bloque))
 
     dias_out = []
     for wd in range(7):
@@ -2426,12 +2582,11 @@ def api_conductividades_matriz_semanal():
         })
 
     conteo_sem = {'VERDE': 0, 'AMARILLO': 0, 'ROJO': 0, 'SIN_IDEAL': 0}
-    filas = []
 
-    for (_, _), g in sorted(grupos.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+    def _serializar_fila(g, contar_en_resumen=False):
         edad_ref = int(round(sum(g['edades']) / len(g['edades']))) if g['edades'] else None
         tm_ref = tms_sel[0] if len(tms_sel) == 1 else (g['tipos'][0] if g['tipos'] else 'SONDA')
-        var_lookup = None if g['variedad'] == 'GENERAL' else g['variedad']
+        var_lookup = None if (not g['variedad'] or g['variedad'] == 'GENERAL') else g['variedad']
         ideal_row = buscar_ideal_aplicable(g['producto_maestro'], tm_ref, edad_ref, ideales, variedad=var_lookup)
         vmin = getattr(ideal_row, f'{param}_min', None) if ideal_row else None
         vmax = getattr(ideal_row, f'{param}_max', None) if ideal_row else None
@@ -2444,7 +2599,8 @@ def api_conductividades_matriz_semanal():
                 continue
             avg_d = round(sum(vals_d) / len(vals_d), 2)
             ev = _evaluar_semaforo_conductividad(avg_d, vmin, vmax, param=param)
-            conteo_sem[ev['estado']] = conteo_sem.get(ev['estado'], 0) + 1
+            if contar_en_resumen:
+                conteo_sem[ev['estado']] = conteo_sem.get(ev['estado'], 0) + 1
             celdas_dia[str(wd)] = {
                 'val': avg_d,
                 'n': len(vals_d),
@@ -2456,7 +2612,7 @@ def api_conductividades_matriz_semanal():
         prom_sem_row = round(sum(g['todos_vals']) / len(g['todos_vals']), 2) if g['todos_vals'] else None
         ev_sem = _evaluar_semaforo_conductividad(prom_sem_row, vmin, vmax, param=param)
 
-        filas.append({
+        return {
             'producto_maestro': g['producto_maestro'],
             'variedad': g['variedad'],
             'edad_prom': edad_ref,
@@ -2469,7 +2625,19 @@ def api_conductividades_matriz_semanal():
                 'semaforo': ev_sem['estado'],
                 'etiqueta': ev_sem['etiqueta'],
             },
-        })
+        }
+
+    filas = []
+    for pm_key in sorted(grupos_pm.keys()):
+        fila_pm = _serializar_fila(grupos_pm[pm_key], contar_en_resumen=True)
+        vars_hijas = [
+            _serializar_fila(grupos_var[(pm_key, v_key)], contar_en_resumen=False)
+            for (pm_k, v_key) in sorted(grupos_var.keys(), key=lambda kv: (kv[0], kv[1]))
+            if pm_k == pm_key
+        ]
+        fila_pm['total_variedades'] = len(vars_hijas)
+        fila_pm['variedades'] = vars_hijas
+        filas.append(fila_pm)
 
     return jsonify({
         'ok': True,

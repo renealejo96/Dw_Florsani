@@ -2814,6 +2814,49 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
+        const gerCondVerticalLabelsPlugin = {
+            id: 'gerCondVerticalLabels',
+            afterDatasetsDraw(chart) {
+                const { ctx, chartArea } = chart;
+                if (!chartArea) return;
+                ctx.save();
+                chart.data.datasets.forEach((ds, dsIdx) => {
+                    if (!ds || !ds.showVerticalLabels) return;
+                    const meta = chart.getDatasetMeta(dsIdx);
+                    if (!meta || meta.hidden) return;
+                    const decimals = (typeof ds.vLabelDecimals === 'number') ? ds.vLabelDecimals : 2;
+                    const color = ds.vLabelColor || ds.borderColor || '#0F172A';
+                    const fontSize = ds.vLabelSize || 10;
+                    ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+
+                    meta.data.forEach((el, i) => {
+                        const raw = ds.data[i];
+                        if (raw == null || Number.isNaN(Number(raw))) return;
+                        const pos = el.tooltipPosition ? el.tooltipPosition() : { x: el.x, y: el.y };
+                        const x = pos.x;
+                        const y = pos.y;
+                        if (x < chartArea.left - 4 || x > chartArea.right + 4) return;
+                        const txt = Number(raw).toFixed(decimals);
+                        const txtW = ctx.measureText(txt).width;
+                        const yText = Math.max(txtW + 5, y - 7);
+                        ctx.save();
+                        ctx.translate(x, yText);
+                        ctx.rotate(-Math.PI / 2);
+                        ctx.lineWidth = 3;
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                        ctx.lineJoin = 'round';
+                        ctx.strokeText(txt, 0, 0);
+                        ctx.fillStyle = color;
+                        ctx.fillText(txt, 0, 0);
+                        ctx.restore();
+                    });
+                });
+                ctx.restore();
+            },
+        };
+
         function srRenderizarGrafico(data) {
             const s = data.serie_semanal || { labels: [], promedio: [], lluvia_mm: [] };
             const k = data.kpis || {};
@@ -2927,6 +2970,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 '40 cm': '#D97706',
                 '60 cm': '#7C3AED',
             };
+            const condDecs = (SR_STATE.param === 'nho2' || SR_STATE.param === 'nho3') ? 1 : 2;
             if (comparar && groupKeys.length > 0) {
                 groupKeys.forEach(gk => {
                     const col = paletteGrp[gk] || '#0F172A';
@@ -2943,6 +2987,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         pointRadius: esDia ? 2.5 : 3.5,
                         pointHoverRadius: 5,
                         fill: false,
+                        showVerticalLabels: !esTens,
+                        vLabelDecimals: condDecs,
+                        vLabelColor: col,
+                        vLabelSize: 9.5,
                         order: 1,
                     });
                 });
@@ -2960,6 +3008,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     pointRadius: esDia ? 3 : 4,
                     pointHoverRadius: 6,
                     fill: !esTens,
+                    showVerticalLabels: !esTens,
+                    vLabelDecimals: condDecs,
+                    vLabelColor: '#065F46',
+                    vLabelSize: 10,
                     order: 1,
                 });
             }
@@ -3026,9 +3078,11 @@ document.addEventListener('DOMContentLoaded', function() {
             SR_STATE.chart = new Chart(ctx, {
                 type: 'line',
                 data: { labels: s.labels || [], datasets },
+                plugins: [gerCondVerticalLabelsPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    layout: { padding: { top: esTens ? 6 : 36 } },
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5, weight: '600' } } },

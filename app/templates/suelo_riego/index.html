@@ -908,31 +908,79 @@
         left: 0;
         z-index: 2;
         text-align: left;
-        min-width: 120px;
-        max-width: 155px;
-    }
-    .cond-mat-table th.cm-sticky-var,
-    .cond-mat-table td.cm-sticky-var {
-        position: sticky;
-        left: 120px;
-        z-index: 2;
-        text-align: left;
-        min-width: 145px;
-        max-width: 190px;
+        min-width: 195px;
+        max-width: 270px;
         border-right: 2px solid #CBD5E1;
     }
-    .cond-mat-table thead th.cm-sticky-prod,
-    .cond-mat-table thead th.cm-sticky-var {
+    .cond-mat-table thead th.cm-sticky-prod {
         z-index: 4;
         background: #0F172A;
     }
-    .cond-mat-table tbody td.cm-sticky-prod,
-    .cond-mat-table tbody td.cm-sticky-var {
+    .cond-mat-table tbody td.cm-sticky-prod {
         background: #FFFFFF;
     }
-    .cond-mat-table tbody tr:hover td.cm-sticky-prod,
-    .cond-mat-table tbody tr:hover td.cm-sticky-var {
+    .cond-mat-table tbody tr:hover td.cm-sticky-prod {
         background: #F1F5F9;
+    }
+    .cm-pivot-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 21px;
+        height: 21px;
+        padding: 0;
+        border-radius: 5px;
+        border: 1.5px solid #059669;
+        background: #ECFDF5;
+        color: #065F46;
+        font-weight: 900;
+        font-size: 0.85rem;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.14s ease;
+    }
+    .cm-pivot-btn:hover {
+        background: #059669;
+        color: #FFFFFF;
+    }
+    .cm-pivot-btn.is-open {
+        background: #065F46;
+        border-color: #065F46;
+        color: #FFFFFF;
+    }
+    .cm-var-count {
+        font-size: 0.67rem;
+        font-weight: 700;
+        color: #475569;
+        background: #E2E8F0;
+        border-radius: 999px;
+        padding: 1px 6px;
+        white-space: nowrap;
+    }
+    .cond-mat-table tbody tr.cm-pm-row td {
+        background: #FFFFFF;
+    }
+    .cond-mat-table tbody tr.cm-pm-row.is-expanded td {
+        background: #F0FDF4;
+        border-top: 1.5px solid #86EFAC;
+    }
+    .cond-mat-table tbody tr.cm-pm-row.is-expanded td.cm-sticky-prod {
+        background: #ECFDF5;
+    }
+    .cond-mat-table tbody tr.cm-var-child td {
+        background: #F8FAFC;
+        font-size: 0.77rem;
+        border-top: 1px dashed #CBD5E1;
+    }
+    .cond-mat-table tbody tr.cm-var-child td.cm-sticky-prod {
+        background: #F8FAFC;
+        padding-left: 28px;
+        color: #334155;
+    }
+    .cond-mat-table tbody tr.cm-var-child:hover td,
+    .cond-mat-table tbody tr.cm-var-child:hover td.cm-sticky-prod {
+        background: #EFF6FF;
     }
     .cm-cell-pill {
         display: inline-flex;
@@ -2311,17 +2359,47 @@
             </div>
         </div>
 
-        <!-- Tabla Semanal por Producto, Variedad y Día con Semáforo vs Ideales (Solo Conductividades) -->
+        <!-- Tabla Producto Maestro por Zona: Productos en Filas y Zonas en Columnas (Solo Conductividades) -->
+        <div class="sr-card mb-3" id="card-cond-por-zona">
+            <div class="sr-card-header bg-light flex-wrap gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold mb-0" id="cond-zona-titulo">🗺️ Producto Maestro por Zona · CE (mS/cm)</h6>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="cond-zona-alcance-badge">Última Sem</span>
+                    </div>
+                    <div class="small text-muted mt-1" id="cond-zona-subtitulo">
+                        Productos en filas y zonas en columnas · Semáforo contra rango ideal según parámetro y muestra activos.
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Alcance temporal zona">
+                        <button type="button" class="btn btn-dark fw-semibold" id="btn-zona-ult" onclick="cambiarAlcanceZonaCond('ultima_semana')">📅 Última Sem</button>
+                        <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-zona-per" onclick="cambiarAlcanceZonaCond('periodo')">📆 Período</button>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Productos en tabla de zonas">
+                        <button type="button" class="btn btn-success fw-semibold" id="btn-zona-pm-todos" onclick="cambiarFiltroPmZonaCond('TODOS')">🌿 Todos</button>
+                        <button type="button" class="btn btn-outline-success fw-semibold" id="btn-zona-pm-filtro" onclick="cambiarFiltroPmZonaCond('FILTRO')">🎯 Solo filtro</button>
+                    </div>
+                </div>
+            </div>
+            <div class="sr-card-body p-2 p-md-3">
+                <div id="cond-zona-tabla-wrap">
+                    <div class="text-center py-4 text-muted small">Cargando tabla por producto maestro y zona...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla Dinámica Semanal por Producto Maestro (expandible con + a Variedades) con Semáforo vs Ideales (Solo Conductividades) -->
         <div class="sr-card mb-3" id="card-cond-matriz-diaria">
             <div class="sr-card-header bg-light">
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h6 class="fw-bold mb-0" id="cond-mat-titulo">📅 Promedio por Producto, Variedad y Día · CE (mS/cm)</h6>
+                        <h6 class="fw-bold mb-0" id="cond-mat-titulo">📅 Promedio por Producto Maestro y Día · CE (mS/cm)</h6>
                         <span class="badge bg-dark" id="cond-mat-sem-badge">Sem —</span>
                         <span id="cond-mat-resumen-bolas" class="d-inline-flex align-items-center gap-2 small fw-bold"></span>
                     </div>
                     <div class="small text-muted mt-1">
-                        Semáforo contra rango ideal:
+                        Pulsa <strong>+</strong> en un producto para desplegar sus variedades · Semáforo:
                         <span class="ms-1"><span class="sem-dot sem-VERDE align-middle"></span> En parámetro ideal</span>
                         <span class="ms-2"><span class="sem-dot sem-AMARILLO align-middle"></span> Fuera pero cerca</span>
                         <span class="ms-2"><span class="sem-dot sem-ROJO align-middle"></span> Desfasado de la meta</span>
@@ -2329,6 +2407,7 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-semibold px-2 me-1" id="btn-pivot-toggle-all" onclick="toggleTodosPivotCond()" title="Expandir o contraer todas las variedades">➕ Variedades</button>
                     <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaMatrizCond(-1)" title="Semana anterior">◀</button>
                     <select id="cond-mat-semana" class="form-select form-select-sm fw-bold" style="width: auto; min-width: 118px;" onchange="cargarMatrizSemanalConductividades(this.value)">
                         <option value="">Sem —</option>
@@ -2338,7 +2417,7 @@
             </div>
             <div class="sr-card-body p-2 p-md-3">
                 <div id="cond-mat-contenedor">
-                    <div class="text-center py-4 text-muted small">Cargando tabla semanal por producto y variedad...</div>
+                    <div class="text-center py-4 text-muted small">Cargando tabla dinámica semanal por producto maestro...</div>
                 </div>
             </div>
         </div>
@@ -2545,6 +2624,12 @@
                             </div>
                         </form>
                     </div>
+                    <div class="border-top px-3 py-2 bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="small text-muted">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">⭐ General PM</span> rige la gráfica del Producto Maestro; las filas con <strong>Variedad</strong> rigen el detalle por variedad.
+                        </div>
+                        <input type="text" id="ideal-filtro-buscar" class="form-control form-control-sm" style="max-width: 220px;" placeholder="🔍 Buscar producto o variedad..." oninput="renderizarTablaIdeales()">
+                    </div>
                     <div class="table-responsive border-top" style="max-height: 520px; overflow-y: auto;">
                         <table class="table table-sm table-hover align-middle mb-0 small">
                             <thead class="table-light" style="position: sticky; top: 0; z-index: 2;">
@@ -2629,6 +2714,55 @@ let DASH_PROFS_TENS = [15, 20, 40, 60];
 let DASH_MULTI_SEL = { pm: ['GYPSOPHILA'], prof: [], semana: [], muestra: ['SONDA'] };
 let chartSemanalInst = null;
 let chartEdadInst = null;
+let chartZonaPmInst = null;
+let COND_ZONA_ALCANCE = 'ultima_semana';
+let COND_ZONA_MODO_PM = 'TODOS';
+let COND_PIVOT_ALL_OPEN = false;
+
+// Plugin Chart.js para etiquetas de datos en vertical (-90°) sobre series de Conductividades
+const condVerticalLabelsPlugin = {
+    id: 'condVerticalLabels',
+    afterDatasetsDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        ctx.save();
+        chart.data.datasets.forEach((ds, dsIdx) => {
+            if (!ds || !ds.showVerticalLabels) return;
+            const meta = chart.getDatasetMeta(dsIdx);
+            if (!meta || meta.hidden) return;
+            const decimals = (typeof ds.vLabelDecimals === 'number') ? ds.vLabelDecimals : 2;
+            const color = ds.vLabelColor || ds.borderColor || '#0F172A';
+            const fontSize = ds.vLabelSize || 10.5;
+            ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+
+            meta.data.forEach((el, i) => {
+                const raw = ds.data[i];
+                if (raw == null || Number.isNaN(Number(raw))) return;
+                const pos = el.tooltipPosition ? el.tooltipPosition() : { x: el.x, y: el.y };
+                const x = pos.x;
+                const y = pos.y;
+                if (x < chartArea.left - 4 || x > chartArea.right + 4) return;
+                const txt = Number(raw).toFixed(decimals);
+                const txtW = ctx.measureText(txt).width;
+                const gap = ds.type === 'bar' ? 5 : 7;
+                const yText = Math.max(txtW + 5, y - gap);
+                ctx.save();
+                ctx.translate(x, yText);
+                ctx.rotate(-Math.PI / 2);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+                ctx.lineJoin = 'round';
+                ctx.strokeText(txt, 0, 0);
+                ctx.fillStyle = color;
+                ctx.fillText(txt, 0, 0);
+                ctx.restore();
+            });
+        });
+        ctx.restore();
+    },
+};
 
 function mostrarToastSR(msg, esError = false) {
     const el = document.getElementById('sr-toast');
@@ -4160,6 +4294,8 @@ function cambiarModoDashboard(modo) {
     if (granTog) granTog.classList.toggle('d-none', esCond);
     const cardMatCond = document.getElementById('card-cond-matriz-diaria');
     if (cardMatCond) cardMatCond.classList.toggle('d-none', !esCond);
+    const cardZonaCond = document.getElementById('card-cond-por-zona');
+    if (cardZonaCond) cardZonaCond.classList.toggle('d-none', !esCond);
 
     // Mantener selección múltiple válida para el modo activo (por defecto GYPSOPHILA)
     asegurarPmPorDefectoDashboard();
@@ -4965,7 +5101,7 @@ async function cargarDashboard() {
     document.getElementById('kpi-val-ideal').textContent = (k.ideal_min != null || k.ideal_max != null) ? `${k.ideal_min ?? '—'} – ${k.ideal_max ?? '—'}` : 'Sin definir';
     document.getElementById('kpi-sub-ideal').textContent = DASH_MODO === 'TENSIOMETROS'
         ? (profsSel.length ? `Ideal prof. ${profsSel.map(p => p + ' cm').join(', ')}` : '15/20 cm: 8–15 · 40/60 cm: 15–25')
-        : (pm !== 'TODOS' ? `Referencia para ${pm}` : 'Selecciona un Producto Maestro');
+        : (k.ideal_origen ? `Regla activa: ${k.ideal_origen}` : (pm !== 'TODOS' ? `Referencia para ${pm}` : 'Selecciona un Producto Maestro'));
 
     const pctEl = document.getElementById('kpi-val-pct');
     pctEl.textContent = k.pct_en_rango != null ? `${k.pct_en_rango}%` : '—';
@@ -5010,6 +5146,45 @@ async function cargarDashboard() {
 
 let COND_MATRIZ_SEMANAS = [];
 
+function togglePivotPmCond(idx) {
+    const pmRow = document.querySelector(`tr.cm-pm-row[data-pm-idx="${idx}"]`);
+    const btn = document.getElementById(`cm-piv-btn-${idx}`);
+    const children = document.querySelectorAll(`tr.cm-child-${idx}`);
+    if (!children.length) return;
+    const abrir = children[0].classList.contains('d-none');
+    children.forEach(tr => tr.classList.toggle('d-none', !abrir));
+    if (pmRow) pmRow.classList.toggle('is-expanded', abrir);
+    if (btn) {
+        btn.textContent = abrir ? '−' : '+';
+        btn.classList.toggle('is-open', abrir);
+        btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    }
+    const allOpen = Array.from(document.querySelectorAll('tr.cm-pm-row')).every(r => r.classList.contains('is-expanded'));
+    COND_PIVOT_ALL_OPEN = allOpen;
+    const btnAll = document.getElementById('btn-pivot-toggle-all');
+    if (btnAll) btnAll.textContent = allOpen ? '➖ Solo PM' : '➕ Variedades';
+}
+
+function toggleTodosPivotCond() {
+    const abrir = !COND_PIVOT_ALL_OPEN;
+    COND_PIVOT_ALL_OPEN = abrir;
+    document.querySelectorAll('tr.cm-pm-row').forEach(pmRow => {
+        const idx = pmRow.dataset.pmIdx;
+        const children = document.querySelectorAll(`tr.cm-child-${idx}`);
+        const btn = document.getElementById(`cm-piv-btn-${idx}`);
+        if (!children.length) return;
+        children.forEach(tr => tr.classList.toggle('d-none', !abrir));
+        pmRow.classList.toggle('is-expanded', abrir);
+        if (btn) {
+            btn.textContent = abrir ? '−' : '+';
+            btn.classList.toggle('is-open', abrir);
+            btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        }
+    });
+    const btnAll = document.getElementById('btn-pivot-toggle-all');
+    if (btnAll) btnAll.textContent = abrir ? '➖ Solo PM' : '➕ Variedades';
+}
+
 function moverSemanaMatrizCond(delta) {
     if (!COND_MATRIZ_SEMANAS || !COND_MATRIZ_SEMANAS.length) return;
     const sel = document.getElementById('cond-mat-semana');
@@ -5038,7 +5213,7 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
 
     const nomP = nombreParametroLegible();
     const titEl = document.getElementById('cond-mat-titulo');
-    if (titEl) titEl.textContent = `📅 Promedio por Producto, Variedad y Día (Todos los Productos) · ${nomP}`;
+    if (titEl) titEl.textContent = `📅 Promedio por Producto Maestro y Día (Tabla Dinámica) · ${nomP}`;
 
     // Tabla informativa de TODOS los productos de la semana seleccionada (no filtra por producto)
     const params = new URLSearchParams({
@@ -5057,6 +5232,10 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
         if (!data.ok) return;
 
         COND_MATRIZ_SEMANAS = data.semanas_disponibles || [];
+        COND_PIVOT_ALL_OPEN = false;
+        const btnAll = document.getElementById('btn-pivot-toggle-all');
+        if (btnAll) btnAll.textContent = '➕ Variedades';
+
         if (selSemEl) {
             if (COND_MATRIZ_SEMANAS.length) {
                 selSemEl.innerHTML = COND_MATRIZ_SEMANAS.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
@@ -5116,24 +5295,57 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
             </th>
         `).join('');
 
-        const bodyRows = filas.map(fl => {
+        const bodyRows = filas.map((fl, idx) => {
+            const vars = fl.variedades || [];
             const tdsDia = dias.map(d => {
                 const cell = fl.dias ? fl.dias[String(d.idx)] : null;
                 return `<td>${renderCelda(cell, fl.ideal_min, fl.ideal_max)}</td>`;
             }).join('');
             const promCell = renderCelda(fl.promedio_semana, fl.ideal_min, fl.ideal_max);
-            return `
-                <tr>
-                    <td class="cm-sticky-prod fw-bold text-dark">🌿 ${fl.producto_maestro}</td>
-                    <td class="cm-sticky-var fw-semibold text-secondary">
-                        ${fl.variedad}
-                        ${fl.edad_prom != null ? `<div style="font-size:0.67rem; color:#64748B;">Edad prom: ${fl.edad_prom} sem</div>` : ''}
+
+            const pmTr = `
+                <tr class="cm-pm-row" data-pm-idx="${idx}">
+                    <td class="cm-sticky-prod">
+                        <div class="d-flex align-items-center gap-2" style="cursor:${vars.length ? 'pointer' : 'default'};" ${vars.length ? `onclick="togglePivotPmCond(${idx})"` : ''}>
+                            ${vars.length
+                                ? `<button type="button" class="cm-pivot-btn" id="cm-piv-btn-${idx}" onclick="event.stopPropagation(); togglePivotPmCond(${idx})" aria-expanded="false" title="Desplegar variedades">+</button>`
+                                : `<span style="width:21px; display:inline-block;"></span>`
+                            }
+                            <div class="lh-sm">
+                                <div class="fw-bold text-dark">🌿 ${fl.producto_maestro}</div>
+                                <div class="d-flex align-items-center gap-1 mt-1">
+                                    ${vars.length ? `<span class="cm-var-count">${vars.length} var.</span>` : ''}
+                                    ${fl.edad_prom != null ? `<span style="font-size:0.66rem; color:#64748B;">Edad: ${fl.edad_prom} sem</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
                     </td>
                     <td>${fmtIdeal(fl.ideal_min, fl.ideal_max)}</td>
                     ${tdsDia}
                     <td style="background:#F8FAFC; border-left:2px solid #CBD5E1;">${promCell}</td>
                 </tr>
             `;
+
+            const varTrs = vars.map(v => {
+                const vTds = dias.map(d => {
+                    const cell = v.dias ? v.dias[String(d.idx)] : null;
+                    return `<td>${renderCelda(cell, v.ideal_min, v.ideal_max)}</td>`;
+                }).join('');
+                const vProm = renderCelda(v.promedio_semana, v.ideal_min, v.ideal_max);
+                return `
+                    <tr class="cm-var-child cm-child-${idx} d-none">
+                        <td class="cm-sticky-prod">
+                            <div class="fw-semibold">↳ ${v.variedad}</div>
+                            ${v.edad_prom != null ? `<div style="font-size:0.65rem; color:#64748B;">Edad prom: ${v.edad_prom} sem</div>` : ''}
+                        </td>
+                        <td>${fmtIdeal(v.ideal_min, v.ideal_max)}</td>
+                        ${vTds}
+                        <td style="border-left:2px solid #CBD5E1;">${vProm}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            return pmTr + varTrs;
         }).join('');
 
         cont.innerHTML = `
@@ -5141,8 +5353,7 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
                 <table class="cond-mat-table">
                     <thead>
                         <tr>
-                            <th class="cm-sticky-prod">Producto</th>
-                            <th class="cm-sticky-var">Variedad</th>
+                            <th class="cm-sticky-prod">Producto Maestro (+ Variedades)</th>
                             <th>Ideal</th>
                             ${thDias}
                             <th class="cm-col-prom">Prom. Sem</th>
@@ -5153,7 +5364,7 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
             </div>
         `;
     } catch (err) {
-        cont.innerHTML = '<div class="text-center py-3 text-danger small">Error cargando tabla semanal de conductividades.</div>';
+        cont.innerHTML = '<div class="text-center py-3 text-danger small">Error cargando tabla dinámica semanal de conductividades.</div>';
     }
 }
 
@@ -5296,6 +5507,7 @@ function renderizarGraficosDashboard() {
     }
 
     // 3. Línea(s) del Parámetro seleccionado (eje izquierdo)
+    const condDecimales = (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3') ? 1 : 2;
     if (comparar && s.por_grupo && Object.keys(s.por_grupo).length > 0) {
         Object.entries(s.por_grupo).forEach(([grp, vals]) => {
             const col = palette[grp] || '#334155';
@@ -5308,10 +5520,14 @@ function renderizarGraficosDashboard() {
                 backgroundColor: col + '22',
                 borderWidth: 2.5,
                 tension: 0.25,
-                pointRadius: 0,
+                pointRadius: esTens ? 0 : 3,
                 pointHoverRadius: 5,
                 pointHitRadius: 10,
                 spanGaps: true,
+                showVerticalLabels: !esTens,
+                vLabelDecimals: condDecimales,
+                vLabelColor: col,
+                vLabelSize: 10,
                 order: 1,
             });
         });
@@ -5326,9 +5542,13 @@ function renderizarGraficosDashboard() {
             fill: false,
             borderWidth: 3,
             tension: 0.25,
-            pointRadius: 0,
+            pointRadius: esTens ? 0 : 3.5,
             pointHoverRadius: 5,
             pointHitRadius: 10,
+            showVerticalLabels: !esTens,
+            vLabelDecimals: condDecimales,
+            vLabelColor: '#0F172A',
+            vLabelSize: 10.5,
             order: 1,
         });
     }
@@ -5420,9 +5640,11 @@ function renderizarGraficosDashboard() {
     chartSemanalInst = new Chart(ctx1, {
         type: 'bar',
         data: { labels: s.labels.map(l => String(l)), datasets },
+        plugins: [condVerticalLabelsPlugin],
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            layout: { padding: { top: esTens ? 8 : 38 } },
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 legend: {
@@ -5517,6 +5739,150 @@ function renderizarGraficosDashboard() {
 
     // Gráfico 3 (solo Tensiometría): Bullet Chart estilo Power BI — Aporte y Balance Hídrico del Último Día
     renderizarBulletHidrico(esTens ? data.ultimo_dia_balance : null);
+
+    // Tabla (solo Conductividades): Producto Maestro (filas) por Zona (columnas)
+    if (!esTens) {
+        renderizarTablaZonaProductoCond();
+    }
+}
+
+function cambiarAlcanceZonaCond(alcance) {
+    COND_ZONA_ALCANCE = alcance;
+    document.getElementById('btn-zona-ult')?.classList.toggle('btn-dark', alcance === 'ultima_semana');
+    document.getElementById('btn-zona-ult')?.classList.toggle('btn-outline-dark', alcance !== 'ultima_semana');
+    document.getElementById('btn-zona-per')?.classList.toggle('btn-dark', alcance === 'periodo');
+    document.getElementById('btn-zona-per')?.classList.toggle('btn-outline-dark', alcance !== 'periodo');
+    renderizarTablaZonaProductoCond();
+}
+
+function cambiarFiltroPmZonaCond(modo) {
+    COND_ZONA_MODO_PM = modo;
+    document.getElementById('btn-zona-pm-todos')?.classList.toggle('btn-success', modo === 'TODOS');
+    document.getElementById('btn-zona-pm-todos')?.classList.toggle('btn-outline-success', modo !== 'TODOS');
+    document.getElementById('btn-zona-pm-filtro')?.classList.toggle('btn-success', modo === 'FILTRO');
+    document.getElementById('btn-zona-pm-filtro')?.classList.toggle('btn-outline-success', modo !== 'FILTRO');
+    renderizarTablaZonaProductoCond();
+}
+
+function renderizarTablaZonaProductoCond() {
+    const card = document.getElementById('card-cond-por-zona');
+    const wrapEl = document.getElementById('cond-zona-tabla-wrap');
+    if (!card || !wrapEl || DASH_MODO !== 'CONDUCTIVIDADES') return;
+
+    const data = DASH_LAST_DATA;
+    const zpRoot = data?.por_zona_producto || null;
+    const nomP = nombreParametroLegible();
+    const titEl = document.getElementById('cond-zona-titulo');
+    const badgeEl = document.getElementById('cond-zona-alcance-badge');
+
+    if (titEl) titEl.textContent = `🗺️ Producto Maestro por Zona · ${nomP}`;
+    const ultSemLbl = zpRoot?.ultima_semana_lbl || data?.kpis?.ultima_semana || '—';
+    if (badgeEl) {
+        badgeEl.textContent = COND_ZONA_ALCANCE === 'ultima_semana'
+            ? `Última Sem (${ultSemLbl})`
+            : `Período (${document.getElementById('dash-ultimas')?.selectedOptions?.[0]?.text || 'Activo'})`;
+    }
+
+    const bloque = zpRoot ? (zpRoot[COND_ZONA_ALCANCE] || zpRoot.periodo) : null;
+    let filas = bloque?.filas || [];
+    let zonas = bloque?.zonas || [];
+
+    if (COND_ZONA_MODO_PM === 'FILTRO' && (DASH_MULTI_SEL.pm || []).length) {
+        const selSet = new Set(DASH_MULTI_SEL.pm);
+        filas = filas.filter(f => selSet.has(f.producto_maestro));
+        // Mostrar solo las zonas que tengan al menos 1 dato en los productos filtrados
+        zonas = zonas.filter(z => filas.some(f => f.zonas && f.zonas[z] && f.zonas[z].val != null));
+    }
+
+    if (!zonas.length || !filas.length) {
+        wrapEl.innerHTML = `<div class="text-center py-4 text-muted small">Sin datos de <strong>${nomP}</strong> por zona para el alcance seleccionado.</div>`;
+        return;
+    }
+
+    const decs = (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3') ? 1 : 2;
+    const fmtVal = (v) => (v == null ? '—' : Number(v).toFixed(decs));
+    const fmtIdeal = (lo, hi) => {
+        if (lo == null && hi == null) return '<span class="text-muted">—</span>';
+        return `<span class="badge bg-light text-dark border fw-bold" style="font-size:0.72rem;">${lo != null ? fmtVal(lo) : '—'} – ${hi != null ? fmtVal(hi) : '—'}</span>`;
+    };
+    const renderCeldaZona = (cell, lo, hi, zName) => {
+        if (!cell || cell.val == null) return '<span class="text-muted" style="opacity:0.35;">—</span>';
+        const st = cell.semaforo || 'SIN_IDEAL';
+        const idealTxt = (lo != null || hi != null) ? `${lo ?? '—'}–${hi ?? '—'}` : 'Sin ideal';
+        const blqTxt = (cell.bloques && cell.bloques.length) ? ` · Bloques: ${cell.bloques.join(', ')}` : '';
+        const tip = `${zName} · ${nomP}: ${fmtVal(cell.val)} (${cell.n} lect.${blqTxt}) · Ideal: ${idealTxt} · ${cell.etiqueta || ''}`;
+        return `
+            <span class="cm-cell-pill cm-cell-${st}" title="${tip.replace(/"/g, '&quot;')}">
+                <span class="sem-dot sem-${st}"></span>
+                <span>${fmtVal(cell.val)}</span>
+            </span>
+            ${cell.n > 1 ? `<span class="cm-cell-n">${cell.n} lect.</span>` : ''}
+        `;
+    };
+
+    const thZonas = zonas.map(z => `<th class="cm-day-active">${z}</th>`).join('');
+    const bodyRows = filas.map(fl => {
+        const tdsZ = zonas.map(z => {
+            const cell = fl.zonas ? fl.zonas[z] : null;
+            return `<td>${renderCeldaZona(cell, fl.ideal_min, fl.ideal_max, z)}</td>`;
+        }).join('');
+        const promGen = renderCeldaZona(fl.promedio_general, fl.ideal_min, fl.ideal_max, 'General');
+        return `
+            <tr>
+                <td class="cm-sticky-prod fw-bold text-dark">🌿 ${fl.producto_maestro}</td>
+                <td>${fmtIdeal(fl.ideal_min, fl.ideal_max)}</td>
+                ${tdsZ}
+                <td style="background:#F8FAFC; border-left:2px solid #CBD5E1;">${promGen}</td>
+            </tr>
+        `;
+    }).join('');
+
+    // Fila resumen inferior: promedio general por columna de zona (recalculado sobre las filas visibles)
+    const promZonaMap = bloque.promedio_zona || {};
+    let totalSum = 0;
+    let totalN = 0;
+    const tdsFoot = zonas.map(z => {
+        if (COND_ZONA_MODO_PM === 'TODOS' && promZonaMap[z] && promZonaMap[z].val != null) {
+            totalSum += promZonaMap[z].val * promZonaMap[z].n;
+            totalN += promZonaMap[z].n;
+            return `<td class="fw-bold text-dark" style="background:#F1F5F9;">${fmtVal(promZonaMap[z].val)}<span class="cm-cell-n">${promZonaMap[z].n} lect.</span></td>`;
+        }
+        let s = 0, n = 0;
+        filas.forEach(f => {
+            const c = f.zonas?.[z];
+            if (c && c.val != null && c.n) { s += c.val * c.n; n += c.n; }
+        });
+        totalSum += s;
+        totalN += n;
+        return n > 0
+            ? `<td class="fw-bold text-dark" style="background:#F1F5F9;">${fmtVal(s / n)}<span class="cm-cell-n">${n} lect.</span></td>`
+            : `<td class="text-muted" style="background:#F1F5F9; opacity:0.4;">—</td>`;
+    }).join('');
+    const promGlobal = totalN > 0 ? `${fmtVal(totalSum / totalN)}<span class="cm-cell-n">${totalN} lect.</span>` : '—';
+
+    wrapEl.innerHTML = `
+        <div class="cond-mat-wrap">
+            <table class="cond-mat-table">
+                <thead>
+                    <tr>
+                        <th class="cm-sticky-prod">Producto Maestro</th>
+                        <th>Ideal</th>
+                        ${thZonas}
+                        <th class="cm-col-prom">Prom. Gral</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${bodyRows}
+                    <tr style="border-top:2px solid #94A3B8;">
+                        <td class="cm-sticky-prod fw-bold text-dark" style="background:#F1F5F9;">📊 Promedio por Zona</td>
+                        <td style="background:#F1F5F9;" class="text-muted">—</td>
+                        ${tdsFoot}
+                        <td class="fw-bold text-dark" style="background:#E2E8F0; border-left:2px solid #94A3B8;">${promGlobal}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    `;
 }
 
 function renderizarBulletHidrico(b) {
@@ -6109,27 +6475,40 @@ function renderizarTablaIdeales() {
         tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted">Aún no hay ideales configurados. Puedes cargarlos con CSV o usando el formulario arriba.</td></tr>';
         return;
     }
+    const qBusq = (document.getElementById('ideal-filtro-buscar')?.value || '').trim().toUpperCase();
+    const filtrados = IDEALES_LIST
+        .map((it, idx) => ({ it, idx }))
+        .filter(({ it }) => !qBusq || (it.producto_maestro || '').toUpperCase().includes(qBusq) || (it.variedad || 'GENERAL').toUpperCase().includes(qBusq));
+    if (!filtrados.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin coincidencias para esa búsqueda.</td></tr>';
+        return;
+    }
     const fmt = (a, b) => (a == null && b == null) ? '—' : `${a ?? '—'} – ${b ?? '—'}`;
-    tbody.innerHTML = IDEALES_LIST.map((it, idx) => `
-        <tr>
+    tbody.innerHTML = filtrados.map(({ it, idx }) => {
+        const esGeneral = !it.variedad;
+        return `
+        <tr class="${esGeneral ? 'table-success' : ''}" style="${esGeneral ? '--bs-table-bg:#F0FDF4;' : ''}">
             <td>
                 <strong>${it.producto_maestro}</strong>
-                ${it.variedad ? `<div><span class="badge bg-secondary-subtle text-dark border">${it.variedad}</span></div>` : '<div class="text-muted" style="font-size:0.72rem;">General del cultivo</div>'}
+                ${it.variedad
+                    ? `<div><span class="badge bg-secondary-subtle text-dark border">Variedad: ${it.variedad}</span></div>`
+                    : `<div><span class="badge bg-success-subtle text-success border border-success-subtle">⭐ General PM (Gráfica)</span></div>`}
             </td>
             <td>
                 <span class="badge bg-light text-dark border">${it.tipo_muestra}</span>
                 ${(it.edad_min != null || it.edad_max != null) ? `<span class="badge bg-info-subtle text-primary">Edad ${it.edad_min ?? 0}–${it.edad_max ?? '∞'}</span>` : ''}
             </td>
-            <td class="text-center">${fmt(it.ce_min, it.ce_max)}</td>
+            <td class="text-center fw-semibold">${fmt(it.ce_min, it.ce_max)}</td>
             <td class="text-center">${fmt(it.ph_min, it.ph_max)}</td>
             <td class="text-center">${fmt(it.nho2_min, it.nho2_max)}</td>
             <td class="text-center">${fmt(it.nho3_min, it.nho3_max)}</td>
             <td class="text-end text-nowrap">
-                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-1" onclick="cargarIdealEnForm(${idx})">✏️</button>
-                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="eliminarIdeal(${it.id})">🗑️</button>
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-1" onclick="cargarIdealEnForm(${idx})" title="Editar">✏️</button>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="eliminarIdeal(${it.id})" title="Eliminar">🗑️</button>
             </td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function cargarIdealEnForm(idx) {
@@ -6189,7 +6568,9 @@ async function guardarIdeal(e) {
     }
     mostrarToastSR(`✅ ${data.mensaje}`);
     limpiarFormIdeal();
+    DASH_LAST_DATA = null;
     await inicializarCatalogo();
+    renderizarTablaIdeales();
 }
 
 async function eliminarIdeal(id) {
@@ -6198,7 +6579,9 @@ async function eliminarIdeal(id) {
     const data = await resp.json();
     if (data.ok) {
         mostrarToastSR('🗑️ Ideal eliminado.');
+        DASH_LAST_DATA = null;
         await inicializarCatalogo();
+        renderizarTablaIdeales();
     }
 }
 

@@ -308,6 +308,31 @@
     </div>
 </div>
 
+<div class="modal fade" id="modal-foto-bitacora" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0" id="foto-modal-title">📷 Foto de Evidencia</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-2 p-md-3">
+                <div id="foto-modal-meta" class="d-flex flex-wrap gap-2 small mb-2"></div>
+                <div class="text-center rounded p-2" style="background:#0F172A;">
+                    <img id="foto-modal-img" src="" alt="Foto de evidencia" class="img-fluid rounded" style="max-height: 70vh; object-fit: contain; cursor: zoom-in;" onclick="window.open(this.src, '_blank')">
+                </div>
+                <div id="foto-modal-obs" class="small text-muted mt-2"></div>
+            </div>
+            <div class="modal-footer py-2 d-flex justify-content-between flex-wrap gap-2">
+                <a id="foto-modal-link" href="#" target="_blank" class="btn btn-outline-dark btn-sm fw-semibold">🔗 Abrir en pestaña nueva</a>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-primary btn-sm fw-bold" id="foto-modal-btn-edit" onclick="editarDesdeModalFoto()">✏️ Corregir Dato</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="modal-editar-bitacora" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
@@ -336,7 +361,59 @@ let btPages = 1;
 let btItemsCache = new Map();
 let editContext = null;
 let modalEditInst = null;
+let modalFotoInst = null;
+let fotoModalRegId = null;
 let _debounceTimer = null;
+
+function abrirModalFotoBitacora(id) {
+    const r = btItemsCache.get(id);
+    if (!r || !r.foto_url) return;
+    fotoModalRegId = id;
+    const titleEl = document.getElementById('foto-modal-title');
+    const metaEl = document.getElementById('foto-modal-meta');
+    const imgEl = document.getElementById('foto-modal-img');
+    const obsEl = document.getElementById('foto-modal-obs');
+    const linkEl = document.getElementById('foto-modal-link');
+
+    if (btTipo === 'TENSIOMETROS') {
+        titleEl.textContent = `📷 Evidencia Tensiómetro — Bloque ${r.codigo_bloque} (${r.profundidad_cm} cm)`;
+        metaEl.innerHTML = `
+            <span class="badge bg-dark">📅 ${r.fecha || '-'} (Sem ${r.semana || '-'})</span>
+            <span class="badge bg-primary">💧 Tensión: ${r.tension_kpa != null ? Number(r.tension_kpa).toFixed(1) : '-'} cb/kPa</span>
+            <span class="badge bg-info-subtle text-dark border">📏 ${r.profundidad_cm} cm</span>
+            <span class="badge bg-light text-dark border">🌿 ${r.producto_maestro || '-'}${r.variedad ? ' · ' + r.variedad : ''}</span>
+            ${r.zona ? `<span class="badge bg-light text-dark border">📍 ${r.zona}</span>` : ''}
+            ${r.responsable ? `<span class="badge bg-secondary-subtle text-dark border">👤 ${r.responsable}</span>` : ''}
+        `;
+    } else {
+        titleEl.textContent = `📷 Evidencia Conductividad — Bloque ${r.codigo_bloque}`;
+        metaEl.innerHTML = `
+            <span class="badge bg-dark">📅 ${r.fecha || '-'} (Sem ${r.semana || '-'})</span>
+            <span class="badge bg-primary">⚡ CE: ${r.ce != null ? Number(r.ce).toFixed(2) : '-'}</span>
+            <span class="badge bg-info-subtle text-dark border">pH: ${r.ph != null ? Number(r.ph).toFixed(2) : '-'}</span>
+            <span class="badge bg-light text-dark border">${r.tipo_muestra || '-'}</span>
+            <span class="badge bg-light text-dark border">🌿 ${r.producto_maestro || '-'}</span>
+            ${r.responsable ? `<span class="badge bg-secondary-subtle text-dark border">👤 ${r.responsable}</span>` : ''}
+        `;
+    }
+
+    imgEl.src = r.foto_url;
+    linkEl.href = r.foto_url;
+    obsEl.textContent = r.observaciones ? `📝 Observación: ${r.observaciones}` : '';
+
+    if (!modalFotoInst) {
+        modalFotoInst = new bootstrap.Modal(document.getElementById('modal-foto-bitacora'));
+    }
+    modalFotoInst.show();
+}
+
+function editarDesdeModalFoto() {
+    const id = fotoModalRegId;
+    if (modalFotoInst) modalFotoInst.hide();
+    if (id != null) {
+        setTimeout(() => abrirModalEditar(id), 220);
+    }
+}
 
 function showBtToast(msg, isError = false) {
     const el = document.getElementById('bt-toast');
@@ -480,8 +557,12 @@ async function cargarBitacora(page = 1) {
 
         tbody.innerHTML = items.map(r => {
             btItemsCache.set(r.id, r);
+            const btnVerFoto = r.foto_url
+                ? `<button type="button" class="btn btn-outline-info py-0 px-2 fw-semibold" onclick="abrirModalFotoBitacora(${r.id})" title="Ver foto de evidencia">📷</button>`
+                : '';
             const acciones = `
                 <div class="btn-group btn-group-sm">
+                    ${btnVerFoto}
                     <button type="button" class="btn btn-outline-primary py-0 px-2 fw-semibold" onclick="abrirModalEditar(${r.id})" title="Editar registro">✏️</button>
                     <button type="button" class="btn btn-outline-danger py-0 px-2 fw-semibold" onclick="eliminarRegistroBt(${r.id})" title="Eliminar registro">🗑️</button>
                 </div>
@@ -492,7 +573,7 @@ async function cargarBitacora(page = 1) {
                     : r.estado_ce === 'BAJO' ? '<span class="bt-badge-lo">⬇ Bajo</span>'
                     : r.estado_ce === 'OPTIMO' ? '<span class="bt-badge-ok">✅ Óptimo</span>' : '-';
                 const orig = r.origen === 'CAMPO' ? '<span class="badge bg-success">Campo</span>' : '<span class="badge bg-secondary">Hist.</span>';
-                const fotoBtn = r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="badge bg-info text-dark text-decoration-none ms-1" title="Ver foto de evidencia">📷</a>` : '';
+                const fotoBtn = r.foto_url ? `<button type="button" onclick="abrirModalFotoBitacora(${r.id})" class="badge bg-info text-dark border-0 ms-1" style="cursor:pointer;" title="Ver foto de evidencia">📷 Foto</button>` : '';
                 const goteroLblMap = { KATIFH: 'Katifh', HIDROGOLD: 'Hidrogold', DRIMED: 'Drimed' };
                 const goteroTxt = r.tipo_gotero ? `<br><span class="badge bg-primary-subtle text-primary border border-primary-subtle mt-1">${goteroLblMap[r.tipo_gotero] || r.tipo_gotero}</span>` : '';
                 const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(2)} L/h</span>` : '';
@@ -525,7 +606,7 @@ async function cargarBitacora(page = 1) {
                     : r.estado_tension === 'BAJO' ? '<span class="bt-badge-lo">🔵 Húmedo</span>'
                     : r.estado_tension === 'OPTIMO' ? '<span class="bt-badge-ok">🟢 Óptimo</span>' : '-';
                 const orig = r.origen === 'CAMPO' ? '<span class="badge bg-success">Campo</span>' : '<span class="badge bg-secondary">Hist.</span>';
-                const fotoBtn = r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="badge bg-info text-dark text-decoration-none ms-1" title="Ver foto de evidencia">📷</a>` : '';
+                const fotoBtn = r.foto_url ? `<button type="button" onclick="abrirModalFotoBitacora(${r.id})" class="badge bg-info text-dark border-0 ms-1" style="cursor:pointer;" title="Ver foto de evidencia">📷 Foto</button>` : '';
                 return `
                     <tr>
                         <td><strong>${r.semana || '-'}</strong><br><small class="text-muted">${r.fecha || '-'}</small></td>
@@ -677,11 +758,34 @@ function abrirModalEditar(id) {
                     <label class="form-label small fw-bold mb-1">Observación</label>
                     <input type="text" class="form-control form-control-sm" id="ed-obs" value="${(r.observaciones || '').replace(/"/g, '&quot;')}">
                 </div>
+                ${r.foto_url ? `
+                <div class="col-12 mt-2">
+                    <div class="p-2 rounded border bg-light d-flex align-items-center gap-3 flex-wrap">
+                        <img src="${r.foto_url}" alt="Evidencia" class="rounded border" style="height:95px; width:125px; object-fit:cover; cursor:pointer;" onclick="abrirModalFotoBitacora(${id})" title="Clic para ampliar foto">
+                        <div class="small">
+                            <div class="fw-bold text-dark">📷 Foto de evidencia adjunta</div>
+                            <div class="text-muted">Haz clic en la imagen para ampliarla y verificar el dato antes de editar.</div>
+                            <button type="button" class="btn btn-sm btn-outline-info fw-semibold mt-1 py-0 px-2" onclick="abrirModalFotoBitacora(${id})">🔍 Ampliar Foto</button>
+                        </div>
+                    </div>
+                </div>` : ''}
             </div>
         `;
     } else if (btTipo === 'TENSIOMETROS') {
         titleEl.textContent = `✏️ Editar Tensiometría #${id} — Bloque ${r.codigo_bloque}`;
         bodyEl.innerHTML = `
+            ${r.foto_url ? `
+            <div class="mb-3 p-2 rounded border bg-light d-flex align-items-center gap-3 flex-wrap">
+                <img src="${r.foto_url}" alt="Foto Tensiómetro" class="rounded border" style="height:120px; width:150px; object-fit:cover; cursor:pointer;" onclick="abrirModalFotoBitacora(${id})" title="Clic para ampliar foto del tensiómetro">
+                <div class="small">
+                    <div class="fw-bold text-dark">📷 Foto del Tensiómetro (Bloque ${r.codigo_bloque} · ${r.profundidad_cm} cm)</div>
+                    <div class="text-muted">Puedes ampliar la foto para validar el valor real marcado en el reloj del tensiómetro.</div>
+                    <div class="d-flex gap-2 mt-1">
+                        <button type="button" class="btn btn-sm btn-info text-dark fw-bold py-0 px-2" onclick="abrirModalFotoBitacora(${id})">🔍 Ampliar Foto</button>
+                        <a href="${r.foto_url}" target="_blank" class="btn btn-sm btn-outline-dark py-0 px-2">🔗 Pestaña nueva</a>
+                    </div>
+                </div>
+            </div>` : ''}
             <div class="row g-2">
                 <div class="col-6 col-md-4">
                     <label class="form-label small fw-bold mb-1">Fecha</label>
