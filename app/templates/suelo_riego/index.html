@@ -4617,18 +4617,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 function moverFechasRevision(delta) {
-    if (!FECHAS_TENS_DISP || !FECHAS_TENS_DISP.length) return;
     const fDerEl = document.getElementById('rev-fecha-der');
     const fIzqEl = document.getElementById('rev-fecha-izq');
     if (!fDerEl || !fIzqEl) return;
-    // FECHAS_TENS_DISP está ordenada descendente (índice 0 = más reciente)
-    let idx = FECHAS_TENS_DISP.indexOf(fDerEl.value);
-    if (idx < 0) idx = 0;
-    // delta = -1 -> ir a un día anterior (idx + 1); delta = +1 -> ir a un día más reciente (idx - 1)
-    const nuevoIdx = Math.min(FECHAS_TENS_DISP.length - 1, Math.max(0, idx - delta));
-    const izqIdx = Math.min(FECHAS_TENS_DISP.length - 1, nuevoIdx + 1);
-    fDerEl.value = FECHAS_TENS_DISP[nuevoIdx];
-    fIzqEl.value = FECHAS_TENS_DISP[izqIdx];
+    const baseStr = fDerEl.value || '{{ fecha_hoy }}';
+    const [y, m, d] = baseStr.split('-').map(Number);
+    if (!y || !m || !d) return;
+    const dtDer = new Date(Date.UTC(y, m - 1, d + delta));
+    const dtIzq = new Date(dtDer.getTime() - 86400000);
+    fDerEl.value = dtDer.toISOString().slice(0, 10);
+    fIzqEl.value = dtIzq.toISOString().slice(0, 10);
     cargarRevisionDiariaTensiometria();
 }
 
@@ -5030,7 +5028,6 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
     const cont = document.getElementById('cond-mat-contenedor');
     if (!cont) return;
 
-    const pm = obtenerPmCsvDashboard();
     const muestrasSel = DASH_MULTI_SEL.muestra || [];
     const tm = muestrasSel.length ? muestrasSel.join(',') : 'TODOS';
     const zona = document.getElementById('dash-zona')?.value || 'TODAS';
@@ -5041,11 +5038,12 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
 
     const nomP = nombreParametroLegible();
     const titEl = document.getElementById('cond-mat-titulo');
-    if (titEl) titEl.textContent = `📅 Promedio por Producto, Variedad y Día · ${nomP}`;
+    if (titEl) titEl.textContent = `📅 Promedio por Producto, Variedad y Día (Todos los Productos) · ${nomP}`;
 
+    // Tabla informativa de TODOS los productos de la semana seleccionada (no filtra por producto)
     const params = new URLSearchParams({
         parametro: DASH_PARAM,
-        producto_maestro: pm,
+        producto_maestro: 'TODOS',
         tipo_muestra: tm,
         zona: zona,
     });

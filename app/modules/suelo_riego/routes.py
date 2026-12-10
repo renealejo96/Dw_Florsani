@@ -2114,10 +2114,9 @@ def api_tensiometros_revision_diaria():
         .all()
         if r[0]
     ]
-    f_der = parse_fecha(request.args.get('fecha_der')) or (fechas_db[0] if fechas_db else get_local_today())
-    f_izq = parse_fecha(request.args.get('fecha_izq')) or (
-        fechas_db[1] if len(fechas_db) > 1 else (f_der - timedelta(days=1))
-    )
+    hoy_ec = get_local_today()
+    f_der = parse_fecha(request.args.get('fecha_der')) or hoy_ec
+    f_izq = parse_fecha(request.args.get('fecha_izq')) or (f_der - timedelta(days=1))
 
     zona_f = (request.args.get('zona') or 'TODAS').strip()
     pm_f = (request.args.get('producto_maestro') or 'TODOS').strip().upper()
