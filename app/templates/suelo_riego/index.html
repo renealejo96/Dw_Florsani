@@ -4507,6 +4507,12 @@ function cambiarGranularidadTens(gran) {
     document.getElementById('btn-gran-dia')?.classList.toggle('btn-outline-dark', gran !== 'DIA');
     document.getElementById('btn-gran-sem')?.classList.toggle('btn-dark', gran === 'SEMANA');
     document.getElementById('btn-gran-sem')?.classList.toggle('btn-outline-dark', gran !== 'SEMANA');
+    const selUlt = document.getElementById('dash-ultimas');
+    if (selUlt) {
+        const nuevaVentana = (gran === 'SEMANA') ? '26' : '4';
+        selUlt.value = nuevaVentana;
+        DASH_ULTIMAS_POR_MODO.TENSIOMETROS = nuevaVentana;
+    }
     cargarDashboard();
 }
 

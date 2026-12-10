@@ -2611,6 +2611,12 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('ger-btn-gran-dia')?.classList.toggle('btn-outline-dark', gran !== 'DIA');
             document.getElementById('ger-btn-gran-sem')?.classList.toggle('btn-dark', gran === 'SEMANA');
             document.getElementById('ger-btn-gran-sem')?.classList.toggle('btn-outline-dark', gran !== 'SEMANA');
+            const selUlt = document.getElementById('ger-fs-ultimas');
+            if (selUlt) {
+                const nuevaVentana = (gran === 'SEMANA') ? '26' : '4';
+                selUlt.value = nuevaVentana;
+                SR_STATE.ultimasPorModo.TENSIOMETROS = nuevaVentana;
+            }
             gerCargarGraficoSR();
         };
 
