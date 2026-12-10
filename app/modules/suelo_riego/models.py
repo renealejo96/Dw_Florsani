@@ -71,6 +71,9 @@ class SueloLecturaConductividad(db.Model):
     nho2 = db.Column(db.Float, nullable=True)
     nho3 = db.Column(db.Float, nullable=True)
     aforo = db.Column(db.Float, nullable=True)
+    aforo_inicio = db.Column(db.Float, nullable=True)
+    aforo_medio = db.Column(db.Float, nullable=True)
+    aforo_final = db.Column(db.Float, nullable=True)
     tipo_gotero = db.Column(db.String(40), nullable=True)
     foto_path = db.Column(db.String(300), nullable=True)
     observaciones = db.Column(db.Text, nullable=True)
@@ -106,6 +109,9 @@ class SueloLecturaConductividad(db.Model):
             'nho2': self.nho2,
             'nho3': self.nho3,
             'aforo': self.aforo,
+            'aforo_inicio': self.aforo_inicio,
+            'aforo_medio': self.aforo_medio,
+            'aforo_final': self.aforo_final,
             'tipo_gotero': self.tipo_gotero or '',
             'foto_path': self.foto_path or '',
             'foto_url': f'/suelo-riego/media/{self.foto_path}' if self.foto_path else '',

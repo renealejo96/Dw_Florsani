@@ -576,7 +576,10 @@ async function cargarBitacora(page = 1) {
                 const fotoBtn = r.foto_url ? `<button type="button" onclick="abrirModalFotoBitacora(${r.id})" class="badge bg-info text-dark border-0 ms-1" style="cursor:pointer;" title="Ver foto de evidencia">📷 Foto</button>` : '';
                 const goteroLblMap = { KATIFH: 'Katifh', HIDROGOLD: 'Hidrogold', DRIMED: 'Drimed' };
                 const goteroTxt = r.tipo_gotero ? `<br><span class="badge bg-primary-subtle text-primary border border-primary-subtle mt-1">${goteroLblMap[r.tipo_gotero] || r.tipo_gotero}</span>` : '';
-                const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(2)} L/h</span>` : '';
+                const aforoPts = (r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null)
+                    ? `<br><small class="text-muted" style="font-size:0.7rem;">Af: ${r.aforo_inicio ?? '—'} · ${r.aforo_medio ?? '—'} · ${r.aforo_final ?? '—'}</small>`
+                    : '';
+                const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(2)} L/h</span>${aforoPts}` : '';
                 const cePts = (r.ce_inicio != null || r.ce_medio != null || r.ce_final != null)
                     ? `<br><small class="text-muted" style="font-size:0.7rem;">${r.ce_inicio ?? '—'} · ${r.ce_medio ?? '—'} · ${r.ce_final ?? '—'}</small>`
                     : '';
@@ -686,7 +689,7 @@ function abrirModalEditar(id) {
                     <div class="p-2 rounded border border-primary-subtle bg-primary-subtle bg-opacity-10">
                         <div class="row g-2">
                             <div class="col-6">
-                                <label class="form-label small fw-bold text-primary mb-1">💧 Aforo (L/h)</label>
+                                <label class="form-label small fw-bold text-primary mb-1">💧 Aforo Promedio (L/h)</label>
                                 <input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold" id="ed-aforo" value="${r.aforo ?? ''}">
                             </div>
                             <div class="col-6">
@@ -697,6 +700,18 @@ function abrirModalEditar(id) {
                                     <option value="HIDROGOLD" ${r.tipo_gotero === 'HIDROGOLD' ? 'selected' : ''}>Hidrogold</option>
                                     <option value="DRIMED" ${r.tipo_gotero === 'DRIMED' ? 'selected' : ''}>Drimed</option>
                                 </select>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold text-primary mb-1">Aforo Inicio</label>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ed-aforo-ini" value="${r.aforo_inicio ?? ''}" oninput="recalcModalGoteros('aforo')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold text-primary mb-1">Aforo Medio</label>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ed-aforo-med" value="${r.aforo_medio ?? ''}" oninput="recalcModalGoteros('aforo')">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold text-primary mb-1">Aforo Final</label>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ed-aforo-fin" value="${r.aforo_final ?? ''}" oninput="recalcModalGoteros('aforo')">
                             </div>
                             <div class="col-4">
                                 <label class="form-label small fw-bold mb-1">CE Inicio</label>
@@ -926,6 +941,9 @@ async function guardarEdicionBitacora() {
             nho2: document.getElementById('ed-nho2').value,
             nho3: document.getElementById('ed-nho3').value,
             aforo: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo')?.value || '') : '',
+            aforo_inicio: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo-ini')?.value || '') : '',
+            aforo_medio: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo-med')?.value || '') : '',
+            aforo_final: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo-fin')?.value || '') : '',
             tipo_gotero: tmVal === 'GOTEROS' ? (document.getElementById('ed-tipo-gotero')?.value || '') : '',
             producto_maestro: document.getElementById('ed-pm').value,
             variedad: document.getElementById('ed-var').value,

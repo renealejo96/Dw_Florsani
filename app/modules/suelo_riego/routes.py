@@ -432,6 +432,9 @@ def api_guardar_conductividad():
     nho2 = parse_float(data.get('nho2'))
     nho3 = parse_float(data.get('nho3'))
     aforo = parse_float(data.get('aforo'))
+    aforo_inicio = parse_float(data.get('aforo_inicio'))
+    aforo_medio = parse_float(data.get('aforo_medio'))
+    aforo_final = parse_float(data.get('aforo_final'))
     tipo_gotero = normalizar_tipo_gotero(data.get('tipo_gotero'))
     obs = str(data.get('observaciones') or '').strip() or None
 
@@ -442,10 +445,13 @@ def api_guardar_conductividad():
         ph_prom = calcular_promedio_tres_puntos(ph_inicio, ph_medio, ph_final)
         if ph_prom is not None:
             ph = ph_prom
+        aforo_prom = calcular_promedio_tres_puntos(aforo_inicio, aforo_medio, aforo_final)
+        if aforo_prom is not None:
+            aforo = aforo_prom
     else:
         ce_inicio = ce_medio = ce_final = None
         ph_inicio = ph_medio = ph_final = None
-        aforo = None
+        aforo = aforo_inicio = aforo_medio = aforo_final = None
         tipo_gotero = None
 
     if not bloque:
@@ -464,8 +470,9 @@ def api_guardar_conductividad():
     for ph_v in (ph, ph_inicio, ph_medio, ph_final):
         if ph_v is not None and not (0.0 <= ph_v <= 14.0):
             return jsonify({'ok': False, 'error': 'El pH debe estar entre 0.0 y 14.0.'}), 400
-    if aforo is not None and aforo < 0:
-        return jsonify({'ok': False, 'error': 'El Aforo no puede ser negativo.'}), 400
+    for af_v in (aforo, aforo_inicio, aforo_medio, aforo_final):
+        if af_v is not None and af_v < 0:
+            return jsonify({'ok': False, 'error': 'El Aforo no puede ser negativo.'}), 400
 
     if rec_id:
         reg = SueloLecturaConductividad.query.get(rec_id)
@@ -502,6 +509,9 @@ def api_guardar_conductividad():
     reg.nho2 = nho2
     reg.nho3 = nho3
     reg.aforo = aforo
+    reg.aforo_inicio = aforo_inicio
+    reg.aforo_medio = aforo_medio
+    reg.aforo_final = aforo_final
     reg.tipo_gotero = tipo_gotero
     reg.observaciones = obs
 
@@ -579,6 +589,9 @@ def api_guardar_conductividades_lote():
         nho2 = parse_float(row.get('nho2'))
         nho3 = parse_float(row.get('nho3'))
         aforo = parse_float(row.get('aforo'))
+        aforo_inicio = parse_float(row.get('aforo_inicio'))
+        aforo_medio = parse_float(row.get('aforo_medio'))
+        aforo_final = parse_float(row.get('aforo_final'))
         tipo_gotero = normalizar_tipo_gotero(row.get('tipo_gotero'))
 
         if tipo_muestra == 'GOTEROS':
@@ -588,18 +601,21 @@ def api_guardar_conductividades_lote():
             ph_p = calcular_promedio_tres_puntos(ph_inicio, ph_medio, ph_final)
             if ph_p is not None:
                 ph = ph_p
+            aforo_p = calcular_promedio_tres_puntos(aforo_inicio, aforo_medio, aforo_final)
+            if aforo_p is not None:
+                aforo = aforo_p
         elif tipo_muestra == 'PRUEBA_BALDE':
             # En Prueba de Balde NO se miden nitritos ni nitratos
             nho2 = None
             nho3 = None
             ce_inicio = ce_medio = ce_final = None
             ph_inicio = ph_medio = ph_final = None
-            aforo = None
+            aforo = aforo_inicio = aforo_medio = aforo_final = None
             tipo_gotero = None
         else:
             ce_inicio = ce_medio = ce_final = None
             ph_inicio = ph_medio = ph_final = None
-            aforo = None
+            aforo = aforo_inicio = aforo_medio = aforo_final = None
             tipo_gotero = None
 
         # Saltar filas completamente en blanco
@@ -620,7 +636,7 @@ def api_guardar_conductividades_lote():
             if ph_v is not None and not (0.0 <= ph_v <= 14.0):
                 errores.append(f'Fila #{idx} (Blq {bloque}): el pH ({ph_v}) debe estar entre 0 y 14.')
                 break
-        if aforo is not None and aforo < 0:
+        if any(af_v is not None and af_v < 0 for af_v in (aforo, aforo_inicio, aforo_medio, aforo_final)):
             errores.append(f'Fila #{idx} (Blq {bloque}): el Aforo no puede ser negativo.')
             continue
 
@@ -667,6 +683,9 @@ def api_guardar_conductividades_lote():
             nho2=nho2,
             nho3=nho3,
             aforo=aforo,
+            aforo_inicio=aforo_inicio,
+            aforo_medio=aforo_medio,
+            aforo_final=aforo_final,
             tipo_gotero=tipo_gotero,
             foto_path=foto_path_lote,
             observaciones=obs,
@@ -2199,13 +2218,22 @@ def api_importar_conductividades_csv():
     f = request.files.get('archivo')
     if not f or not f.filename:
         return jsonify({'ok': False, 'error': 'Adjunta un archivo CSV.'}), 400
-    res = importar_csv_conductividades(
-        f.read(),
-        default_finca_id=_finca_activa(),
-        responsable=session.get('full_name') or session.get('username') or 'Importación CSV',
-        user_id=session.get('user_id'),
-    )
-    return jsonify({'ok': True, **res})
+    if not f.filename.lower().endswith('.csv'):
+        return jsonify({'ok': False, 'error': '⚠️ Formato inválido: este cargador solo acepta archivos .csv.'}), 400
+    try:
+        res = importar_csv_conductividades(
+            f.read(),
+            default_finca_id=_finca_activa(),
+            responsable=session.get('full_name') or session.get('username') or 'Importación CSV',
+            user_id=session.get('user_id'),
+        )
+        return jsonify({'ok': True, **res})
+    except ValueError as ve:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(ve)}), 400
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': f'Error procesando el CSV: {e}'}), 400
 
 
 @suelo_riego_bp.route('/api/importar/ideales-csv', methods=['POST'])
@@ -2216,8 +2244,17 @@ def api_importar_ideales_csv():
     f = request.files.get('archivo')
     if not f or not f.filename:
         return jsonify({'ok': False, 'error': 'Adjunta un archivo CSV.'}), 400
-    res = importar_csv_ideales(f.read())
-    return jsonify({'ok': True, **res})
+    if not f.filename.lower().endswith('.csv'):
+        return jsonify({'ok': False, 'error': '⚠️ Formato inválido: este cargador solo acepta archivos .csv.'}), 400
+    try:
+        res = importar_csv_ideales(f.read())
+        return jsonify({'ok': True, **res})
+    except ValueError as ve:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(ve)}), 400
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': f'Error procesando el CSV de ideales: {e}'}), 400
 
 
 @suelo_riego_bp.route('/api/importar/excel-historico', methods=['POST'])
@@ -2228,13 +2265,22 @@ def api_importar_excel_historico():
     f = request.files.get('archivo')
     if not f or not f.filename:
         return jsonify({'ok': False, 'error': 'Adjunta un archivo Excel (.xlsx).'}), 400
-    res = importar_excel_historico_conductividades(
-        f.read(),
-        default_finca_id=_finca_activa(),
-        responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
-        user_id=session.get('user_id'),
-    )
-    return jsonify({'ok': True, **res})
+    if not f.filename.lower().endswith('.xlsx'):
+        return jsonify({'ok': False, 'error': '⚠️ Formato inválido: adjunta un archivo Excel (.xlsx).'}), 400
+    try:
+        res = importar_excel_historico_conductividades(
+            f.read(),
+            default_finca_id=_finca_activa(),
+            responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
+            user_id=session.get('user_id'),
+        )
+        return jsonify({'ok': True, **res})
+    except ValueError as ve:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(ve)}), 400
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': f'No se pudo leer el archivo Excel: {e}'}), 400
 
 
 @suelo_riego_bp.route('/api/tensiometros/revision-diaria')
@@ -2792,13 +2838,22 @@ def api_importar_tensiometros_excel():
     f = request.files.get('archivo')
     if not f or not f.filename:
         return jsonify({'ok': False, 'error': 'Adjunta un archivo Excel (.xlsx).'}), 400
-    res = importar_excel_historico_tensiometros(
-        f.read(),
-        default_finca_id=_finca_activa(),
-        responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
-        user_id=session.get('user_id'),
-    )
-    return jsonify({'ok': True, **res})
+    if not f.filename.lower().endswith('.xlsx'):
+        return jsonify({'ok': False, 'error': '⚠️ Formato inválido: adjunta un archivo Excel (.xlsx).'}), 400
+    try:
+        res = importar_excel_historico_tensiometros(
+            f.read(),
+            default_finca_id=_finca_activa(),
+            responsable=session.get('full_name') or session.get('username') or 'Importación Histórica Excel',
+            user_id=session.get('user_id'),
+        )
+        return jsonify({'ok': True, **res})
+    except ValueError as ve:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(ve)}), 400
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': f'No se pudo leer el archivo Excel de tensiómetros: {e}'}), 400
 
 
 @suelo_riego_bp.route('/plantilla/conductividades.csv')

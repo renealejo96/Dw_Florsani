@@ -1380,7 +1380,10 @@
                                         <th style="min-width:96px;">Cama</th>
                                         <th style="min-width:130px;">Cultivo / Téc.</th>
                                         <th style="min-width:112px;">🔧 Gotero</th>
-                                        <th class="text-center" style="min-width:86px;">💧 Aforo</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Ini</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Med</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Fin</th>
+                                        <th class="text-center" style="min-width:84px;background:#0369A1;">💧 Af. Prom</th>
                                         <th class="text-center" style="min-width:80px;">CE Ini</th>
                                         <th class="text-center" style="min-width:80px;">CE Med</th>
                                         <th class="text-center" style="min-width:80px;">CE Fin</th>
@@ -1652,17 +1655,34 @@
                             <span class="small text-muted" id="cond-ideal-resumen">Selecciona un Producto Maestro para comparar contra el ideal.</span>
                         </div>
 
-                        <!-- Panel exclusivo para GOTEROS: Pestañas Aforo + Tipo de Gotero -->
+                        <!-- Panel exclusivo para GOTEROS: Aforo 3 puntos (Inicio/Medio/Final) + Tipo de Gotero -->
                         <div id="cond-goteros-extra" class="gotero-panel-box d-none">
                             <div class="row g-3 align-items-end">
-                                <div class="col-12 col-md-5">
-                                    <label class="form-label small fw-bold text-primary text-uppercase mb-1">💧 Aforo</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" min="0" id="cond-aforo" class="form-control form-control-lg fw-bold" title="Ingresa el aforo del gotero en L/h (ej. 2.31)">
-                                        <span class="input-group-text fw-bold small">L/h</span>
+                                <div class="col-12 col-md-6">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small fw-bold text-primary text-uppercase mb-0">💧 Aforo (Inicio · Medio · Final)</label>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="cond-aforo-prom-badge">Prom. 3 pts</span>
+                                    </div>
+                                    <div class="tri-pts-grid" id="cond-aforo-3pts-wrap">
+                                        <div class="tri-pt-item">
+                                            <label for="cond-aforo-inicio">Inicio</label>
+                                            <input type="number" step="0.01" min="0" id="cond-aforo-inicio" class="form-control form-control-sm" title="Aforo al inicio de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                        </div>
+                                        <div class="tri-pt-item">
+                                            <label for="cond-aforo-medio">Medio</label>
+                                            <input type="number" step="0.01" min="0" id="cond-aforo-medio" class="form-control form-control-sm" title="Aforo en el medio de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                        </div>
+                                        <div class="tri-pt-item">
+                                            <label for="cond-aforo-final">Final</label>
+                                            <input type="number" step="0.01" min="0" id="cond-aforo-final" class="form-control form-control-sm" title="Aforo al final de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                        </div>
+                                    </div>
+                                    <div class="input-group mt-2">
+                                        <input type="number" step="0.01" min="0" id="cond-aforo" class="form-control form-control-lg fw-bold prom-readonly-input" readonly title="Promedio automático de Aforo (Inicio · Medio · Final) en L/h">
+                                        <span class="input-group-text fw-bold small">L/h (Prom.)</span>
                                     </div>
                                 </div>
-                                <div class="col-12 col-md-7">
+                                <div class="col-12 col-md-6">
                                     <label class="form-label small fw-bold text-primary text-uppercase mb-1">🔧 Tipo de Gotero</label>
                                     <div class="gotero-tipo-grid" id="cond-gotero-tipo-selector">
                                         <div class="gotero-tipo-btn" data-val="KATIFH" onclick="seleccionarTipoGotero('KATIFH')">Katifh</div>
@@ -2451,7 +2471,7 @@
                     <div class="sr-card-body">
                         <p class="small text-muted mb-2">
                             Sube el libro Excel con hojas <code>bd</code> (históricos CE, pH, NHO2, NHO3), <code>cond</code> (ideales CE) y <code>tensiometro</code> (rangos 15/20/40/60 cm).
-                            Es 100% seguro re-subirlo: preserva todas las lecturas tomadas en campo.
+                            <strong>Carga 100% incremental:</strong> nunca borra históricos ni lecturas de campo; solo agrega registros nuevos y omite llaves ya existentes.
                         </p>
                         <div class="input-group input-group-sm mb-2">
                             <input type="file" id="xlsx-historico-file" accept=".xlsx" class="form-control">
@@ -2469,7 +2489,7 @@
                     </div>
                     <div class="sr-card-body">
                         <p class="small text-muted mb-2">
-                            Sube el libro <code>tensiom bd.xlsx</code>. Cruza automáticamente el <strong>DPV promedio del día</strong> y la <strong>precipitación</strong> con la Estación Meteorológica (preserva lecturas de campo).
+                            Sube el libro <code>tensiom bd.xlsx</code> o un archivo parcial con días faltantes. <strong>Carga 100% incremental:</strong> nunca elimina históricos; solo agrega registros nuevos (cruzando DPV y lluvia) y omite llaves ya existentes.
                         </p>
                         <div class="input-group input-group-sm mb-2">
                             <input type="file" id="xlsx-tensiometros-file" accept=".xlsx" class="form-control">
@@ -2921,7 +2941,7 @@ function seleccionarTipoGotero(val) {
     });
 }
 
-function recalcularPromedioGoteros(param) {
+function recalcularPromedioGoteros(param, preservarSiVacio = false) {
     const ids = [`cond-${param}-inicio`, `cond-${param}-medio`, `cond-${param}-final`];
     const vals = [];
     ids.forEach(id => {
@@ -2937,6 +2957,9 @@ function recalcularPromedioGoteros(param) {
         const prom = vals.reduce((a, b) => a + b, 0) / vals.length;
         if (outEl) outEl.value = prom.toFixed(2);
         if (badgeEl) badgeEl.textContent = `Prom. ${vals.length}/3`;
+    } else if (preservarSiVacio && outEl && outEl.value !== '') {
+        // Preserva promedios ingresados directamente antes de existir los 3 puntos (Inicio/Medio/Final)
+        if (badgeEl) badgeEl.textContent = 'Dato directo';
     } else {
         if (outEl) outEl.value = '';
         if (badgeEl) badgeEl.textContent = 'Prom. 3 pts';
@@ -3000,8 +3023,9 @@ function seleccionarTipoMuestra(val) {
     if (lblPh) lblPh.textContent = esGoteros ? '🧪 pH Final (Promedio)' : '🧪 pH';
 
     if (esGoteros) {
-        recalcularPromedioGoteros('ce');
-        recalcularPromedioGoteros('ph');
+        recalcularPromedioGoteros('ce', true);
+        recalcularPromedioGoteros('ph', true);
+        recalcularPromedioGoteros('aforo', true);
     } else {
         actualizarIndicadoresIdealForm();
     }
@@ -3580,6 +3604,9 @@ async function guardarConductividad(e) {
             nho2: document.getElementById('cond-nho2').value,
             nho3: document.getElementById('cond-nho3').value,
             aforo: tipoMuestraVal === 'GOTEROS' ? document.getElementById('cond-aforo').value : '',
+            aforo_inicio: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-aforo-inicio')?.value || '') : '',
+            aforo_medio: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-aforo-medio')?.value || '') : '',
+            aforo_final: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-aforo-final')?.value || '') : '',
             tipo_gotero: tipoMuestraVal === 'GOTEROS' ? document.getElementById('cond-tipo-gotero').value : '',
             observaciones: document.getElementById('cond-obs').value,
             foto_base64: FOTO_B64_COND,
@@ -3612,15 +3639,17 @@ function limpiarFormConductividad() {
     document.getElementById('cond-id').value = '';
     document.getElementById('cond-form-titulo').textContent = '⚡ Nueva Lectura de Conductividad';
     document.getElementById('btn-cond-cancelar-edit').classList.add('d-none');
-    ['cond-bloque-input', 'cond-bloque', 'cond-zona', 'cond-pm', 'cond-variedad', 'cond-edad', 'cond-punto', 'cond-ce', 'cond-ce-inicio', 'cond-ce-medio', 'cond-ce-final', 'cond-ph', 'cond-ph-inicio', 'cond-ph-medio', 'cond-ph-final', 'cond-nho2', 'cond-nho3', 'cond-aforo', 'cond-tipo-gotero', 'cond-obs'].forEach(id => {
+    ['cond-bloque-input', 'cond-bloque', 'cond-zona', 'cond-pm', 'cond-variedad', 'cond-edad', 'cond-punto', 'cond-ce', 'cond-ce-inicio', 'cond-ce-medio', 'cond-ce-final', 'cond-ph', 'cond-ph-inicio', 'cond-ph-medio', 'cond-ph-final', 'cond-nho2', 'cond-nho3', 'cond-aforo', 'cond-aforo-inicio', 'cond-aforo-medio', 'cond-aforo-final', 'cond-tipo-gotero', 'cond-obs'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => b.classList.remove('selected'));
     const ceBadge = document.getElementById('cond-ce-prom-badge');
     const phBadge = document.getElementById('cond-ph-prom-badge');
+    const afBadge = document.getElementById('cond-aforo-prom-badge');
     if (ceBadge) ceBadge.textContent = 'Prom. 3 pts';
     if (phBadge) phBadge.textContent = 'Prom. 3 pts';
+    if (afBadge) afBadge.textContent = 'Prom. 3 pts';
     cerrarComboBloque('cond');
     const selCamaC = document.getElementById('cond-punto');
     if (selCamaC) selCamaC.innerHTML = '<option value="">— Sin cama específica —</option>';
@@ -3660,6 +3689,12 @@ function editarConductividad(item) {
     document.getElementById('cond-nho2').value = item.nho2 != null ? item.nho2 : '';
     document.getElementById('cond-nho3').value = item.nho3 != null ? item.nho3 : '';
     document.getElementById('cond-aforo').value = item.aforo != null ? item.aforo : '';
+    const elAfI = document.getElementById('cond-aforo-inicio');
+    const elAfM = document.getElementById('cond-aforo-medio');
+    const elAfF = document.getElementById('cond-aforo-final');
+    if (elAfI) elAfI.value = item.aforo_inicio != null ? item.aforo_inicio : '';
+    if (elAfM) elAfM.value = item.aforo_medio != null ? item.aforo_medio : '';
+    if (elAfF) elAfF.value = item.aforo_final != null ? item.aforo_final : '';
     document.getElementById('cond-tipo-gotero').value = item.tipo_gotero || '';
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.val === (item.tipo_gotero || '').toUpperCase());
@@ -3723,7 +3758,11 @@ async function cargarTablaConductividades() {
                 <td><strong>${r.codigo_bloque}</strong><div class="text-muted" style="font-size:0.74rem;">${r.zona || '—'}</div></td>
                 <td><strong>${r.producto_maestro}</strong><div class="text-muted" style="font-size:0.74rem;">${r.variedad || '—'}</div></td>
                 <td class="text-center">${r.edad_semanas != null ? `<span class="badge bg-light text-dark border">${r.edad_semanas} sem</span>` : '—'}</td>
-                <td>${etiquetaMuestra(r.tipo_muestra)}${r.punto_muestreo ? `<div class="text-muted" style="font-size:0.72rem;">${r.punto_muestreo}</div>` : ''}</td>
+                <td>
+                    ${etiquetaMuestra(r.tipo_muestra)}
+                    ${r.punto_muestreo ? `<div class="text-muted" style="font-size:0.72rem;">${r.punto_muestreo}</div>` : ''}
+                    ${r.aforo != null ? `<div class="text-primary fw-semibold" style="font-size:0.72rem;">💧 ${Number(r.aforo).toFixed(2)} L/h${(r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null) ? ` <span class="text-muted">(${r.aforo_inicio ?? '—'}·${r.aforo_medio ?? '—'}·${r.aforo_final ?? '—'})</span>` : ''}</div>` : ''}
+                </td>
                 <td class="text-center">${badgeParamHTML(r.ce, r.estado_ideal?.ce)}</td>
                 <td class="text-center">${badgeParamHTML(r.ph, r.estado_ideal?.ph)}</td>
                 <td class="text-center">${badgeParamHTML(r.nho2, r.estado_ideal?.nho2)}</td>
@@ -6585,20 +6624,109 @@ async function eliminarIdeal(id) {
     }
 }
 
+function subirArchivoConProgreso(url, file, outEl, btnEl, textoProcesando) {
+    return new Promise((resolve) => {
+        const fd = new FormData();
+        fd.append('archivo', file);
+
+        const barId = `prog-bar-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const lblId = `prog-lbl-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        outEl.innerHTML = `
+            <div class="p-2 rounded border bg-light">
+                <div class="d-flex justify-content-between align-items-center small fw-semibold mb-1">
+                    <span id="${lblId}" class="text-primary">📤 Subiendo ${file.name}...</span>
+                    <span id="${barId}-pct" class="text-muted">0%</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div id="${barId}" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 5%;"></div>
+                </div>
+            </div>
+        `;
+        if (btnEl) btnEl.disabled = true;
+
+        const xhr = new XMLHttpRequest();
+        let procTimer = null;
+        let curPct = 5;
+
+        const setBar = (pct, msg, colorClass = null) => {
+            curPct = pct;
+            const bar = document.getElementById(barId);
+            const pctEl = document.getElementById(`${barId}-pct`);
+            const lbl = document.getElementById(lblId);
+            if (bar) {
+                bar.style.width = `${pct}%`;
+                if (colorClass) {
+                    bar.className = `progress-bar ${colorClass}`;
+                }
+            }
+            if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
+            if (lbl && msg) lbl.textContent = msg;
+        };
+
+        xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+                const upPct = Math.min(68, Math.max(8, Math.round((ev.loaded / ev.total) * 68)));
+                setBar(upPct, `📤 Subiendo ${file.name}...`);
+            }
+        };
+
+        xhr.upload.onload = () => {
+            setBar(72, `⚙️ ${textoProcesando}`);
+            procTimer = setInterval(() => {
+                if (curPct < 94) {
+                    setBar(curPct + 2, `⚙️ ${textoProcesando}`);
+                }
+            }, 350);
+        };
+
+        const finalizar = (ok, status, data) => {
+            clearInterval(procTimer);
+            if (btnEl) btnEl.disabled = false;
+            resolve({ ok, status, data });
+        };
+
+        xhr.onload = () => {
+            let data = {};
+            try {
+                data = JSON.parse(xhr.responseText || '{}');
+            } catch (e) {
+                data = { ok: false, error: 'Respuesta inesperada del servidor.' };
+            }
+            const ok = xhr.status >= 200 && xhr.status < 300 && data.ok;
+            setBar(100, ok ? '✅ Completado' : '❌ Archivo rechazado', ok ? 'bg-success' : 'bg-danger');
+            finalizar(ok, xhr.status, data);
+        };
+
+        xhr.onerror = () => {
+            setBar(100, '❌ Error de red', 'bg-danger');
+            finalizar(false, 0, { ok: false, error: 'Error de conexión al subir el archivo.' });
+        };
+
+        xhr.open('POST', url, true);
+        xhr.send(fd);
+    });
+}
+
 async function subirExcelTensiometros() {
     const inp = document.getElementById('xlsx-tensiometros-file');
     const out = document.getElementById('xlsx-tensiometros-res');
+    const btn = inp?.parentElement?.querySelector('button');
     if (!inp.files || !inp.files[0]) { mostrarToastSR('Selecciona el archivo Excel de tensiómetros (.xlsx).', true); return; }
-    const fd = new FormData();
-    fd.append('archivo', inp.files[0]);
-    out.innerHTML = '<span class="text-primary">Importando histórico de tensiometría + cruzando DPV y lluvia...</span>';
-    const resp = await fetch('/suelo-riego/api/importar/tensiometros-excel', { method: 'POST', body: fd });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-        out.innerHTML = `<span class="text-danger">${data.error || 'Error en importación'}</span>`;
+    const { ok, data } = await subirArchivoConProgreso(
+        '/suelo-riego/api/importar/tensiometros-excel',
+        inp.files[0],
+        out,
+        btn,
+        'Validando columnas, cruzando DPV/lluvia e insertando incrementalmente...'
+    );
+    if (!ok) {
+        const msg = data.error || 'Error en importación de tensiómetros.';
+        out.innerHTML = `<div class="alert alert-danger py-2 mb-0 fw-semibold">${msg}</div>`;
+        mostrarToastSR(msg, true);
         return;
     }
-    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ <strong>${data.insertados}</strong> lecturas importadas · <strong>${data.con_dpv_weatherlink}</strong> con DPV diario real · <strong>${data.con_precipitacion}</strong> con lluvia.</div>`;
+    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ Carga incremental (100%): <strong>${data.insertados}</strong> lecturas nuevas agregadas · <strong>${data.duplicados_existentes || 0}</strong> ya existentes (sin cambios) · <strong>${data.con_dpv_weatherlink}</strong> con DPV diario · <strong>${data.con_precipitacion}</strong> con lluvia.</div>`;
+    mostrarToastSR(`✅ Tensiómetros importados: ${data.insertados} nuevos, ${data.duplicados_existentes || 0} ya existentes.`);
     inp.value = '';
     await inicializarCatalogo();
 }
@@ -6606,17 +6734,23 @@ async function subirExcelTensiometros() {
 async function subirExcelHistorico() {
     const inp = document.getElementById('xlsx-historico-file');
     const out = document.getElementById('xlsx-historico-res');
+    const btn = inp?.parentElement?.querySelector('button');
     if (!inp.files || !inp.files[0]) { mostrarToastSR('Selecciona un archivo Excel (.xlsx).', true); return; }
-    const fd = new FormData();
-    fd.append('archivo', inp.files[0]);
-    out.innerHTML = '<span class="text-primary">Importando histórico completo (bd + cond + tensiometro)...</span>';
-    const resp = await fetch('/suelo-riego/api/importar/excel-historico', { method: 'POST', body: fd });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-        out.innerHTML = `<span class="text-danger">${data.error || 'Error en importación Excel'}</span>`;
+    const { ok, data } = await subirArchivoConProgreso(
+        '/suelo-riego/api/importar/excel-historico',
+        inp.files[0],
+        out,
+        btn,
+        'Validando hojas (bd, cond, tensiometro) e insertando incrementalmente...'
+    );
+    if (!ok) {
+        const msg = data.error || 'Error en importación Excel.';
+        out.innerHTML = `<div class="alert alert-danger py-2 mb-0 fw-semibold">${msg}</div>`;
+        mostrarToastSR(msg, true);
         return;
     }
-    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ <strong>${data.lecturas_insertadas}</strong> lecturas históricas · <strong>${data.ideales_ce}</strong> ideales CE · <strong>${data.ideales_tensiometro}</strong> rangos tensiómetro cargados.</div>`;
+    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ Carga incremental (100%): <strong>${data.lecturas_insertadas}</strong> lecturas nuevas · <strong>${data.duplicados_existentes || 0}</strong> ya existentes (sin cambios) · <strong>${data.ideales_ce}</strong> ideales CE · <strong>${data.ideales_tensiometro}</strong> rangos tensiómetro.</div>`;
+    mostrarToastSR(`✅ Libro histórico importado: ${data.lecturas_insertadas} nuevos, ${data.duplicados_existentes || 0} ya existentes.`);
     inp.value = '';
     await inicializarCatalogo();
 }
@@ -6624,17 +6758,23 @@ async function subirExcelHistorico() {
 async function subirCsvConductividades() {
     const inp = document.getElementById('csv-historico-file');
     const out = document.getElementById('csv-historico-res');
+    const btn = inp?.parentElement?.querySelector('button');
     if (!inp.files || !inp.files[0]) { mostrarToastSR('Selecciona un archivo CSV.', true); return; }
-    const fd = new FormData();
-    fd.append('archivo', inp.files[0]);
-    out.innerHTML = '<span class="text-primary">Importando histórico...</span>';
-    const resp = await fetch('/suelo-riego/api/importar/conductividades-csv', { method: 'POST', body: fd });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-        out.innerHTML = `<span class="text-danger">${data.error || 'Error en importación'}</span>`;
+    const { ok, data } = await subirArchivoConProgreso(
+        '/suelo-riego/api/importar/conductividades-csv',
+        inp.files[0],
+        out,
+        btn,
+        'Validando CSV e insertando conductividades incrementalmente...'
+    );
+    if (!ok) {
+        const msg = data.error || 'Error en importación CSV.';
+        out.innerHTML = `<div class="alert alert-danger py-2 mb-0 fw-semibold">${msg}</div>`;
+        mostrarToastSR(msg, true);
         return;
     }
-    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ <strong>${data.insertados}</strong> registros importados · ${data.omitidos} omitidos.${data.errores && data.errores.length ? '<div class="small mt-1 text-danger">' + data.errores.slice(0, 5).join('<br>') + '</div>' : ''}</div>`;
+    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ Carga incremental (100%): <strong>${data.insertados}</strong> nuevos · <strong>${data.duplicados_existentes || 0}</strong> ya existentes · ${data.omitidos} omitidos.${data.errores && data.errores.length ? '<div class="small mt-1 text-danger">' + data.errores.slice(0, 5).join('<br>') + '</div>' : ''}</div>`;
+    mostrarToastSR(`✅ CSV importado: ${data.insertados} nuevos, ${data.duplicados_existentes || 0} ya existentes.`);
     inp.value = '';
     await inicializarCatalogo();
 }
@@ -6642,17 +6782,23 @@ async function subirCsvConductividades() {
 async function subirCsvIdeales() {
     const inp = document.getElementById('csv-ideales-file');
     const out = document.getElementById('csv-ideales-res');
+    const btn = inp?.parentElement?.querySelector('button');
     if (!inp.files || !inp.files[0]) { mostrarToastSR('Selecciona un archivo CSV.', true); return; }
-    const fd = new FormData();
-    fd.append('archivo', inp.files[0]);
-    out.innerHTML = '<span class="text-primary">Cargando ideales...</span>';
-    const resp = await fetch('/suelo-riego/api/importar/ideales-csv', { method: 'POST', body: fd });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-        out.innerHTML = `<span class="text-danger">${data.error || 'Error cargando ideales'}</span>`;
+    const { ok, data } = await subirArchivoConProgreso(
+        '/suelo-riego/api/importar/ideales-csv',
+        inp.files[0],
+        out,
+        btn,
+        'Validando y guardando reglas ideales...'
+    );
+    if (!ok) {
+        const msg = data.error || 'Error cargando ideales.';
+        out.innerHTML = `<div class="alert alert-danger py-2 mb-0 fw-semibold">${msg}</div>`;
+        mostrarToastSR(msg, true);
         return;
     }
-    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ <strong>${data.guardados}</strong> reglas de ideales guardadas/actualizadas.</div>`;
+    out.innerHTML = `<div class="alert alert-success py-2 mb-0">✅ (100%) <strong>${data.guardados}</strong> reglas de ideales guardadas/actualizadas.</div>`;
+    mostrarToastSR(`✅ ${data.guardados} reglas ideales actualizadas.`);
     inp.value = '';
     await inicializarCatalogo();
 }
@@ -7569,9 +7715,25 @@ function agregarFilaLoteGoteros(cantidad = 1, enfocarNueva = false) {
             </td>
             <td>
                 <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
-                       data-col="aforo" title="Aforo del gotero en L/h"
-                       oninput="autoAjustarAnchoInput(this); actualizarContadorLoteGoteros()"
-                       onkeydown="onKeyDownCeldaGoteros(event, 'aforo')">
+                       data-col="aforo_ini" title="Aforo Inicio (L/h)"
+                       oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
+                       onkeydown="onKeyDownCeldaGoteros(event, 'aforo_ini')">
+            </td>
+            <td>
+                <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
+                       data-col="aforo_med" title="Aforo Medio (L/h)"
+                       oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
+                       onkeydown="onKeyDownCeldaGoteros(event, 'aforo_med')">
+            </td>
+            <td>
+                <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
+                       data-col="aforo_fin" title="Aforo Final (L/h)"
+                       oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
+                       onkeydown="onKeyDownCeldaGoteros(event, 'aforo_fin')">
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0" class="form-control form-control-sm sonda-lote-inp prom-readonly-input"
+                       data-col="aforo" readonly tabindex="-1" title="Promedio automático de Aforo (Inicio · Medio · Final) en L/h">
             </td>
             <td>
                 <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
@@ -7832,6 +7994,9 @@ function recolectorFilasLoteGoteros() {
         const blq = (tr.querySelector('[data-col="bloque"]')?.value || '').trim().toUpperCase().replace(/^BLQ?\s*/, '');
         const cama = (tr.querySelector('[data-col="cama"]')?.value || '').trim();
         const tg = (tr.querySelector('[data-col="tipo_gotero"]')?.value || '').trim();
+        const aforoIni = (tr.querySelector('[data-col="aforo_ini"]')?.value || '').trim();
+        const aforoMed = (tr.querySelector('[data-col="aforo_med"]')?.value || '').trim();
+        const aforoFin = (tr.querySelector('[data-col="aforo_fin"]')?.value || '').trim();
         const aforo = (tr.querySelector('[data-col="aforo"]')?.value || '').trim();
         const ceIni = (tr.querySelector('[data-col="ce_ini"]')?.value || '').trim();
         const ceMed = (tr.querySelector('[data-col="ce_med"]')?.value || '').trim();
@@ -7843,7 +8008,7 @@ function recolectorFilasLoteGoteros() {
         const ph = (tr.querySelector('[data-col="ph"]')?.value || '').trim();
         const obs = (tr.querySelector('[data-col="obs"]')?.value || '').trim();
         const pmManual = (tr.querySelector('.gl-pm-manual')?.value || '').trim().toUpperCase();
-        if (!blq && !ce && !ph && !aforo && !ceIni && !phIni) return;
+        if (!blq && !ce && !ph && !aforo && !aforoIni && !aforoMed && !aforoFin && !ceIni && !phIni) return;
         out.push({
             codigo_bloque: blq,
             punto_muestreo: cama,
@@ -7852,7 +8017,7 @@ function recolectorFilasLoteGoteros() {
             variedad: tr.dataset.variedad || '',
             edad_semanas: tr.dataset.edad || '',
             tipo_gotero: tg,
-            aforo,
+            aforo, aforo_inicio: aforoIni, aforo_medio: aforoMed, aforo_final: aforoFin,
             ce, ce_inicio: ceIni, ce_medio: ceMed, ce_final: ceFin,
             ph, ph_inicio: phIni, ph_medio: phMed, ph_final: phFin,
             observaciones: obs,

@@ -379,7 +379,12 @@ def editar_registro_bitacora(tipo: str, rec_id: int, payload: dict, usuario: str
         if payload.get('tipo_muestra'):
             rec.tipo_muestra = str(payload.get('tipo_muestra')).strip().upper()
 
-        for field in ('ce', 'ce_inicio', 'ce_medio', 'ce_final', 'ph', 'ph_inicio', 'ph_medio', 'ph_final', 'nho2', 'nho3', 'aforo'):
+        for field in (
+            'ce', 'ce_inicio', 'ce_medio', 'ce_final',
+            'ph', 'ph_inicio', 'ph_medio', 'ph_final',
+            'nho2', 'nho3',
+            'aforo', 'aforo_inicio', 'aforo_medio', 'aforo_final',
+        ):
             if field in payload:
                 val = payload.get(field)
                 setattr(rec, field, None if val in (None, '') else parse_float(val))
@@ -393,10 +398,13 @@ def editar_registro_bitacora(tipo: str, rec_id: int, payload: dict, usuario: str
             ph_p = calcular_promedio_tres_puntos(rec.ph_inicio, rec.ph_medio, rec.ph_final)
             if ph_p is not None:
                 rec.ph = ph_p
+            af_p = calcular_promedio_tres_puntos(rec.aforo_inicio, rec.aforo_medio, rec.aforo_final)
+            if af_p is not None:
+                rec.aforo = af_p
         else:
             rec.ce_inicio = rec.ce_medio = rec.ce_final = None
             rec.ph_inicio = rec.ph_medio = rec.ph_final = None
-            rec.aforo = None
+            rec.aforo = rec.aforo_inicio = rec.aforo_medio = rec.aforo_final = None
             rec.tipo_gotero = None
 
         if 'observacion' in payload or 'observaciones' in payload:
@@ -600,7 +608,8 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
     if t == 'CONDUCTIVIDADES':
         headers = [
             'ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)',
-            'Muestra', 'Tipo Gotero', 'Aforo (L/h)',
+            'Muestra', 'Tipo Gotero',
+            'Aforo (L/h)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
             'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
             'pH', 'pH Inicio', 'pH Medio', 'pH Final',
             'NHO2', 'NHO3', 'Estado CE', 'Origen', 'Responsable', 'Observaciones',
@@ -611,7 +620,7 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
                 r.get('producto_maestro'), r.get('variedad') or '', r.get('edad_semanas'),
                 r.get('tipo_muestra'),
                 TIPOS_GOTERO_LABELS.get(r.get('tipo_gotero'), r.get('tipo_gotero') or ''),
-                r.get('aforo'),
+                r.get('aforo'), r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'),
                 r.get('ce'), r.get('ce_inicio'), r.get('ce_medio'), r.get('ce_final'),
                 r.get('ph'), r.get('ph_inicio'), r.get('ph_medio'), r.get('ph_final'),
                 r.get('nho2'), r.get('nho3'),

@@ -215,6 +215,30 @@ def create_app(config_class=Config):
         except Exception:
             db.session.rollback()
 
+        # Columnas de Aforo 3 puntos (Inicio/Medio/Final) en Conductividades Goteros
+        if 'suelo_aforo_3puntos_v1' not in done_migrations:
+            try:
+                for col_aforo in ('aforo_inicio', 'aforo_medio', 'aforo_final'):
+                    if is_sqlite:
+                        try:
+                            db.session.execute(text(f"ALTER TABLE suelo_lectura_conductividad ADD COLUMN {col_aforo} REAL"))
+                            db.session.commit()
+                        except Exception:
+                            db.session.rollback()
+                    else:
+                        db.session.execute(text(
+                            f"ALTER TABLE suelo_lectura_conductividad ADD COLUMN IF NOT EXISTS {col_aforo} DOUBLE PRECISION"
+                        ))
+                        db.session.commit()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('suelo_aforo_3puntos_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+                print("[SYSTEM] Migración suelo_aforo_3puntos_v1 aplicada con éxito.")
+            except Exception as ex_af:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración suelo_aforo_3puntos_v1: {ex_af}")
+
         # Ensure initial admin is ready (only run create_all when initial bootstrap hasn't happened)
         if 'admin_bootstrapped_v1' not in done_migrations:
             try:

@@ -4,6 +4,7 @@ import io
 import os
 import re
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from flask import current_app
@@ -714,12 +715,47 @@ def _norm_col(name):
 def importar_csv_conductividades(file_bytes, default_finca_id=1, responsable='Importación CSV', user_id=None):
     """Importa lecturas históricas limpias de Conductividades desde CSV hacia suelo_lectura_conductividad."""
     reader = _decodificar_csv(file_bytes)
+    hdrs_norm = {_norm_col(h) for h in (reader.fieldnames or []) if h}
+    if not hdrs_norm:
+        raise ValueError('⚠️ El archivo CSV está vacío o no tiene encabezados válidos.')
+    tiene_blq = bool(hdrs_norm & {'codigo_bloque', 'bloque', 'blq', 'block'})
+    tiene_param = bool(hdrs_norm & {'ce', 'conductividad', 'ec', 'ce_ms', 'ph', 'nho2', 'no2', 'nitritos', 'nho3', 'no3', 'nitratos'})
+    if not tiene_blq or not tiene_param:
+        raise ValueError(
+            '⚠️ Archivo CSV incorrecto para Conductividades: debe incluir columna de bloque y al menos un parámetro (ce, ph, nho2 o nho3). '
+            f'Columnas detectadas: {", ".join(sorted(hdrs_norm)[:10])}.'
+        )
     alias_bloques = obtener_mapa_alias_bloques()
     bloques_idx = {b['codigo_bloque'].upper(): b for b in obtener_catalogo_bloques()}
 
     insertados = 0
     omitidos = 0
+    duplicados_existentes = 0
     errores = []
+
+    def _r2(v):
+        return round(float(v), 2) if v is not None else None
+
+    existentes_cond = Counter()
+    for row_ex in db.session.query(
+        SueloLecturaConductividad.fecha,
+        SueloLecturaConductividad.codigo_bloque,
+        SueloLecturaConductividad.tipo_muestra,
+        SueloLecturaConductividad.ce,
+        SueloLecturaConductividad.ph,
+        SueloLecturaConductividad.nho2,
+        SueloLecturaConductividad.nho3,
+    ).all():
+        ex_k = (
+            row_ex[0],
+            str(row_ex[1] or '').strip().upper(),
+            str(row_ex[2] or '').strip().upper(),
+            _r2(row_ex[3]),
+            _r2(row_ex[4]),
+            _r2(row_ex[5]),
+            _r2(row_ex[6]),
+        )
+        existentes_cond[ex_k] += 1
 
     alias_map = {
         'fecha': ('fecha', 'date', 'fecha_muestreo', 'fecha_lectura'),
@@ -808,6 +844,13 @@ def importar_csv_conductividades(file_bytes, default_finca_id=1, responsable='Im
         if finca_val == 0:
             finca_val = 1
 
+        tm_norm = normalizar_tipo_muestra(pick(row_norm, 'tipo_muestra'))
+        k_dup = (fecha_obj, bloque.upper(), tm_norm.upper(), _r2(ce), _r2(ph), _r2(nho2), _r2(nho3))
+        if existentes_cond[k_dup] > 0:
+            existentes_cond[k_dup] -= 1
+            duplicados_existentes += 1
+            continue
+
         reg = SueloLecturaConductividad(
             id_finca=finca_val,
             fecha=fecha_obj,
@@ -819,7 +862,7 @@ def importar_csv_conductividades(file_bytes, default_finca_id=1, responsable='Im
             producto_maestro=prod,
             variedad=variedad,
             edad_semanas=edad,
-            tipo_muestra=normalizar_tipo_muestra(pick(row_norm, 'tipo_muestra')),
+            tipo_muestra=tm_norm,
             punto_muestreo=pick(row_norm, 'punto_muestreo') or None,
             ce=ce,
             ph=ph,
@@ -836,6 +879,7 @@ def importar_csv_conductividades(file_bytes, default_finca_id=1, responsable='Im
     db.session.commit()
     return {
         'insertados': insertados,
+        'duplicados_existentes': duplicados_existentes,
         'omitidos': omitidos,
         'errores': errores[:20],
     }
@@ -844,6 +888,14 @@ def importar_csv_conductividades(file_bytes, default_finca_id=1, responsable='Im
 def importar_csv_ideales(file_bytes):
     """Importa o actualiza tabla de ideales por Producto Maestro desde CSV."""
     reader = _decodificar_csv(file_bytes)
+    hdrs_norm = {_norm_col(h) for h in (reader.fieldnames or []) if h}
+    tiene_pm = bool(hdrs_norm & {'producto_maestro', 'producto', 'cultivo'})
+    tiene_rng = bool(hdrs_norm & {'ce_min', 'ce_max', 'ph_min', 'ph_max', 'nho2_min', 'nho2_max', 'nho3_min', 'nho3_max'})
+    if not tiene_pm or not tiene_rng:
+        raise ValueError(
+            '⚠️ Archivo CSV incorrecto para Ideales: debe contener producto_maestro y rangos (ce_min/ce_max, ph_min/ph_max, etc.). '
+            f'Columnas detectadas: {", ".join(sorted(hdrs_norm)[:10])}.'
+        )
     guardados = 0
     errores = []
 
@@ -1019,7 +1071,7 @@ def importar_excel_historico_conductividades(
     default_finca_id=1,
     responsable='Importación Histórica Excel',
     user_id=None,
-    reemplazar_historico=True,
+    reemplazar_historico=False,
 ):
     """
     Importa el libro Excel histórico de finca con 3 hojas:
@@ -1034,6 +1086,38 @@ def importar_excel_historico_conductividades(
         wb = load_workbook(io.BytesIO(file_or_path), read_only=True, data_only=True)
     else:
         wb = load_workbook(file_or_path, read_only=True, data_only=True)
+
+    sheet_names_lower = {s.strip().lower(): s for s in wb.sheetnames}
+    hojas_esperadas = {'bd', 'cond', 'tensiometro'}
+    hojas_encontradas = set(sheet_names_lower.keys()) & hojas_esperadas
+
+    # Validar que no se haya subido el Excel de lecturas de tensiómetros por error
+    def _parece_excel_lecturas_tensiometro(ws_check):
+        first_row = next(ws_check.iter_rows(values_only=True), None) or []
+        hset = {_norm_col(h) for h in first_row if h is not None}
+        return bool(hset & {'data_tensiometro', 'tension_kpa', 'tension'}) and bool(hset & {'bloque', 'blq', 'codigo_bloque'})
+
+    if not hojas_encontradas:
+        primera_ws = wb[wb.sheetnames[0]] if wb.sheetnames else None
+        es_tens = _parece_excel_lecturas_tensiometro(primera_ws) if primera_ws else False
+        hojas_txt = ', '.join(wb.sheetnames)
+        wb.close()
+        if es_tens:
+            raise ValueError(
+                '⚠️ Archivo incorrecto para este cargador: subiste un Excel de lecturas de Tensiometría '
+                f'(hojas: {hojas_txt}). Súbelo en el recuadro "Importar Histórico de Tensiometría (.xlsx)".'
+            )
+        raise ValueError(
+            f'⚠️ Archivo incorrecto: no contiene las hojas esperadas (bd, cond o tensiometro). '
+            f'Hojas encontradas: {hojas_txt}.'
+        )
+
+    if hojas_encontradas == {'tensiometro'} and _parece_excel_lecturas_tensiometro(wb[sheet_names_lower['tensiometro']]):
+        wb.close()
+        raise ValueError(
+            '⚠️ Archivo incorrecto para este cargador: la hoja "tensiometro" contiene lecturas diarias de tensiómetros, '
+            'no rangos ideales. Súbelo en el recuadro "Importar Histórico de Tensiometría (.xlsx)".'
+        )
 
     cat_var_map = _cargar_mapa_cat_variedades()
     cal_map = _cargar_mapa_semanas_calendario()
@@ -1064,7 +1148,6 @@ def importar_excel_historico_conductividades(
     # ------------------------------------------------------------------
     # 1. HOJA `tensiometro` -> suelo_ideal_tensiometro
     # ------------------------------------------------------------------
-    sheet_names_lower = {s.strip().lower(): s for s in wb.sheetnames}
     if 'tensiometro' in sheet_names_lower:
         ws_t = wb[sheet_names_lower['tensiometro']]
         t_iter = ws_t.iter_rows(values_only=True)
@@ -1175,14 +1258,34 @@ def importar_excel_historico_conductividades(
     db.session.flush()
 
     # ------------------------------------------------------------------
-    # 3. HOJA `bd` -> suelo_lectura_conductividad (pivoteo sin pérdida)
+    # 3. HOJA `bd` -> suelo_lectura_conductividad (CARGA INCREMENTAL SEGURA)
     # ------------------------------------------------------------------
     if 'bd' in sheet_names_lower:
-        if reemplazar_historico:
-            SueloLecturaConductividad.query.filter_by(origen='IMPORT_EXCEL_HISTORICO').delete(
-                synchronize_session=False
+        # Carga 100% incremental: NUNCA elimina históricos previos.
+        # Solo agrega registros nuevos y omite llaves coincidentes ya existentes en BD.
+        def _r2_bd(v):
+            return round(float(v), 2) if v is not None else None
+
+        existentes_bd = Counter()
+        for row_ex in db.session.query(
+            SueloLecturaConductividad.fecha,
+            SueloLecturaConductividad.codigo_bloque,
+            SueloLecturaConductividad.tipo_muestra,
+            SueloLecturaConductividad.ce,
+            SueloLecturaConductividad.ph,
+            SueloLecturaConductividad.nho2,
+            SueloLecturaConductividad.nho3,
+        ).all():
+            ex_k = (
+                row_ex[0],
+                str(row_ex[1] or '').strip().upper(),
+                str(row_ex[2] or '').strip().upper(),
+                _r2_bd(row_ex[3]),
+                _r2_bd(row_ex[4]),
+                _r2_bd(row_ex[5]),
+                _r2_bd(row_ex[6]),
             )
-            db.session.flush()
+            existentes_bd[ex_k] += 1
 
         ws_b = wb[sheet_names_lower['bd']]
         b_iter = ws_b.iter_rows(values_only=True)
@@ -1305,9 +1408,24 @@ def importar_excel_historico_conductividades(
 
             target_sample[p_field] = val_num
 
-        # Inserción masiva en bloques de 1000
+        # Inserción masiva incremental en bloques de 1000 (omite llaves ya existentes)
         batch = []
+        insertados_nuevos = 0
+        duplicados_existentes = 0
         for s in ordered_samples:
+            k_dup = (
+                s['fecha'],
+                str(s['codigo_bloque'] or '').strip().upper(),
+                str(s['tipo_muestra'] or '').strip().upper(),
+                _r2_bd(s['ce']),
+                _r2_bd(s['ph']),
+                _r2_bd(s['nho2']),
+                _r2_bd(s['nho3']),
+            )
+            if existentes_bd[k_dup] > 0:
+                existentes_bd[k_dup] -= 1
+                duplicados_existentes += 1
+                continue
             batch.append(
                 SueloLecturaConductividad(
                     id_finca=s['id_finca'],
@@ -1331,13 +1449,15 @@ def importar_excel_historico_conductividades(
                     origen='IMPORT_EXCEL_HISTORICO',
                 )
             )
+            insertados_nuevos += 1
             if len(batch) >= 1000:
                 db.session.bulk_save_objects(batch)
                 batch = []
         if batch:
             db.session.bulk_save_objects(batch)
 
-        res['lecturas_insertadas'] = len(ordered_samples)
+        res['lecturas_insertadas'] = insertados_nuevos
+        res['duplicados_existentes'] = duplicados_existentes
         if semanas_vistas:
             res['semanas_rango'] = [min(semanas_vistas), max(semanas_vistas)]
 
@@ -1418,17 +1538,13 @@ def importar_excel_historico_tensiometros(
     default_finca_id=1,
     responsable='Importación Histórica Excel',
     user_id=None,
-    reemplazar_historico=True,
+    reemplazar_historico=False,
 ):
     """
-    Importa el libro histórico de Tensiometría (`tensiom bd.xlsx`) hacia `suelo_lectura_tensiometro`.
-    - Ignora columnas de goteo (se manejarán en otro módulo).
-    - Enriquece `dpv_kpa` con el promedio diario real de la estación meteorológica (`weather_readings`)
-      para el día de cada medición.
-    - Enriquece `precipitacion_mm` desde WeatherLink Postgres cuando existe ese día y usa la columna
-      `PRECIPITACIÓN` del Excel como respaldo histórico para fechas anteriores a feb-2026.
-    - 100% idempotente: solo reemplaza filas con origen='IMPORT_EXCEL_HISTORICO' y preserva
-      intactos los registros tomados en campo (origen='CAMPO').
+    Importa de forma 100% INCREMENTAL el libro de Tensiometría hacia `suelo_lectura_tensiometro`.
+    - NUNCA borra registros históricos ni de campo existentes.
+    - Si una llave (fecha, bloque, profundidad_cm) ya existe en base de datos, no hace nada (la omite).
+    - Si es nueva, la inserta enriquecida con DPV diario real y precipitación de la Estación Meteorológica.
     """
     if isinstance(file_or_path, (bytes, bytearray)):
         wb = load_workbook(io.BytesIO(file_or_path), read_only=True, data_only=True)
@@ -1439,6 +1555,24 @@ def importar_excel_historico_tensiometros(
     it = ws.iter_rows(values_only=True)
     hdr_raw = next(it, None) or []
     hdr_idx = {_norm_col(h): i for i, h in enumerate(hdr_raw) if h is not None}
+
+    # Validación estricta de estructura para evitar subir archivos equivocados
+    sheets_low = {s.strip().lower() for s in wb.sheetnames}
+    tiene_fecha = 'fecha' in hdr_idx
+    tiene_bloque = any(c in hdr_idx for c in ('bloque', 'blq', 'codigo_bloque'))
+    tiene_tension = any(c in hdr_idx for c in ('data_tensiometro', 'tension_kpa', 'tension', 'valor'))
+    if not (tiene_fecha and tiene_bloque and tiene_tension):
+        cols_det = ', '.join(str(h).strip() for h in hdr_raw if h is not None)[:180] or '(sin encabezados)'
+        wb.close()
+        if {'bd', 'cond'} & sheets_low:
+            raise ValueError(
+                '⚠️ Archivo incorrecto para Tensiometría: este archivo parece ser el Libro Histórico de Conductividades/Ideales '
+                '(hojas bd/cond). Súbelo en el recuadro "1. Importar Libro Histórico Completo (.xlsx)".'
+            )
+        raise ValueError(
+            '⚠️ Archivo incorrecto para Tensiometría: faltan columnas obligatorias (fecha, bloque y data_tensiometro/tension). '
+            f'Columnas detectadas: {cols_det}.'
+        )
 
     def col_val(row, *cands):
         for c in cands:
@@ -1474,13 +1608,20 @@ def importar_excel_historico_tensiometros(
     finca_to_station = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
     clima_cache = {sk: obtener_mapa_clima_diario(sk) for sk in set(finca_to_station.values())}
 
-    if reemplazar_historico:
-        SueloLecturaTensiometro.query.filter_by(origen='IMPORT_EXCEL_HISTORICO').delete(
-            synchronize_session=False
-        )
-        db.session.flush()
+    # Carga 100% incremental: precargar llaves existentes (fecha, bloque, profundidad_cm) en BD
+    # para NO borrar jamás históricos y omitir cualquier llave que ya exista en BD.
+    llaves_existentes_db = {
+        (r_ex[0], str(r_ex[1] or '').strip().upper(), int(r_ex[2] or 20))
+        for r_ex in db.session.query(
+            SueloLecturaTensiometro.fecha,
+            SueloLecturaTensiometro.codigo_bloque,
+            SueloLecturaTensiometro.profundidad_cm,
+        ).all()
+    }
+    llaves_lote_actual = set()
 
     insertados = 0
+    duplicados_existentes = 0
     omitidos = 0
     con_dpv = 0
     con_lluvia = 0
@@ -1502,6 +1643,13 @@ def importar_excel_historico_tensiometros(
             continue
         if prof is None:
             prof = 20
+
+        llave_fbp = (fecha_obj, bloque.upper(), int(prof))
+        llave_exacta = (fecha_obj, bloque.upper(), int(prof), round(float(tension), 2))
+        if llave_fbp in llaves_existentes_db or llave_exacta in llaves_lote_actual:
+            duplicados_existentes += 1
+            continue
+        llaves_lote_actual.add(llave_exacta)
 
         sem_raw = col_val(row, 'semana', 'sem')
         digits = re.sub(r'[^0-9]', '', str(sem_raw or '').strip())
@@ -1575,6 +1723,7 @@ def importar_excel_historico_tensiometros(
     db.session.commit()
     return {
         'insertados': insertados,
+        'duplicados_existentes': duplicados_existentes,
         'omitidos': omitidos,
         'con_dpv_weatherlink': con_dpv,
         'con_precipitacion': con_lluvia,
@@ -1694,7 +1843,9 @@ def generar_excel_conductividades(lecturas, ideales):
 
     headers = [
         'Semana', 'Fecha', 'Bloque', 'Zona', 'Producto Maestro', 'Variedad',
-        'Edad (sem)', 'Tipo Muestra', 'Tipo Gotero', 'Aforo (L/h)', 'Punto',
+        'Edad (sem)', 'Tipo Muestra', 'Tipo Gotero',
+        'Aforo (L/h)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
+        'Punto',
         'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
         'pH', 'pH Inicio', 'pH Medio', 'pH Final',
         'NHO2 (Nitritos)', 'NHO3 (Nitratos)', 'Estado CE', 'Estado pH',
@@ -1726,6 +1877,9 @@ def generar_excel_conductividades(lecturas, ideales):
             TIPOS_MUESTRA_LABELS.get(d['tipo_muestra'], d['tipo_muestra']),
             TIPOS_GOTERO_LABELS.get(d.get('tipo_gotero'), d.get('tipo_gotero') or ''),
             d.get('aforo'),
+            d.get('aforo_inicio'),
+            d.get('aforo_medio'),
+            d.get('aforo_final'),
             d['punto_muestreo'],
             d['ce'],
             d.get('ce_inicio'),
@@ -1747,7 +1901,7 @@ def generar_excel_conductividades(lecturas, ideales):
         for col_idx in range(1, len(headers) + 1):
             ws.cell(row=row_num, column=col_idx).border = border
 
-    widths = [10, 12, 11, 15, 18, 22, 11, 15, 13, 12, 14, 12, 10, 10, 10, 9, 10, 10, 10, 14, 14, 11, 11, 20, 12, 28]
+    widths = [10, 12, 11, 15, 18, 22, 11, 15, 13, 12, 11, 11, 11, 14, 12, 10, 10, 10, 9, 10, 10, 10, 14, 14, 11, 11, 20, 12, 28]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
 
