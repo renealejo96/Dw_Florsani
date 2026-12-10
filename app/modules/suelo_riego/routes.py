@@ -17,10 +17,14 @@ from flask import (
     url_for,
 )
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from app.extensions import db
 from app.modules.auth.routes import login_required, permission_required
-from app.modules.estacion_meteorologica.services.weather_service import obtener_precipitacion_semanal
+from app.modules.estacion_meteorologica.services.weather_service import (
+    obtener_lluvia_manual_por_fechas,
+    obtener_precipitacion_semanal,
+)
+from app.modules.estacion_meteorologica.models import ClimaLluviaManual
 from app.shared.models import User
 from app.shared.utils import get_local_today
 from app.modules.suelo_riego import suelo_riego_bp
@@ -436,6 +440,7 @@ def api_guardar_conductividad():
     aforo_medio = parse_float(data.get('aforo_medio'))
     aforo_final = parse_float(data.get('aforo_final'))
     tipo_gotero = normalizar_tipo_gotero(data.get('tipo_gotero'))
+    tiempo_riego_min = parse_int(data.get('tiempo_riego_min')) if tipo_muestra == 'PRUEBA_BALDE' else None
     obs = str(data.get('observaciones') or '').strip() or None
 
     if tipo_muestra == 'GOTEROS':
@@ -513,6 +518,7 @@ def api_guardar_conductividad():
     reg.aforo_medio = aforo_medio
     reg.aforo_final = aforo_final
     reg.tipo_gotero = tipo_gotero
+    reg.tiempo_riego_min = tiempo_riego_min
     reg.observaciones = obs
 
     foto_b64 = data.get('foto_base64')
@@ -593,6 +599,7 @@ def api_guardar_conductividades_lote():
         aforo_medio = parse_float(row.get('aforo_medio'))
         aforo_final = parse_float(row.get('aforo_final'))
         tipo_gotero = normalizar_tipo_gotero(row.get('tipo_gotero'))
+        tiempo_riego_min = parse_int(row.get('tiempo_riego_min')) if tipo_muestra == 'PRUEBA_BALDE' else None
 
         if tipo_muestra == 'GOTEROS':
             ce_p = calcular_promedio_tres_puntos(ce_inicio, ce_medio, ce_final)
@@ -687,6 +694,7 @@ def api_guardar_conductividades_lote():
             aforo_medio=aforo_medio,
             aforo_final=aforo_final,
             tipo_gotero=tipo_gotero,
+            tiempo_riego_min=tiempo_riego_min,
             foto_path=foto_path_lote,
             observaciones=obs,
             responsable=responsable,
@@ -1353,11 +1361,40 @@ def api_dashboard():
         lluvia_fuente = 'POSTGRES_LOCAL'
         if por_dia:
             clima_diario = obtener_mapa_clima_diario(st_key)
+            # Prioridad #1: Pluviómetro Manual (`clima_lluvia_manual`), #2 WeatherLink, #3 respaldo riego_diario
+            lluvia_rd_dia = {}
+            fechas_objs = [parse_fecha(d_str) for d_str in buckets_sorted]
+            fechas_objs = [f for f in fechas_objs if f is not None]
+            lluvia_manual_map = obtener_lluvia_manual_por_fechas(fechas_objs, id_finca=_finca_activa())
+            if fechas_objs:
+                try:
+                    rd_d_rows = db.session.execute(
+                        text(
+                            """
+                            SELECT fecha, MAX(COALESCE(precipitacion_mm, 0))::float AS ll_dia
+                            FROM riego_diario
+                            WHERE fecha = ANY(:fechas) AND COALESCE(precipitacion_mm, 0) > 0
+                            GROUP BY fecha
+                            """
+                        ),
+                        {'fechas': fechas_objs},
+                    ).mappings().all()
+                    for r_rd in rd_d_rows:
+                        if r_rd['fecha']:
+                            lluvia_rd_dia[r_rd['fecha'].isoformat()] = round(float(r_rd['ll_dia'] or 0.0), 2)
+                except Exception:
+                    db.session.rollback()
+
             for d_str in buckets_sorted:
                 d_obj = parse_fecha(d_str)
                 c_day = clima_diario.get(d_obj) if d_obj else None
-                if c_day and c_day.get('precipitacion_mm') is not None:
-                    lluvia_vals.append(round(float(c_day['precipitacion_mm']), 2))
+                wl_day = float(c_day['precipitacion_mm']) if (c_day and c_day.get('precipitacion_mm') is not None) else 0.0
+                if d_obj and d_obj in lluvia_manual_map:
+                    lluvia_vals.append(lluvia_manual_map[d_obj])
+                elif wl_day > 0:
+                    lluvia_vals.append(round(wl_day, 2))
+                elif lluvia_rd_dia.get(d_str, 0.0) > 0:
+                    lluvia_vals.append(lluvia_rd_dia[d_str])
                 else:
                     lluvia_vals.append(round(sum(lluvia_hist_dia[d_str].values()), 2))
                 if not dpv_por_bucket[d_str] and c_day and c_day.get('dpv_kpa') is not None:
@@ -1369,10 +1406,7 @@ def api_dashboard():
             for idx_s, s_k in enumerate(buckets_sorted):
                 wl_mm = float(rain_info['valores_ordenados'][idx_s] or 0.0)
                 hist_mm = round(sum(lluvia_hist_dia[s_k].values()), 2)
-                if wl_mm > 0 or (s_k >= '2606'):
-                    lluvia_vals.append(round(wl_mm, 2))
-                else:
-                    lluvia_vals.append(hist_mm)
+                lluvia_vals.append(round(wl_mm if wl_mm > 0 else hist_mm, 2))
             lluvia_total = round(sum(lluvia_vals), 2)
 
         # Cruce de Conductividad CE solo de SONDA (barra más gruesa en el gráfico combinado)
@@ -2696,6 +2730,205 @@ def api_conductividades_matriz_semanal():
     })
 
 
+@suelo_riego_bp.route('/api/conductividades/goteros-vs-balde')
+@login_required
+def api_conductividades_goteros_vs_balde():
+    """
+    Comparativo por Técnico de Riego / Cuarto de Bombeo:
+      - Barra: promedio real de GOTEROS (CE y pH)
+      - Bigote (Meta variable por técnico): promedio de PRUEBA DE BALDE (CE y pH, promediando mediciones 7/10 min)
+    """
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    alcance = (request.args.get('alcance') or 'semana').strip().lower()
+    semana_req = (request.args.get('semana') or '').strip()
+    ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    pm_raw = (request.args.get('producto_maestro') or 'TODOS').strip()
+    pase_raw = (request.args.get('pase') or 'TODOS').strip().upper()
+    pase_min = parse_int(pase_raw) if pase_raw not in ('', 'TODOS', 'ALL') else None
+    pms_sel = [p.strip().upper() for p in pm_raw.split(',') if p.strip() and p.strip().upper() != 'TODOS']
+
+    # Mapa bloque -> técnico de riego desde el catálogo maestro
+    cat_bloques = obtener_catalogo_bloques(finca_id=0)
+    blq_to_tec = {}
+    for b in cat_bloques:
+        cod = normalizar_codigo_bloque(b.get('codigo_bloque'))
+        tec = str(b.get('tecnico_riego') or '').strip().upper()
+        if cod and tec:
+            blq_to_tec[cod] = tec
+
+    q_base = SueloLecturaConductividad.query.filter(
+        SueloLecturaConductividad.tipo_muestra.in_(['GOTEROS', 'PRUEBA_BALDE'])
+    )
+    if zona and zona != 'TODAS':
+        q_base = q_base.filter(SueloLecturaConductividad.zona == zona)
+
+    sems_got_rows = (
+        SueloLecturaConductividad.query.with_entities(SueloLecturaConductividad.semana)
+        .filter(SueloLecturaConductividad.tipo_muestra.in_(['GOTEROS', 'PRUEBA_BALDE']))
+        .distinct()
+        .order_by(SueloLecturaConductividad.semana.desc())
+        .all()
+    )
+    semanas_disp = [r[0] for r in sems_got_rows if r[0]]
+    if not semanas_disp:
+        return jsonify({
+            'ok': True,
+            'alcance': alcance,
+            'semana_activa': '',
+            'semanas_disponibles': [],
+            'tecnicos': [],
+        })
+
+    if alcance == 'periodo':
+        sems_filtrar = semanas_disp[:ultimas] if ultimas > 0 else semanas_disp
+        semana_activa = semanas_disp[0]
+    else:
+        semana_activa = semana_req if (semana_req and semana_req in semanas_disp) else semanas_disp[0]
+        sems_filtrar = [semana_activa]
+
+    rows = q_base.filter(SueloLecturaConductividad.semana.in_(sems_filtrar)).all()
+
+    import re as _re
+
+    def _resolver_tecnico(rec):
+        cod = normalizar_codigo_bloque(rec.codigo_bloque)
+        if cod in blq_to_tec:
+            return blq_to_tec[cod]
+        pt = str(rec.punto_muestreo or '').strip().upper()
+        m = _re.search(r'CUARTO\s+([A-ZÁÉÍÓÚÑ0-9_\- ]+?)(?:\s*\(|$)', pt)
+        if m:
+            return m.group(1).strip()
+        obs = str(rec.observaciones or '').strip().upper()
+        m2 = _re.search(r'\[([A-ZÁÉÍÓÚÑ0-9_\- ]+)\]', obs)
+        if m2:
+            return m2.group(1).strip()
+        return 'SIN_TECNICO'
+
+    def _extraer_tiempo_balde(rec):
+        if rec.tiempo_riego_min is not None:
+            return int(rec.tiempo_riego_min)
+        m_t = _re.search(r'\b(7|10)\s*MIN', f'{rec.punto_muestreo or ""} {rec.observaciones or ""}'.upper())
+        return int(m_t.group(1)) if m_t else None
+
+    # Pre-recolectar qué bloques fueron asociados específicamente al pase solicitado (7 min / 10 min)
+    bloques_pase_por_tec = defaultdict(set)
+    pases_disponibles = set()
+    for r in rows:
+        if (r.tipo_muestra or '').strip().upper() != 'PRUEBA_BALDE':
+            continue
+        t_m = _extraer_tiempo_balde(r)
+        if t_m is not None:
+            pases_disponibles.add(t_m)
+        if pase_min is not None and t_m == pase_min:
+            tec_r = _resolver_tecnico(r)
+            cod_r = normalizar_codigo_bloque(r.codigo_bloque)
+            if cod_r:
+                bloques_pase_por_tec[tec_r].add(cod_r)
+
+    por_tec = {}
+    for r in rows:
+        tm = (r.tipo_muestra or '').strip().upper()
+        tec = _resolver_tecnico(r)
+
+        if tm == 'PRUEBA_BALDE':
+            t_min = _extraer_tiempo_balde(r)
+            if pase_min is not None and t_min != pase_min:
+                continue
+        elif tm == 'GOTEROS':
+            if pms_sel and (r.producto_maestro or '').strip().upper() not in pms_sel:
+                continue
+            # Si se segmenta por pase (7 o 10 min) y ese técnico tiene bloques específicos en ese pase, filtrar sus goteros a esos bloques
+            if pase_min is not None and bloques_pase_por_tec.get(tec):
+                cod_g = normalizar_codigo_bloque(r.codigo_bloque)
+                if cod_g not in bloques_pase_por_tec[tec]:
+                    continue
+
+        bucket = por_tec.setdefault(tec, {
+            'got_ce': [],
+            'got_ph': [],
+            'got_aforo': [],
+            'got_bloques': set(),
+            'balde_seen': set(),
+            'balde_ce': [],
+            'balde_ph': [],
+            'balde_tiempos': defaultdict(lambda: {'ce': [], 'ph': []}),
+        })
+
+        if tm == 'GOTEROS':
+            if r.ce is not None:
+                bucket['got_ce'].append(float(r.ce))
+            if r.ph is not None:
+                bucket['got_ph'].append(float(r.ph))
+            if r.aforo is not None:
+                bucket['got_aforo'].append(float(r.aforo))
+            if r.codigo_bloque:
+                bucket['got_bloques'].add(str(r.codigo_bloque))
+        elif tm == 'PRUEBA_BALDE':
+            # Deduplicar por medición (fecha, tiempo, ce, ph) ya que una misma prueba se aplica a varios bloques del técnico
+            t_min = _extraer_tiempo_balde(r)
+            ce_r = round(float(r.ce), 3) if r.ce is not None else None
+            ph_r = round(float(r.ph), 3) if r.ph is not None else None
+            dedup_key = (r.fecha, t_min, ce_r, ph_r)
+            if dedup_key not in bucket['balde_seen']:
+                bucket['balde_seen'].add(dedup_key)
+                if ce_r is not None:
+                    bucket['balde_ce'].append(ce_r)
+                if ph_r is not None:
+                    bucket['balde_ph'].append(ph_r)
+                t_lbl = f'{t_min} min' if t_min else 'General'
+                if ce_r is not None:
+                    bucket['balde_tiempos'][t_lbl]['ce'].append(ce_r)
+                if ph_r is not None:
+                    bucket['balde_tiempos'][t_lbl]['ph'].append(ph_r)
+
+    tecnicos_out = []
+    for tec in sorted(por_tec.keys()):
+        b = por_tec[tec]
+        if not b['got_ce'] and not b['got_ph'] and not b['balde_ce'] and not b['balde_ph']:
+            continue
+        g_ce = round(sum(b['got_ce']) / len(b['got_ce']), 2) if b['got_ce'] else None
+        g_ph = round(sum(b['got_ph']) / len(b['got_ph']), 2) if b['got_ph'] else None
+        g_af = round(sum(b['got_aforo']) / len(b['got_aforo']), 2) if b['got_aforo'] else None
+        m_ce = round(sum(b['balde_ce']) / len(b['balde_ce']), 2) if b['balde_ce'] else None
+        m_ph = round(sum(b['balde_ph']) / len(b['balde_ph']), 2) if b['balde_ph'] else None
+
+        tiempos_res = {}
+        for t_k, t_vals in sorted(b['balde_tiempos'].items()):
+            tiempos_res[t_k] = {
+                'ce': round(sum(t_vals['ce']) / len(t_vals['ce']), 2) if t_vals['ce'] else None,
+                'ph': round(sum(t_vals['ph']) / len(t_vals['ph']), 2) if t_vals['ph'] else None,
+                'n': max(len(t_vals['ce']), len(t_vals['ph'])),
+            }
+
+        tecnicos_out.append({
+            'tecnico': tec,
+            'gotero_ce': g_ce,
+            'gotero_ph': g_ph,
+            'gotero_aforo': g_af,
+            'n_goteros': max(len(b['got_ce']), len(b['got_ph'])),
+            'bloques_goteros': sorted(b['got_bloques']),
+            'balde_ce': m_ce,
+            'balde_ph': m_ph,
+            'n_balde': len(b['balde_seen']),
+            'tiempos_balde': tiempos_res,
+            'diff_ce': round(g_ce - m_ce, 2) if (g_ce is not None and m_ce is not None) else None,
+            'diff_ph': round(g_ph - m_ph, 2) if (g_ph is not None and m_ph is not None) else None,
+        })
+
+    return jsonify({
+        'ok': True,
+        'alcance': alcance,
+        'pase': str(pase_min) if pase_min is not None else 'TODOS',
+        'pases_disponibles': sorted(pases_disponibles),
+        'semana_activa': semana_activa,
+        'semanas_disponibles': semanas_disp[:30],
+        'tecnicos': tecnicos_out,
+    })
+
+
 @suelo_riego_bp.route('/api/conductividades/resumen-productos')
 @login_required
 def api_conductividades_resumen_productos():
@@ -3061,6 +3294,92 @@ def riegos():
         puede_satelital=_puede_analisis_satelital(),
         modo_operario=_es_modo_operario_sr(),
     )
+
+
+@suelo_riego_bp.route('/api/lluvia-manual')
+@login_required
+def api_listar_lluvia_manual():
+    finca_id = _finca_activa()
+    fecha_q = parse_fecha(request.args.get('fecha'))
+    items = [
+        r.to_dict()
+        for r in ClimaLluviaManual.query.filter_by(id_finca=finca_id)
+        .order_by(ClimaLluviaManual.fecha.desc())
+        .limit(30)
+        .all()
+    ]
+    actual = None
+    if fecha_q:
+        reg = ClimaLluviaManual.query.filter_by(id_finca=finca_id, fecha=fecha_q).first()
+        actual = reg.to_dict() if reg else None
+    return jsonify({'ok': True, 'items': items, 'actual': actual})
+
+
+@suelo_riego_bp.route('/api/lluvia-manual/guardar', methods=['POST'])
+@login_required
+def api_guardar_lluvia_manual():
+    if _es_modo_operario_sr() and session.get('role') != 'ADMIN':
+        return jsonify({'ok': False, 'error': 'Solo Admin o Agrónomo puede registrar lluvia de pluviómetro manual.'}), 403
+    data = request.get_json(silent=True) or {}
+    fecha_obj = parse_fecha(data.get('fecha'))
+    lluvia_mm = parse_float(data.get('lluvia_mm'))
+    obs = str(data.get('observaciones') or '').strip() or None
+    if not fecha_obj:
+        return jsonify({'ok': False, 'error': 'Fecha inválida.'}), 400
+    if lluvia_mm is None or lluvia_mm < 0 or lluvia_mm > 500:
+        return jsonify({'ok': False, 'error': 'Ingresa un valor válido de lluvia en mm (0 a 500).'}), 400
+
+    finca_id = _finca_activa()
+    sem_calc, _, _, _ = obtener_semana_por_fecha(fecha_obj)
+    resp_name = session.get('full_name') or session.get('username') or 'Admin'
+
+    reg = ClimaLluviaManual.query.filter_by(id_finca=finca_id, fecha=fecha_obj).first()
+    if not reg:
+        reg = ClimaLluviaManual(id_finca=finca_id, fecha=fecha_obj)
+        db.session.add(reg)
+    reg.semana = sem_calc
+    reg.lluvia_mm = round(float(lluvia_mm), 2)
+    reg.observaciones = obs
+    reg.responsable = resp_name
+
+    # Sincronizar automáticamente `riego_diario` (recalculando aporte_total_mm y balance_mm) para esa fecha
+    try:
+        db.session.execute(
+            text(
+                """
+                UPDATE riego_diario
+                SET precipitacion_mm = :mm,
+                    aporte_total_mm = ROUND((:mm + COALESCE(riego_goteo_mm, 0) + COALESCE(riego_caminos_mm, 0))::numeric, 4),
+                    balance_mm = ROUND(((:mm + COALESCE(riego_goteo_mm, 0) + COALESCE(riego_caminos_mm, 0)) - COALESCE(evaporacion_mm, 0))::numeric, 4),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE fecha = :f
+                """
+            ),
+            {'mm': reg.lluvia_mm, 'f': fecha_obj},
+        )
+    except Exception:
+        pass
+
+    db.session.commit()
+    return jsonify({
+        'ok': True,
+        'item': reg.to_dict(),
+        'mensaje': f'Pluviómetro guardado: {reg.lluvia_mm:.2f} mm para {fecha_obj.isoformat()} (Sem {sem_calc}).',
+    })
+
+
+@suelo_riego_bp.route('/api/lluvia-manual/<int:rec_id>/eliminar', methods=['POST'])
+@login_required
+def api_eliminar_lluvia_manual(rec_id):
+    if _es_modo_operario_sr() and session.get('role') != 'ADMIN':
+        return jsonify({'ok': False, 'error': 'Solo Admin o Agrónomo puede eliminar registros de pluviómetro.'}), 403
+    reg = ClimaLluviaManual.query.get(rec_id)
+    if not reg:
+        return jsonify({'ok': False, 'error': 'Registro no encontrado.'}), 404
+    fecha_txt = reg.fecha.isoformat() if reg.fecha else ''
+    db.session.delete(reg)
+    db.session.commit()
+    return jsonify({'ok': True, 'mensaje': f'Registro manual de {fecha_txt} eliminado (vuelve a Estación automática).'})
 
 
 @suelo_riego_bp.route('/api/riegos/resumen')

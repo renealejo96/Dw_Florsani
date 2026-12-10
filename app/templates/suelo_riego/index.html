@@ -982,6 +982,49 @@
     .cond-mat-table tbody tr.cm-var-child:hover td.cm-sticky-prod {
         background: #EFF6FF;
     }
+    /* Botones táctiles 7 min / 10 min para Prueba de Balde */
+    .balde-time-group {
+        display: inline-flex;
+        gap: 6px;
+        width: 100%;
+    }
+    .balde-time-btn {
+        flex: 1;
+        border: 2px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #334155;
+        font-weight: 800;
+        font-size: 0.85rem;
+        padding: 7px 8px;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.14s ease;
+        text-align: center;
+        white-space: nowrap;
+    }
+    .balde-time-btn:hover {
+        border-color: #64748B;
+        background: #F8FAFC;
+    }
+    .balde-time-btn.active-7 {
+        background: #059669;
+        border-color: #047857;
+        color: #FFFFFF;
+        box-shadow: 0 2px 6px rgba(5, 150, 105, 0.28);
+    }
+    .balde-time-btn.active-10 {
+        background: #0284C7;
+        border-color: #0369A1;
+        color: #FFFFFF;
+        box-shadow: 0 2px 6px rgba(2, 132, 199, 0.28);
+    }
+    .balde-med-row {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+    }
     .cm-cell-pill {
         display: inline-flex;
         align-items: center;
@@ -1461,31 +1504,27 @@
                                 </div>
                             </div>
 
-                            <!-- Únicamente CE y pH (NO NHO2 ni NHO3) -->
-                            <div class="row g-3 align-items-end">
-                                <div class="col-6 col-md-3">
-                                    <label class="form-label small fw-bold mb-1">⚡ CE (Conductividad) *</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" min="0" id="balde-ce" class="form-control form-control-lg fw-bold" title="Conductividad Eléctrica de la Prueba de Balde (mS/cm)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('balde-ph')?.focus();}">
-                                        <span class="input-group-text small">mS/cm</span>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <label class="form-label small fw-bold mb-1">🧪 pH *</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" min="0" max="14" id="balde-ph" class="form-control form-control-lg fw-bold" title="pH de la Prueba de Balde (0 a 14)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('balde-obs')?.focus();}">
-                                        <span class="input-group-text small">pH</span>
-                                    </div>
-                                </div>
-                                <div class="col-12 col-md-3">
-                                    <label class="form-label small fw-bold mb-1">📝 Observaciones (opc.)</label>
-                                    <input type="text" id="balde-obs" class="form-control" title="Observación opcional para esta Prueba de Balde">
-                                </div>
-                                <div class="col-12 col-md-3 d-grid">
-                                    <button type="button" class="btn btn-success btn-lg fw-bold shadow-sm" id="btn-guardar-balde-lote" onclick="guardarPruebaBaldeTecnico()">
-                                        💾 Guardar Prueba de Balde
+                            <!-- Mediciones de Prueba de Balde (múltiples filas con tiempo 7 / 10 min + promedio automático) -->
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                    <span class="small fw-bold text-uppercase text-primary">
+                                        ⏱️ Mediciones de Prueba de Balde (7 min / 10 min · solo CE y pH)
+                                    </span>
+                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold py-1 px-2" onclick="agregarFilaMedicionBalde()">
+                                        ➕ Agregar otra medición (7 / 10 min)
                                     </button>
                                 </div>
+                                <div id="balde-mediciones-rows"></div>
+                            </div>
+
+                            <!-- Barra de promedio calculado + Botón Guardar -->
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                                <div id="balde-prom-live" class="px-3 py-2 rounded bg-white border small fw-bold text-secondary">
+                                    📊 Ingresa CE y pH en una o más mediciones (7 / 10 min) para ver el promedio meta.
+                                </div>
+                                <button type="button" class="btn btn-success btn-lg fw-bold shadow-sm px-4" id="btn-guardar-balde-lote" onclick="guardarPruebaBaldeTecnico()">
+                                    💾 Guardar Prueba de Balde
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -2055,6 +2094,13 @@
                         <button type="button" class="param-pill" data-param="nho2" onclick="seleccionarParamDash('nho2')">🧬 Nitritos (NHO2)</button>
                         <button type="button" class="param-pill" data-param="nho3" onclick="seleccionarParamDash('nho3')">🌿 Nitratos (NHO3)</button>
                     </div>
+                    <!-- Selector rápido de 1 clic para Tipo de Muestra (solo en modo Conductividades) -->
+                    <div class="d-flex flex-wrap align-items-center gap-1" id="dash-muestra-pills">
+                        <button type="button" class="btn btn-sm btn-dark fw-semibold py-1 px-2" data-m="SONDA" onclick="seleccionarMuestraRapidaDash('SONDA')">🧪 Sonda</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold py-1 px-2" data-m="GOTEROS" onclick="seleccionarMuestraRapidaDash('GOTEROS')">💧 Goteros</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold py-1 px-2" data-m="PRUEBA_BALDE" onclick="seleccionarMuestraRapidaDash('PRUEBA_BALDE')">🪣 Balde</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2" data-m="TODOS" onclick="seleccionarMuestraRapidaDash('TODOS')">Todas</button>
+                    </div>
                     <!-- Sub-pestañas en modo Tensiometría: Gráfica Combinada vs Revisión Diaria (Ayer vs Hoy) -->
                     <div class="d-none align-items-center gap-2 flex-wrap" id="dash-tens-badge">
                         <div class="rev-subtab-wrap">
@@ -2379,12 +2425,77 @@
             </div>
         </div>
 
+        <!-- Gráfica Comparativa Goteros por Técnico vs Meta Variable Prueba de Balde (Solo cuando Goteros está activo) -->
+        <div class="sr-card mb-3 d-none" id="card-cond-goteros-tecnico">
+            <div class="sr-card-header bg-light flex-wrap gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold mb-0">🏠 Goteros por Técnico vs Meta Variable (Prueba de Balde) · CE y pH</h6>
+                        <span class="badge bg-info-subtle text-dark border" id="got-tec-alcance-badge">Sem —</span>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Barra = <strong>Goteros</strong> · Bigote <strong style="color:#9D174D;">|━━━|</strong> = <strong>Prueba de Balde</strong> · Línea azul <strong style="color:#2563EB;">┅┅</strong> = <strong>Teórico</strong> (7m: CE 6.30 / pH 2.90 · 10m: CE 4.44 / pH 3.25)
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Segmentar por pase">
+                        <button type="button" class="btn btn-primary fw-semibold" id="btn-got-pase-todos" onclick="cambiarPaseGotTec('TODOS')">📊 Promedio</button>
+                        <button type="button" class="btn btn-outline-success fw-semibold" id="btn-got-pase-7" onclick="cambiarPaseGotTec('7')">⏱️ 7 min</button>
+                        <button type="button" class="btn btn-outline-info fw-semibold" id="btn-got-pase-10" onclick="cambiarPaseGotTec('10')">⏱️ 10 min</button>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-dark fw-semibold" id="btn-got-tec-sem" onclick="cambiarAlcanceGotTec('semana')">📅 Por Semana</button>
+                        <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-got-tec-per" onclick="cambiarAlcanceGotTec('periodo')">📆 Período</button>
+                    </div>
+                    <div class="d-flex align-items-center gap-1" id="got-tec-sem-nav">
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaGotTec(-1)" title="Semana anterior">◀</button>
+                        <select id="got-tec-semana" class="form-select form-select-sm fw-bold" style="width:auto; min-width:110px;" onchange="cargarGoterosVsBaldeTecnicos(this.value)">
+                            <option value="">Sem —</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaGotTec(1)" title="Semana siguiente">▶</button>
+                    </div>
+                </div>
+            </div>
+            <div class="sr-card-body p-2 p-md-3">
+                <div id="got-tec-empty" class="text-center py-4 text-muted small d-none">
+                    Sin datos de Goteros o Prueba de Balde por técnico para este filtro/semana.
+                </div>
+                <div class="row g-3" id="got-tec-charts-row">
+                    <div class="col-12 col-lg-6">
+                        <div class="p-2 border rounded bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">⚡ Conductividad CE (mS/cm) · Goteros vs Meta Balde</span>
+                                <span class="badge bg-light text-dark border" style="font-size:0.7rem;">±0.25 ideal</span>
+                            </div>
+                            <div style="position:relative; height:295px;">
+                                <canvas id="chart-got-tec-ce"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <div class="p-2 border rounded bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">🧪 pH · Goteros vs Meta Balde</span>
+                                <span class="badge bg-light text-dark border" style="font-size:0.7rem;">±0.30 ideal</span>
+                            </div>
+                            <div style="position:relative; height:295px;">
+                                <canvas id="chart-got-tec-ph"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Tabla Diagnóstica de Calibración por Técnico (Teórico vs Balde vs Goteros) -->
+                <div id="got-tec-diag-wrap" class="mt-3"></div>
+            </div>
+        </div>
+
         <!-- Tabla Producto Maestro por Zona: Productos en Filas y Zonas en Columnas (Solo Conductividades) -->
         <div class="sr-card mb-3" id="card-cond-por-zona">
             <div class="sr-card-header bg-light flex-wrap gap-2">
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <h6 class="fw-bold mb-0" id="cond-zona-titulo">🗺️ Producto Maestro por Zona · CE (mS/cm)</h6>
+                        <span class="badge bg-info-subtle text-dark border" id="cond-zona-muestra-badge">🧪 Sonda</span>
                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="cond-zona-alcance-badge">Última Sem</span>
                     </div>
                     <div class="small text-muted mt-1" id="cond-zona-subtitulo">
@@ -2415,6 +2526,7 @@
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <h6 class="fw-bold mb-0" id="cond-mat-titulo">📅 Promedio por Producto Maestro y Día · CE (mS/cm)</h6>
+                        <span class="badge bg-info-subtle text-dark border" id="cond-mat-muestra-badge">🧪 Sonda</span>
                         <span class="badge bg-dark" id="cond-mat-sem-badge">Sem —</span>
                         <span id="cond-mat-resumen-bolas" class="d-inline-flex align-items-center gap-2 small fw-bold"></span>
                     </div>
@@ -2860,11 +2972,17 @@ async function inicializarCatalogo() {
         DASH_SEMANAS_TENS = data.semanas_tensiometro || SEMANAS_LIST;
         DASH_PROFS_TENS = [15, 20, 40, 60];
         actualizarBotonesMultiDash();
-        if (FECHAS_TENS_DISP.length) {
+        // Revisión diaria SIEMPRE inicializa en Hoy (Ecuador) vs Ayer calendario exacto (nunca salta a anteayer)
+        {
             const fDer = document.getElementById('rev-fecha-der');
             const fIzq = document.getElementById('rev-fecha-izq');
-            if (fDer && !fDer.value) fDer.value = FECHAS_TENS_DISP[0];
-            if (fIzq && !fIzq.value) fIzq.value = FECHAS_TENS_DISP[1] || FECHAS_TENS_DISP[0];
+            const hoyStr = '{{ fecha_hoy }}';
+            const [hy, hm, hd] = hoyStr.split('-').map(Number);
+            const ayerStr = (hy && hm && hd)
+                ? new Date(Date.UTC(hy, hm - 1, hd - 1)).toISOString().slice(0, 10)
+                : hoyStr;
+            if (fDer && !fDer.value) fDer.value = hoyStr;
+            if (fIzq && !fIzq.value) fIzq.value = ayerStr;
         }
         poblarSelectOpciones('dash-zona', ZONAS_LIST, 'TODAS', 'Todas las Zonas');
         poblarSelectOpciones('filtro-cond-zona', ZONAS_LIST, 'TODAS', '📍 Todas las Zonas');
@@ -4312,6 +4430,11 @@ function cambiarModoDashboard(modo) {
         pills.classList.toggle('d-flex', esCond);
         pills.classList.toggle('d-none', !esCond);
     }
+    const mPills = document.getElementById('dash-muestra-pills');
+    if (mPills) {
+        mPills.classList.toggle('d-flex', esCond);
+        mPills.classList.toggle('d-none', !esCond);
+    }
     const tensBadge = document.getElementById('dash-tens-badge');
     if (tensBadge) {
         tensBadge.classList.toggle('d-flex', !esCond);
@@ -4335,6 +4458,8 @@ function cambiarModoDashboard(modo) {
     if (cardMatCond) cardMatCond.classList.toggle('d-none', !esCond);
     const cardZonaCond = document.getElementById('card-cond-por-zona');
     if (cardZonaCond) cardZonaCond.classList.toggle('d-none', !esCond);
+    const cardGotTec = document.getElementById('card-cond-goteros-tecnico');
+    if (cardGotTec && !esCond) cardGotTec.classList.add('d-none');
 
     // Mantener selección múltiple válida para el modo activo (por defecto GYPSOPHILA)
     asegurarPmPorDefectoDashboard();
@@ -4951,11 +5076,36 @@ function actualizarBotonesMultiDash() {
     const muestras = DASH_MULTI_SEL.muestra || [];
     const btnM = document.getElementById('dash-muestra-btn');
     const lblM = document.getElementById('dash-muestra-lbl');
+    const muestraTxt = !muestras.length
+        ? 'Todas'
+        : (muestras.length <= 2 ? muestras.map(m => mLabels[m] || m).join(', ') : `${muestras.length} muestras`);
     if (btnM && lblM) {
         btnM.classList.toggle('active', muestras.length > 0);
-        if (!muestras.length) lblM.textContent = 'Todas';
-        else if (muestras.length <= 2) lblM.textContent = muestras.map(m => mLabels[m] || m).join(', ');
-        else lblM.textContent = `${muestras.length} muestras`;
+        lblM.textContent = muestraTxt;
+    }
+    // Sincronizar botones rápidos de 1 clic y badges de ambas tablas
+    const activoRapido = muestras.length === 0 ? 'TODOS' : (muestras.length === 1 ? muestras[0] : '');
+    document.querySelectorAll('#dash-muestra-pills button[data-m]').forEach(b => {
+        const isAct = b.dataset.m === activoRapido;
+        const esTodosBtn = b.dataset.m === 'TODOS';
+        b.classList.toggle(esTodosBtn ? 'btn-secondary' : 'btn-dark', isAct);
+        b.classList.toggle(esTodosBtn ? 'btn-outline-secondary' : 'btn-outline-dark', !isAct);
+    });
+    const bZonaM = document.getElementById('cond-zona-muestra-badge');
+    if (bZonaM) bZonaM.textContent = muestraTxt;
+    const bMatM = document.getElementById('cond-mat-muestra-badge');
+    if (bMatM) bMatM.textContent = muestraTxt;
+
+    // En Goteros y Prueba de Balde no existen Nitritos (NHO2) ni Nitratos (NHO3): ocultar esos botones y volver a CE si estaban activos
+    const permiteNitrogeno = (muestras.length === 0 || muestras.includes('SONDA'));
+    document.querySelectorAll('#dash-param-pills [data-param="nho2"], #dash-param-pills [data-param="nho3"], #fs-cond-param-pills [data-param="nho2"], #fs-cond-param-pills [data-param="nho3"]').forEach(b => {
+        b.classList.toggle('d-none', !permiteNitrogeno);
+    });
+    if (!permiteNitrogeno && (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3')) {
+        DASH_PARAM = 'ce';
+        document.querySelectorAll('#dash-param-pills .param-pill, #fs-cond-param-pills .param-pill').forEach(b => {
+            b.classList.toggle('active', b.dataset.param === 'ce');
+        });
     }
     const profs = DASH_MULTI_SEL.prof || [];
     const btnP = document.getElementById('dash-prof-btn');
@@ -5055,6 +5205,16 @@ function abrirFiltroMultiDash(ev, tipo) {
     if (focusEl) setTimeout(() => focusEl.focus(), 20);
 }
 
+function seleccionarMuestraRapidaDash(val) {
+    DASH_MULTI_SEL.muestra = (val === 'TODOS') ? [] : [val];
+    const chkCmp = document.getElementById('dash-comparar-grupos');
+    if (chkCmp && val !== 'TODOS') chkCmp.checked = false;
+    const selSem = document.getElementById('cond-mat-semana');
+    if (selSem) selSem.value = '';
+    actualizarBotonesMultiDash();
+    cargarDashboard();
+}
+
 function aplicarFiltroMultiDash(tipo) {
     const all = Array.from(document.querySelectorAll('#xl-pop-list .xl-opt-chk'));
     const checked = all.filter(c => c.checked).map(c => c.value);
@@ -5062,6 +5222,10 @@ function aplicarFiltroMultiDash(tipo) {
     if (tipo === 'pm') {
         window._pmUsuarioLimpio = (DASH_MULTI_SEL.pm.length === 0);
         sincronizarFiltrosCascadaDashboard('pm');
+    }
+    if (tipo === 'muestra') {
+        const selSem = document.getElementById('cond-mat-semana');
+        if (selSem) selSem.value = '';
     }
     if ((tipo === 'prof' || tipo === 'muestra') && DASH_MULTI_SEL[tipo].length >= 2) {
         const chkCmp = document.getElementById('dash-comparar-grupos');
@@ -5077,6 +5241,10 @@ function limpiarFiltroMultiDash(tipo) {
     if (tipo === 'pm') {
         window._pmUsuarioLimpio = true;
         sincronizarFiltrosCascadaDashboard('pm');
+    }
+    if (tipo === 'muestra') {
+        const selSem = document.getElementById('cond-mat-semana');
+        if (selSem) selSem.value = '';
     }
     cerrarPopoverExcel();
     actualizarBotonesMultiDash();
@@ -5180,7 +5348,440 @@ async function cargarDashboard() {
     cargarDetalleDashboard(true);
     if (DASH_MODO === 'CONDUCTIVIDADES') {
         cargarMatrizSemanalConductividades();
+        const mostrarGotTec = (muestrasSel.includes('GOTEROS'));
+        const cardGotTec = document.getElementById('card-cond-goteros-tecnico');
+        if (cardGotTec) cardGotTec.classList.toggle('d-none', !mostrarGotTec);
+        if (mostrarGotTec) {
+            cargarGoterosVsBaldeTecnicos();
+        }
     }
+}
+
+let GOT_TEC_ALCANCE = 'semana';
+let GOT_TEC_PASE = 'TODOS';
+let GOT_TEC_SEMANAS = [];
+let chartGotTecCeInst = null;
+let chartGotTecPhInst = null;
+
+const BALDE_TEORICOS = {
+    '7': { ce: 6.30, ph: 2.90, lbl: '7 min' },
+    '10': { ce: 4.44, ph: 3.25, lbl: '10 min' },
+    'TODOS': { ce: 5.37, ph: 3.08, lbl: 'Prom. 7/10m' },
+};
+
+// Plugin Chart.js para dibujar líneas teóricas (7m/10m) y bigote |━━━━━| de Meta variable (Prueba de Balde)
+const baldeWhiskerPlugin = {
+    id: 'baldeWhisker',
+    afterDatasetsDraw(chart) {
+        const cfg = chart.options?.plugins?.baldeWhisker;
+        if (!cfg || !Array.isArray(cfg.metas)) return;
+        const { ctx, chartArea, scales } = chart;
+        const yScale = scales?.y;
+        const meta = chart.getDatasetMeta(0);
+        if (!ctx || !chartArea || !yScale || !meta || !meta.data) return;
+
+        ctx.save();
+
+        // 0. Líneas horizontales de Referencia Teórica (7 min y/o 10 min)
+        if (Array.isArray(cfg.teoricos)) {
+            cfg.teoricos.forEach(tRef => {
+                if (tRef == null || tRef.val == null) return;
+                const yT = yScale.getPixelForValue(Number(tRef.val));
+                if (yT < chartArea.top - 2 || yT > chartArea.bottom + 2) return;
+                ctx.save();
+                ctx.strokeStyle = tRef.color || '#2563EB';
+                ctx.lineWidth = tRef.width || 2;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(chartArea.left, yT);
+                ctx.lineTo(chartArea.right, yT);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Etiqueta limpia al borde derecho de la línea teórica
+                const lbl = tRef.label || `Teór. ${Number(tRef.val).toFixed(2)}`;
+                ctx.font = '800 9.5px system-ui, -apple-system, sans-serif';
+                const tw = ctx.measureText(lbl).width + 10;
+                const bx = chartArea.right - tw - 2;
+                const by = Math.max(chartArea.top + 2, yT - 14);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                ctx.fillRect(bx, by, tw, 13);
+                ctx.strokeStyle = tRef.color || '#2563EB';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(bx, by, tw, 13);
+                ctx.fillStyle = tRef.color || '#2563EB';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(lbl, bx + tw / 2, by + 6.5);
+                ctx.restore();
+            });
+        }
+
+        meta.data.forEach((barEl, i) => {
+            const x = barEl.x;
+            const barVal = chart.data.datasets[0]?.data?.[i];
+            const barW = barEl.width || 34;
+
+            // Etiqueta del valor real del Gotero
+            if (barVal != null && !Number.isNaN(Number(barVal))) {
+                const txtBar = Number(barVal).toFixed(2);
+                ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                const yBarLbl = Math.max(chartArea.top + 14, barEl.y - 4);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+                ctx.strokeText(txtBar, x, yBarLbl);
+                ctx.fillStyle = '#0F172A';
+                ctx.fillText(txtBar, x, yBarLbl);
+            }
+
+            // Bigote de Meta Prueba de Balde |━━━━━━|
+            const mVal = cfg.metas[i];
+            if (mVal == null || Number.isNaN(Number(mVal))) return;
+            const yMeta = yScale.getPixelForValue(Number(mVal));
+            if (yMeta < chartArea.top - 2 || yMeta > chartArea.bottom + 2) return;
+
+            const halfW = Math.max(18, barW * 0.64);
+            ctx.strokeStyle = '#9D174D';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x - halfW, yMeta);
+            ctx.lineTo(x + halfW, yMeta);
+            ctx.stroke();
+
+            // Tope vertical en ambos extremos del bigote
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(x - halfW, yMeta - 5);
+            ctx.lineTo(x - halfW, yMeta + 5);
+            ctx.moveTo(x + halfW, yMeta - 5);
+            ctx.lineTo(x + halfW, yMeta + 5);
+            ctx.stroke();
+
+            // Etiqueta "Meta X.XX" junto al bigote
+            const mTxt = `Meta ${Number(mVal).toFixed(2)}`;
+            ctx.font = '800 10px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            // Si el bigote está muy cerca de la etiqueta de la barra, desplazar hacia arriba o abajo para evitar choque
+            let yMetaLbl = yMeta - 7;
+            if (barVal != null && Math.abs(yMeta - barEl.y) < 18) {
+                yMetaLbl = (yMeta <= barEl.y) ? (yMeta - 10) : (yMeta + 15);
+            }
+            yMetaLbl = Math.min(chartArea.bottom - 4, Math.max(chartArea.top + 12, yMetaLbl));
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+            ctx.strokeText(mTxt, x, yMetaLbl);
+            ctx.fillStyle = '#9D174D';
+            ctx.fillText(mTxt, x, yMetaLbl);
+        });
+        ctx.restore();
+    },
+};
+
+function cambiarPaseGotTec(pase) {
+    GOT_TEC_PASE = pase;
+    document.getElementById('btn-got-pase-todos')?.classList.toggle('btn-primary', pase === 'TODOS');
+    document.getElementById('btn-got-pase-todos')?.classList.toggle('btn-outline-primary', pase !== 'TODOS');
+    document.getElementById('btn-got-pase-7')?.classList.toggle('btn-success', pase === '7');
+    document.getElementById('btn-got-pase-7')?.classList.toggle('btn-outline-success', pase !== '7');
+    document.getElementById('btn-got-pase-10')?.classList.toggle('btn-info', pase === '10');
+    document.getElementById('btn-got-pase-10')?.classList.toggle('btn-outline-info', pase !== '10');
+    cargarGoterosVsBaldeTecnicos();
+}
+
+function cambiarAlcanceGotTec(alcance) {
+    GOT_TEC_ALCANCE = alcance;
+    document.getElementById('btn-got-tec-sem')?.classList.toggle('btn-dark', alcance === 'semana');
+    document.getElementById('btn-got-tec-sem')?.classList.toggle('btn-outline-dark', alcance !== 'semana');
+    document.getElementById('btn-got-tec-per')?.classList.toggle('btn-dark', alcance === 'periodo');
+    document.getElementById('btn-got-tec-per')?.classList.toggle('btn-outline-dark', alcance !== 'periodo');
+    document.getElementById('got-tec-sem-nav')?.classList.toggle('d-none', alcance === 'periodo');
+    cargarGoterosVsBaldeTecnicos();
+}
+
+function moverSemanaGotTec(delta) {
+    if (!GOT_TEC_SEMANAS.length) return;
+    const sel = document.getElementById('got-tec-semana');
+    if (!sel) return;
+    let idx = GOT_TEC_SEMANAS.indexOf(sel.value);
+    if (idx < 0) idx = 0;
+    const nuevoIdx = Math.min(GOT_TEC_SEMANAS.length - 1, Math.max(0, idx - delta));
+    sel.value = GOT_TEC_SEMANAS[nuevoIdx];
+    cargarGoterosVsBaldeTecnicos(sel.value);
+}
+
+async function cargarGoterosVsBaldeTecnicos(semanaForzada = null) {
+    const card = document.getElementById('card-cond-goteros-tecnico');
+    if (!card || card.classList.contains('d-none')) return;
+
+    const selSem = document.getElementById('got-tec-semana');
+    const semEnviar = semanaForzada !== null ? semanaForzada : (selSem?.value || '');
+    const zona = document.getElementById('dash-zona')?.value || 'TODAS';
+    const ultimas = document.getElementById('dash-ultimas')?.value || '16';
+
+    const params = new URLSearchParams({
+        alcance: GOT_TEC_ALCANCE,
+        pase: GOT_TEC_PASE,
+        zona: zona,
+        producto_maestro: 'TODOS',
+        ultimas_semanas: ultimas,
+    });
+    if (GOT_TEC_ALCANCE === 'semana' && semEnviar) params.set('semana', semEnviar);
+
+    try {
+        const resp = await fetch(`/suelo-riego/api/conductividades/goteros-vs-balde?${params.toString()}`);
+        const data = await resp.json();
+        if (!data.ok) return;
+
+        GOT_TEC_SEMANAS = data.semanas_disponibles || [];
+        if (selSem) {
+            if (GOT_TEC_SEMANAS.length) {
+                selSem.innerHTML = GOT_TEC_SEMANAS.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
+                selSem.value = data.semana_activa || GOT_TEC_SEMANAS[0];
+            } else {
+                selSem.innerHTML = '<option value="">Sin datos</option>';
+            }
+        }
+        const badge = document.getElementById('got-tec-alcance-badge');
+        if (badge) {
+            const paseLbl = GOT_TEC_PASE === 'TODOS' ? 'Prom. Pases' : `Pase ${GOT_TEC_PASE} min`;
+            const baseLbl = GOT_TEC_ALCANCE === 'periodo'
+                ? `Período (${document.getElementById('dash-ultimas')?.selectedOptions?.[0]?.text || 'Activo'})`
+                : (data.semana_activa ? `Sem ${data.semana_activa}` : 'Sin semana');
+            badge.textContent = `${baseLbl} · ${paseLbl}`;
+        }
+
+        const tecs = data.tecnicos || [];
+        const emptyEl = document.getElementById('got-tec-empty');
+        const rowEl = document.getElementById('got-tec-charts-row');
+        if (!tecs.length) {
+            emptyEl?.classList.remove('d-none');
+            rowEl?.classList.add('d-none');
+            const diagEl = document.getElementById('got-tec-diag-wrap');
+            if (diagEl) diagEl.innerHTML = '';
+            return;
+        }
+        emptyEl?.classList.add('d-none');
+        rowEl?.classList.remove('d-none');
+
+        if (chartGotTecCeInst) chartGotTecCeInst.destroy();
+        if (chartGotTecPhInst) chartGotTecPhInst.destroy();
+        chartGotTecCeInst = renderizarGraficoGoteroVsBalde('chart-got-tec-ce', 'ce', tecs);
+        chartGotTecPhInst = renderizarGraficoGoteroVsBalde('chart-got-tec-ph', 'ph', tecs);
+        renderizarTablaDiagnosticoGoteros(tecs);
+    } catch (e) {}
+}
+
+function renderizarTablaDiagnosticoGoteros(tecs) {
+    const wrap = document.getElementById('got-tec-diag-wrap');
+    if (!wrap) return;
+    if (!tecs || !tecs.length) { wrap.innerHTML = ''; return; }
+
+    const teo = BALDE_TEORICOS[GOT_TEC_PASE] || BALDE_TEORICOS.TODOS;
+    const fmt2 = (v) => (v == null ? '—' : Number(v).toFixed(2));
+    const fmtDiff = (val, ref, tolV, tolA) => {
+        if (val == null || ref == null) return '<span class="text-muted">—</span>';
+        const d = Number(val) - Number(ref);
+        const ad = Math.abs(d);
+        const cls = ad <= tolV ? 'bg-success-subtle text-success border-success-subtle'
+            : (ad <= tolA ? 'bg-warning-subtle text-dark border-warning-subtle' : 'bg-danger-subtle text-danger border-danger-subtle');
+        return `<span class="badge border ${cls}">${d >= 0 ? '+' : ''}${d.toFixed(2)}</span>`;
+    };
+
+    const filasHtml = tecs.map(t => {
+        const gCe = t.gotero_ce, gPh = t.gotero_ph;
+        const bCe = t.balde_ce, bPh = t.balde_ph;
+        const dBaldeCe = (bCe != null) ? Math.abs(bCe - teo.ce) : null;
+        const dBaldePh = (bPh != null) ? Math.abs(bPh - teo.ph) : null;
+        const dGotCe = (gCe != null && bCe != null) ? Math.abs(gCe - bCe) : null;
+        const dGotPh = (gPh != null && bPh != null) ? Math.abs(gPh - bPh) : null;
+
+        const falloCuarto = (dBaldeCe != null && dBaldeCe > 0.50) || (dBaldePh != null && dBaldePh > 0.40);
+        const falloLinea = (dGotCe != null && dGotCe > 0.50) || (dGotPh != null && dGotPh > 0.40);
+        const alertaCuarto = (dBaldeCe != null && dBaldeCe > 0.25) || (dBaldePh != null && dBaldePh > 0.25);
+        const alertaLinea = (dGotCe != null && dGotCe > 0.25) || (dGotPh != null && dGotPh > 0.25);
+
+        let diagBadge = '<span class="badge bg-secondary-subtle text-secondary border">⏳ Sin datos completos</span>';
+        if (bCe == null && bPh == null) {
+            diagBadge = '<span class="badge bg-info-subtle text-dark border">⏳ Falta Prueba de Balde</span>';
+        } else if (gCe == null && gPh == null) {
+            diagBadge = falloCuarto
+                ? '<span class="badge bg-warning-subtle text-dark border border-warning-subtle">⚠️ Balde fuera de teórico (sin Goteros)</span>'
+                : '<span class="badge bg-light text-dark border">🪣 Solo Balde (sin Goteros)</span>';
+        } else if (falloCuarto && falloLinea) {
+            diagBadge = '<span class="badge bg-danger text-white">🚨 Revisar Cuarto + Línea</span>';
+        } else if (falloCuarto) {
+            diagBadge = '<span class="badge bg-warning text-dark">⚠️ Revisar Cuarto (Fórmula vs Teórico)</span>';
+        } else if (falloLinea) {
+            diagBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">🔴 Desvío en Línea / Goteros</span>';
+        } else if (alertaCuarto || alertaLinea) {
+            diagBadge = '<span class="badge bg-warning-subtle text-dark border border-warning-subtle">🟡 Cerca de meta (monitorear)</span>';
+        } else {
+            diagBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle">✅ Óptimo (Cuarto y Campo)</span>';
+        }
+
+        const afTxt = t.gotero_aforo != null ? `<div style="font-size:0.68rem; color:#0369A1;">Aforo: ${Number(t.gotero_aforo).toFixed(2)} L/h</div>` : '';
+        return `
+            <tr>
+                <td class="text-start fw-bold text-dark">
+                    🏠 ${t.tecnico}
+                    <div style="font-size:0.68rem; color:#64748B;">${t.n_goteros} got. · ${t.n_balde} balde</div>
+                </td>
+                <td class="small fw-semibold text-primary">
+                    CE ${teo.ce.toFixed(2)}<br><span class="text-muted">pH ${teo.ph.toFixed(2)}</span>
+                </td>
+                <td class="small fw-bold" style="color:#9D174D;">
+                    CE ${fmt2(bCe)}<br><span class="fw-semibold">pH ${fmt2(bPh)}</span>
+                </td>
+                <td class="small">
+                    <div>CE ${fmtDiff(bCe, teo.ce, 0.25, 0.50)}</div>
+                    <div class="mt-1">pH ${fmtDiff(bPh, teo.ph, 0.25, 0.40)}</div>
+                </td>
+                <td class="small fw-bold text-dark">
+                    CE ${fmt2(gCe)}<br><span class="fw-semibold">pH ${fmt2(gPh)}</span>${afTxt}
+                </td>
+                <td class="small">
+                    <div>CE ${fmtDiff(gCe, bCe, 0.25, 0.50)}</div>
+                    <div class="mt-1">pH ${fmtDiff(gPh, bPh, 0.25, 0.40)}</div>
+                </td>
+                <td>${diagBadge}</td>
+            </tr>
+        `;
+    }).join('');
+
+    wrap.innerHTML = `
+        <div class="cond-mat-wrap">
+            <table class="cond-mat-table">
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">🏠 Técnico</th>
+                        <th style="background:#1E3A8A;">📐 Teórico (${teo.lbl})</th>
+                        <th style="background:#831843;">🪣 Prueba Balde</th>
+                        <th>Δ Balde vs Teór.</th>
+                        <th style="background:#065F46;">💧 Goteros Campo</th>
+                        <th>Δ Gotero vs Balde</th>
+                        <th>🎯 Diagnóstico Automático</th>
+                    </tr>
+                </thead>
+                <tbody>${filasHtml}</tbody>
+            </table>
+        </div>
+    `;
+}
+
+function renderizarGraficoGoteroVsBalde(canvasId, paramKey, tecs) {
+    const ctx = document.getElementById(canvasId)?.getContext('2d');
+    if (!ctx) return null;
+
+    const esCe = (paramKey === 'ce');
+    const tolVerde = esCe ? 0.25 : 0.30;
+    const tolAmar = esCe ? 0.50 : 0.50;
+
+    const labels = tecs.map(t => t.tecnico);
+    const gotVals = tecs.map(t => esCe ? t.gotero_ce : t.gotero_ph);
+    const metaVals = tecs.map(t => esCe ? t.balde_ce : t.balde_ph);
+
+    const bgColors = tecs.map((t, i) => {
+        const g = gotVals[i];
+        const m = metaVals[i];
+        if (g == null) return 'rgba(148, 163, 184, 0.35)';
+        if (m == null) return 'rgba(2, 132, 199, 0.78)';
+        const d = Math.abs(g - m);
+        if (d <= tolVerde) return 'rgba(16, 185, 129, 0.82)';
+        if (d <= tolAmar) return 'rgba(245, 158, 11, 0.82)';
+        return 'rgba(239, 68, 68, 0.82)';
+    });
+    const borderColors = bgColors.map(c => c.replace(/0\.\d+\)/, '1)'));
+
+    const teoricosLines = [];
+    if (GOT_TEC_PASE === '7') {
+        const v = esCe ? BALDE_TEORICOS['7'].ce : BALDE_TEORICOS['7'].ph;
+        teoricosLines.push({ val: v, label: `📐 Teór. 7m: ${v.toFixed(2)}`, color: '#2563EB', width: 2.2 });
+    } else if (GOT_TEC_PASE === '10') {
+        const v = esCe ? BALDE_TEORICOS['10'].ce : BALDE_TEORICOS['10'].ph;
+        teoricosLines.push({ val: v, label: `📐 Teór. 10m: ${v.toFixed(2)}`, color: '#2563EB', width: 2.2 });
+    } else {
+        const v7 = esCe ? BALDE_TEORICOS['7'].ce : BALDE_TEORICOS['7'].ph;
+        const v10 = esCe ? BALDE_TEORICOS['10'].ce : BALDE_TEORICOS['10'].ph;
+        teoricosLines.push({ val: v7, label: `📐 7m: ${v7.toFixed(2)}`, color: '#059669', width: 1.8 });
+        teoricosLines.push({ val: v10, label: `📐 10m: ${v10.toFixed(2)}`, color: '#2563EB', width: 1.8 });
+    }
+
+    const allNums = [...gotVals, ...metaVals, ...teoricosLines.map(t => t.val)].filter(v => v != null).map(Number);
+    const maxV = allNums.length ? Math.max(...allNums) : (esCe ? 7 : 7);
+    const minV = allNums.length ? Math.min(...allNums) : 0;
+
+    return new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: esCe ? '💧 Goteros CE (mS/cm)' : '💧 Goteros pH',
+                data: gotVals,
+                backgroundColor: bgColors,
+                borderColor: borderColors,
+                borderWidth: 2,
+                borderRadius: 6,
+                maxBarThickness: 54,
+            }],
+        },
+        plugins: [baldeWhiskerPlugin],
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 26 } },
+            plugins: {
+                legend: { display: false },
+                baldeWhisker: { metas: metaVals, teoricos: teoricosLines },
+                tooltip: {
+                    callbacks: {
+                        label: (c) => {
+                            const t = tecs[c.dataIndex];
+                            const g = gotVals[c.dataIndex];
+                            const m = metaVals[c.dataIndex];
+                            const lines = [];
+                            lines.push(`💧 Goteros ${esCe ? 'CE' : 'pH'}: ${g != null ? Number(g).toFixed(2) : 'Sin dato'} (${t.n_goteros} lect.)`);
+                            if (t.bloques_goteros && t.bloques_goteros.length) {
+                                lines.push(`📍 Bloques: ${t.bloques_goteros.slice(0, 8).join(', ')}${t.bloques_goteros.length > 8 ? '...' : ''}`);
+                            }
+                            if (m != null) {
+                                lines.push(`🪣 Meta Prueba de Balde: ${Number(m).toFixed(2)} (${t.n_balde} med.)`);
+                                const tb = t.tiempos_balde || {};
+                                const detT = Object.entries(tb).map(([k, v]) => {
+                                    const vv = esCe ? v.ce : v.ph;
+                                    return vv != null ? `${k}: ${Number(vv).toFixed(2)}` : null;
+                                }).filter(Boolean);
+                                if (detT.length) lines.push(`⏱️ Desglose Balde: ${detT.join(' · ')}`);
+                                if (g != null) {
+                                    const diff = g - m;
+                                    lines.push(`📐 Diferencia (Gotero - Meta): ${diff >= 0 ? '+' : ''}${diff.toFixed(2)}`);
+                                }
+                            } else {
+                                lines.push('🪣 Meta Prueba de Balde: Sin medición cargada');
+                            }
+                            return lines;
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { font: { size: 11, weight: '700' } },
+                },
+                y: {
+                    beginAtZero: esCe,
+                    suggestedMin: esCe ? 0 : Math.max(0, Math.floor((minV - 0.8) * 10) / 10),
+                    suggestedMax: esCe ? Number((maxV * 1.25).toFixed(1)) : Number((maxV + 0.8).toFixed(1)),
+                    title: { display: true, text: esCe ? 'CE (mS/cm)' : 'pH', font: { weight: 'bold' } },
+                    grid: { color: 'rgba(148, 163, 184, 0.22)' },
+                },
+            },
+        },
+    });
 }
 
 let COND_MATRIZ_SEMANAS = [];
@@ -5407,6 +6008,39 @@ async function cargarMatrizSemanalConductividades(semanaForzada = null) {
     }
 }
 
+function crearPatronDiagonalCE(ctx) {
+    try {
+        const size = 14;
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = size;
+        pCanvas.height = size;
+        const pCtx = pCanvas.getContext('2d');
+        pCtx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+        pCtx.fillRect(0, 0, size, size);
+
+        // Diagonales esmeralda (seamless 45°)
+        pCtx.strokeStyle = 'rgba(5, 150, 105, 0.58)';
+        pCtx.lineWidth = 2.4;
+        pCtx.beginPath();
+        pCtx.moveTo(-size, size); pCtx.lineTo(size, -size);
+        pCtx.moveTo(0, size);     pCtx.lineTo(size, 0);
+        pCtx.moveTo(0, size * 2); pCtx.lineTo(size * 2, 0);
+        pCtx.stroke();
+
+        // Diagonales ámbar dorado intercaladas (seamless 45°)
+        pCtx.strokeStyle = 'rgba(245, 158, 11, 0.58)';
+        pCtx.lineWidth = 2.0;
+        pCtx.beginPath();
+        pCtx.moveTo(-size / 2, size); pCtx.lineTo(size / 2, 0);
+        pCtx.moveTo(size / 2, size);  pCtx.lineTo(size * 1.5, 0);
+        pCtx.stroke();
+
+        return ctx.createPattern(pCanvas, 'repeat') || 'rgba(16, 185, 129, 0.22)';
+    } catch (e) {
+        return 'rgba(16, 185, 129, 0.22)';
+    }
+}
+
 function renderizarGraficosDashboard() {
     if (!DASH_LAST_DATA) return;
     const data = DASH_LAST_DATA;
@@ -5428,8 +6062,11 @@ function renderizarGraficosDashboard() {
 
     const esTens = (DASH_MODO === 'TENSIOMETROS');
     const esDia = (s.granularity === 'DIA');
+    const metaAporteMm = esDia ? 3.18 : Number((3.18 * 7).toFixed(2)); // 3.18 mm/día · 22.26 mm/semana
 
-    // 1. En Tensiometría: barra TOMATE MÁS GRUESA para Conductividades CE (mS/cm) — fondo independiente
+    const ctx1 = document.getElementById('chart-linea-semanal').getContext('2d');
+
+    // 1. En Tensiometría: barra con relleno de líneas diagonales de colores para Conductividades CE (mS/cm)
     const ceSerie = (esTens && s.conductividad_ce && s.conductividad_ce.length === s.labels.length)
         ? s.conductividad_ce
         : null;
@@ -5440,10 +6077,10 @@ function renderizarGraficosDashboard() {
             data: ceSerie,
             yAxisID: 'yCe',
             stack: 'ce_sonda',
-            backgroundColor: 'rgba(234, 88, 12, 0.30)',
-            borderColor: '#EA580C',
-            borderWidth: 2,
-            borderRadius: 6,
+            backgroundColor: crearPatronDiagonalCE(ctx1),
+            borderColor: '#059669',
+            borderWidth: 1.8,
+            borderRadius: 5,
             grouped: false,
             barPercentage: esDia ? 0.84 : 0.78,
             categoryPercentage: esDia ? 0.84 : 0.80,
@@ -5452,7 +6089,8 @@ function renderizarGraficosDashboard() {
         });
     }
 
-    // 2. Barra ÚNICA APILADA de Aporte Hídrico en mm (Precipitación celeste + Goteros morado + Caminos verde)
+    // 2. Barra APILADA en mm en Eje Y Principal (izquierdo) con colores idénticos a Power BI:
+    //    Abajo: Precipitación (#118DFF) · Medio: Riego Caminos (#12239E) · Arriba: Riego Goteo (#E66C37)
     const lluviaSerie = (s.lluvia_mm && s.lluvia_mm.length === s.labels.length)
         ? s.lluvia_mm
         : s.labels.map(() => 0);
@@ -5471,75 +6109,94 @@ function renderizarGraficosDashboard() {
 
     datasets.push({
         type: 'bar',
-        label: esDia ? '🌧️ Precipitación Día (mm)' : '🌧️ Precipitación Semanal (mm)',
+        label: 'Precipitacion (mm)',
         data: lluviaSerie,
         yAxisID: 'yRain',
         stack: 'agua_mm',
-        backgroundColor: 'rgba(14, 165, 233, 0.78)',
-        borderColor: '#0284C7',
+        backgroundColor: '#118DFF',
+        borderColor: '#0D74D6',
         borderWidth: 1,
-        borderRadius: 3,
+        borderRadius: 2,
         grouped: !esTens,
-        barPercentage: esTens ? 0.44 : 0.56,
-        categoryPercentage: esTens ? 0.72 : 0.78,
-        maxBarThickness: esTens ? 18 : 34,
+        barPercentage: esTens ? 0.56 : 0.56,
+        categoryPercentage: esTens ? 0.76 : 0.78,
+        maxBarThickness: esTens ? 22 : 34,
         order: 4,
     });
-
-    if (esTens && goteroSerie.length) {
-        datasets.push({
-            type: 'bar',
-            label: esDia ? '💧 Aporte Goteros (mm)' : '💧 Aporte Goteros Semanal (mm)',
-            data: goteroSerie,
-            yAxisID: 'yRain',
-            stack: 'agua_mm',
-            backgroundColor: 'rgba(139, 92, 246, 0.85)',
-            borderColor: '#7C3AED',
-            borderWidth: 1,
-            borderRadius: 3,
-            grouped: false,
-            barPercentage: 0.44,
-            categoryPercentage: 0.72,
-            maxBarThickness: 18,
-            order: 4,
-        });
-    }
 
     if (esTens && caminosSerie.length) {
         datasets.push({
             type: 'bar',
-            label: esDia ? '🚿 Aporte Riegos Caminos (mm)' : '🚿 Aporte Riegos Caminos Semanal (mm)',
+            label: 'Riego Caminos (mm)',
             data: caminosSerie,
             yAxisID: 'yRain',
             stack: 'agua_mm',
-            backgroundColor: 'rgba(22, 163, 74, 0.82)',
-            borderColor: '#15803D',
+            backgroundColor: '#12239E',
+            borderColor: '#0B1770',
             borderWidth: 1,
-            borderRadius: 3,
+            borderRadius: 2,
             grouped: false,
-            barPercentage: 0.44,
-            categoryPercentage: 0.72,
-            maxBarThickness: 18,
+            barPercentage: 0.56,
+            categoryPercentage: 0.76,
+            maxBarThickness: 22,
             order: 4,
         });
     }
 
-    // 2b. Línea de Evapotranspiración (ETo) en color CLARO (turquesa brillante #2DD4BF) para contrastar con las líneas oscuras de tensiómetros
+    if (esTens && goteroSerie.length) {
+        datasets.push({
+            type: 'bar',
+            label: 'Riego Goteo (mm)',
+            data: goteroSerie,
+            yAxisID: 'yRain',
+            stack: 'agua_mm',
+            backgroundColor: '#E66C37',
+            borderColor: '#C85625',
+            borderWidth: 1,
+            borderRadius: 2,
+            grouped: false,
+            barPercentage: 0.56,
+            categoryPercentage: 0.76,
+            maxBarThickness: 22,
+            order: 4,
+        });
+    }
+
+    // 2b. Línea de Evaporación / ETo (mm) en morado oscuro (#6B007B) sobre eje Y principal (mm)
     if (esTens && etoSerie.some(v => v != null)) {
         datasets.push({
             type: 'line',
-            label: esDia ? '☀️ Evapotranspiración ETo (mm)' : '☀️ Evapotranspiración ETo Semanal (mm)',
+            label: 'Evaporacion (mm)',
             data: etoSerie,
             yAxisID: 'yRain',
             stack: 'eto_line',
-            borderColor: '#2DD4BF',
-            backgroundColor: 'rgba(45, 212, 191, 0.14)',
-            borderWidth: 3,
-            tension: 0.25,
+            borderColor: '#6B007B',
+            backgroundColor: '#6B007B',
+            borderWidth: 2.8,
+            tension: 0.35,
             pointRadius: 0,
             pointHoverRadius: 5,
             pointHitRadius: 10,
             spanGaps: true,
+            fill: false,
+            order: 2,
+        });
+    }
+
+    // 2c. Línea horizontal META APORTE (3.18 mm/día o 22.26 mm/semana) en magenta (#E044A7) sobre eje Y principal (mm)
+    if (esTens && s.labels.length) {
+        datasets.push({
+            type: 'line',
+            label: `META APORTE (${metaAporteMm.toFixed(2)} mm)`,
+            data: s.labels.map(() => metaAporteMm),
+            yAxisID: 'yRain',
+            stack: 'meta_aporte_line',
+            borderColor: '#E044A7',
+            backgroundColor: '#E044A7',
+            borderWidth: 2.6,
+            tension: 0,
+            pointRadius: 0,
+            pointHoverRadius: 0,
             fill: false,
             order: 2,
         });
@@ -5627,12 +6284,13 @@ function renderizarGraficosDashboard() {
         Number(lluviaSerie[i] || 0) + Number(goteroSerie[i] || 0) + Number(caminosSerie[i] || 0)
     );
     const maxRain = Math.max(
-        10,
+        esTens ? metaAporteMm * 1.15 : 10,
         ...apiladoTotales,
         ...etoSerie.map(v => Number(v || 0))
     );
     const dpvSerie = (s.dpv_kpa && s.dpv_kpa.length === s.labels.length) ? s.dpv_kpa : [];
 
+    // En Tensiometría: mm va en el EJE Y PRINCIPAL (izquierdo) y Tensión (kPa) en el EJE SECUNDARIO (derecho)
     const scalesCfg = {
         x: {
             stacked: esTens,
@@ -5643,21 +6301,22 @@ function renderizarGraficosDashboard() {
                 font: { size: 10, weight: '600' },
             },
         },
-        y: {
-            type: 'linear',
-            position: 'left',
-            beginAtZero: esTens,
-            title: { display: true, text: nomP, font: { weight: 'bold' } },
-        },
         yRain: {
             type: 'linear',
-            position: 'right',
+            position: esTens ? 'left' : 'right',
             stacked: esTens,
             beginAtZero: true,
-            suggestedMax: Math.ceil(maxRain * 1.2),
-            grid: { drawOnChartArea: false },
-            title: { display: true, text: esTens ? '💧 Aporte Hídrico y ETo (mm)' : '🌧️ Lluvia (mm)', color: '#0284C7', font: { weight: 'bold' } },
-            ticks: { color: '#0284C7' },
+            suggestedMax: Math.ceil(maxRain * 1.18),
+            grid: { drawOnChartArea: esTens, color: 'rgba(148, 163, 184, 0.22)' },
+            title: { display: true, text: esTens ? '💧 Aporte Hídrico, ETo y Meta (mm)' : '🌧️ Lluvia (mm)', color: '#118DFF', font: { weight: 'bold' } },
+            ticks: { color: esTens ? '#0F172A' : '#0284C7' },
+        },
+        y: {
+            type: 'linear',
+            position: esTens ? 'right' : 'left',
+            beginAtZero: esTens,
+            grid: { drawOnChartArea: !esTens },
+            title: { display: true, text: nomP, font: { weight: 'bold' } },
         },
     };
     if (esTens && ceSerie) {
@@ -5669,13 +6328,12 @@ function renderizarGraficosDashboard() {
             beginAtZero: true,
             suggestedMax: Math.ceil(maxCe * 1.25),
             grid: { drawOnChartArea: false },
-            title: { display: true, text: '⚡ CE (mS/cm)', color: '#D97706', font: { weight: 'bold' } },
-            ticks: { color: '#D97706' },
+            title: { display: true, text: '⚡ CE (mS/cm)', color: '#059669', font: { weight: 'bold' } },
+            ticks: { color: '#059669' },
         };
     }
 
     if (chartSemanalInst) chartSemanalInst.destroy();
-    const ctx1 = document.getElementById('chart-linea-semanal').getContext('2d');
     chartSemanalInst = new Chart(ctx1, {
         type: 'bar',
         data: { labels: s.labels.map(l => String(l)), datasets },
@@ -5724,7 +6382,10 @@ function renderizarGraficosDashboard() {
                             const apTot = llMm + totR;
                             const etoVal = etoSerie[idx];
                             if (totR > 0) lines.push(`💦 Total Riegos (Goteros + Caminos): ${totR.toFixed(2)} mm`);
-                            if (apTot > 0) lines.push(`🌊 Aporte Hídrico Total (Lluvia + Riegos): ${apTot.toFixed(2)} mm`);
+                            if (apTot > 0) {
+                                const pctMeta = metaAporteMm > 0 ? Math.round((apTot / metaAporteMm) * 100) : 0;
+                                lines.push(`🌊 Aporte Hídrico Total: ${apTot.toFixed(2)} mm (${pctMeta}% de Meta ${metaAporteMm.toFixed(2)} mm)`);
+                            }
                             if (etoVal != null) {
                                 const bal = apTot - Number(etoVal);
                                 lines.push(`⚖️ Balance Hídrico (Aporte - ETo): ${bal >= 0 ? '+' : ''}${bal.toFixed(2)} mm`);
@@ -8146,7 +8807,112 @@ async function cargarBloquesGoterosPorTecnico(usarFecha = true) {
         BALDE_TECNICOS_LIST.forEach(t => { BALDE_TECNICOS_MAP[t.tecnico] = t; });
         poblarSelectTecnicosBalde();
         renderBloquesTecnicoBalde();
+        const rowsWrap = document.getElementById('balde-mediciones-rows');
+        if (rowsWrap && rowsWrap.children.length === 0) {
+            agregarFilaMedicionBalde(7);
+        }
     } catch (e) {}
+}
+
+let BALDE_ROW_SEQ = 0;
+
+function agregarFilaMedicionBalde(tiempoDefault = null) {
+    const wrap = document.getElementById('balde-mediciones-rows');
+    if (!wrap) return;
+    // Si no se especifica tiempo y ya existe una fila con 7 min, sugerir 10 min en la segunda fila (y viceversa)
+    let tiempoInit = tiempoDefault;
+    if (!tiempoInit) {
+        const existentes = Array.from(wrap.querySelectorAll('.balde-med-row')).map(r => Number(r.dataset.tiempo || 7));
+        if (existentes.includes(7) && !existentes.includes(10)) tiempoInit = 10;
+        else if (existentes.includes(10) && !existentes.includes(7)) tiempoInit = 7;
+        else tiempoInit = 7;
+    }
+    BALDE_ROW_SEQ += 1;
+    const rid = BALDE_ROW_SEQ;
+    const row = document.createElement('div');
+    row.className = 'balde-med-row';
+    row.dataset.tiempo = String(tiempoInit);
+    row.id = `balde-med-row-${rid}`;
+    row.innerHTML = `
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-bold mb-1">⏱️ Tiempo de Riego *</label>
+                <div class="balde-time-group">
+                    <button type="button" class="balde-time-btn ${tiempoInit === 7 ? 'active-7' : ''}" data-t="7" onclick="seleccionarTiempoBalde(${rid}, 7)">⏱️ 7 min</button>
+                    <button type="button" class="balde-time-btn ${tiempoInit === 10 ? 'active-10' : ''}" data-t="10" onclick="seleccionarTiempoBalde(${rid}, 10)">⏱️ 10 min</button>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-bold mb-1">⚡ CE (mS/cm) *</label>
+                <input type="number" step="0.01" min="0" class="form-control fw-bold balde-inp-ce" placeholder="Ej. 1.85" oninput="recalcularPromedioBaldeUI()">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">🧪 pH *</label>
+                <input type="number" step="0.01" min="0" max="14" class="form-control fw-bold balde-inp-ph" placeholder="Ej. 6.20" oninput="recalcularPromedioBaldeUI()">
+            </div>
+            <div class="col-10 col-md-3">
+                <label class="form-label small fw-bold mb-1">📝 Observación (opc.)</label>
+                <input type="text" class="form-control balde-inp-obs" placeholder="Opcional...">
+            </div>
+            <div class="col-2 col-md-1 d-grid">
+                <button type="button" class="btn btn-outline-danger fw-bold px-2" onclick="eliminarFilaBalde(${rid})" title="Quitar medición">✕</button>
+            </div>
+        </div>
+    `;
+    wrap.appendChild(row);
+    recalcularPromedioBaldeUI();
+}
+
+function seleccionarTiempoBalde(rid, mins) {
+    const row = document.getElementById(`balde-med-row-${rid}`);
+    if (!row) return;
+    row.dataset.tiempo = String(mins);
+    row.querySelectorAll('.balde-time-btn').forEach(btn => {
+        const t = Number(btn.dataset.t);
+        btn.classList.toggle('active-7', t === 7 && mins === 7);
+        btn.classList.toggle('active-10', t === 10 && mins === 10);
+    });
+    recalcularPromedioBaldeUI();
+}
+
+function eliminarFilaBalde(rid) {
+    const wrap = document.getElementById('balde-mediciones-rows');
+    if (!wrap) return;
+    document.getElementById(`balde-med-row-${rid}`)?.remove();
+    if (wrap.children.length === 0) {
+        agregarFilaMedicionBalde(7);
+    }
+    recalcularPromedioBaldeUI();
+}
+
+function recolectarMedicionesBalde() {
+    const out = [];
+    document.querySelectorAll('#balde-mediciones-rows .balde-med-row').forEach(row => {
+        const tiempo = Number(row.dataset.tiempo || 7);
+        const ce = (row.querySelector('.balde-inp-ce')?.value || '').trim();
+        const ph = (row.querySelector('.balde-inp-ph')?.value || '').trim();
+        const obs = (row.querySelector('.balde-inp-obs')?.value || '').trim();
+        if (ce !== '' || ph !== '') {
+            out.push({ tiempo_riego_min: tiempo, ce, ph, obs });
+        }
+    });
+    return out;
+}
+
+function recalcularPromedioBaldeUI() {
+    const el = document.getElementById('balde-prom-live');
+    if (!el) return;
+    const meds = recolectarMedicionesBalde();
+    if (!meds.length) {
+        el.innerHTML = '📊 Ingresa CE y pH en una o más mediciones (7 / 10 min) para ver el promedio meta.';
+        return;
+    }
+    const ces = meds.map(m => parseFloat(m.ce)).filter(n => !isNaN(n));
+    const phs = meds.map(m => parseFloat(m.ph)).filter(n => !isNaN(n));
+    const promCe = ces.length ? (ces.reduce((a, b) => a + b, 0) / ces.length).toFixed(2) : '—';
+    const promPh = phs.length ? (phs.reduce((a, b) => a + b, 0) / phs.length).toFixed(2) : '—';
+    const tiemposTxt = meds.map(m => `${m.tiempo_riego_min} min`).join(' + ');
+    el.innerHTML = `📊 Promedio meta (${meds.length} med.: <strong>${tiemposTxt}</strong>): <span class="text-primary ms-1">⚡ CE ${promCe} mS/cm</span> · <span class="text-success ms-1">🧪 pH ${promPh}</span>`;
 }
 
 function renderBloquesTecnicoBalde() {
@@ -8212,24 +8978,28 @@ function actualizarBotonGuardarBalde() {
 async function guardarPruebaBaldeTecnico() {
     const tec = document.getElementById('balde-tecnico-select')?.value || '';
     const blqs = Array.from(document.querySelectorAll('.balde-blq-chk:checked')).map(c => c.value);
-    const ce = (document.getElementById('balde-ce')?.value || '').trim();
-    const ph = (document.getElementById('balde-ph')?.value || '').trim();
-    const obs = (document.getElementById('balde-obs')?.value || '').trim();
+    const meds = recolectarMedicionesBalde();
 
     if (!tec) { mostrarToastSR('⚠️ Selecciona el Técnico de Riego / Cuarto de Bombeo.', true); return; }
     if (!blqs.length) { mostrarToastSR('⚠️ Selecciona al menos un bloque para asignar la Prueba de Balde.', true); return; }
-    if (!ce && !ph) { mostrarToastSR('⚠️ Ingresa CE y/o pH para la Prueba de Balde.', true); return; }
+    if (!meds.length) { mostrarToastSR('⚠️ Ingresa CE y/o pH en al menos una medición (7 o 10 min).', true); return; }
 
     const btn = document.getElementById('btn-guardar-balde-lote');
     if (btn) btn.disabled = true;
     try {
-        const filas = blqs.map(cod => ({
-            codigo_bloque: cod,
-            punto_muestreo: `Cuarto ${tec}`,
-            ce,
-            ph,
-            observaciones: obs ? `[${tec}] ${obs}` : `Prueba de Balde ${tec}`,
-        }));
+        const filas = [];
+        meds.forEach(m => {
+            blqs.forEach(cod => {
+                filas.push({
+                    codigo_bloque: cod,
+                    punto_muestreo: `Cuarto ${tec} (${m.tiempo_riego_min} min)`,
+                    tiempo_riego_min: m.tiempo_riego_min,
+                    ce: m.ce,
+                    ph: m.ph,
+                    observaciones: m.obs ? `[${tec} · ${m.tiempo_riego_min} min] ${m.obs}` : `Prueba de Balde ${tec} (${m.tiempo_riego_min} min)`,
+                });
+            });
+        });
         const resp = await fetch('/suelo-riego/api/conductividades/guardar-lote', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -8244,10 +9014,14 @@ async function guardarPruebaBaldeTecnico() {
             mostrarToastSR(data.error || 'No se pudo guardar la Prueba de Balde.', true);
             return;
         }
-        mostrarToastSR(`✅ Prueba de Balde (${tec}) aplicada a ${data.guardados} bloque(s): CE=${ce || '—'} · pH=${ph || '—'}`);
-        document.getElementById('balde-ce').value = '';
-        document.getElementById('balde-ph').value = '';
-        document.getElementById('balde-obs').value = '';
+        const ces = meds.map(m => parseFloat(m.ce)).filter(n => !isNaN(n));
+        const phs = meds.map(m => parseFloat(m.ph)).filter(n => !isNaN(n));
+        const promCe = ces.length ? (ces.reduce((a, b) => a + b, 0) / ces.length).toFixed(2) : '—';
+        const promPh = phs.length ? (phs.reduce((a, b) => a + b, 0) / phs.length).toFixed(2) : '—';
+        mostrarToastSR(`✅ Prueba de Balde (${tec}) guardada (${meds.length} med. × ${blqs.length} blq): Prom. CE=${promCe} · pH=${promPh}`);
+        const wrap = document.getElementById('balde-mediciones-rows');
+        if (wrap) wrap.innerHTML = '';
+        agregarFilaMedicionBalde(7);
         await cargarBloquesGoterosPorTecnico(false);
     } catch (e) {
         mostrarToastSR('Error de conexión al guardar Prueba de Balde.', true);

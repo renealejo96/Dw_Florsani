@@ -657,6 +657,9 @@
         <a href="{{ url_for('suelo_riego.bitacora', tipo='RIEGOS') }}" class="rg-subtab text-decoration-none">
             📚 Corregir / Ver Histórico en Bitácora →
         </a>
+        <button type="button" class="rg-subtab" onclick="abrirModalPluviometro()" title="Ingresar lluvia real desde pluviómetro de campo si la estación marcó 0 mm">
+            🌧️ Pluviómetro Manual
+        </button>
     </div>
     {% endif %}
 
@@ -718,9 +721,12 @@
                     <div class="small text-muted" id="pl-clima-info">Clima del día: cargando...</div>
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2 rg-clima-controls">
-                    <div class="input-group input-group-sm" style="width: 175px;" title="Lluvia acumulada del día automático desde Estación WeatherLink (solo lectura)">
+                    <div class="input-group input-group-sm" style="width: 175px;" title="Lluvia acumulada del día automático desde Estación WeatherLink (o Pluviómetro manual si fue registrado)">
                         <span class="input-group-text bg-info-subtle fw-bold">🌧️ mm</span>
                         <input type="text" class="form-control fw-bold bg-light text-primary" id="pl-lluvia-input" value="0.00" readonly tabindex="-1" style="cursor: default;">
+                        {% if not modo_operario %}
+                        <button type="button" class="btn btn-outline-primary px-2" onclick="abrirModalPluviometro()" title="Corregir lluvia con pluviómetro manual">✏️</button>
+                        {% endif %}
                     </div>
                     <div class="input-group input-group-sm" style="width: 175px;" title="ETo acumulada del día automático desde Estación WeatherLink (solo lectura)">
                         <span class="input-group-text bg-warning-subtle fw-bold">☀️ ETo</span>
@@ -1699,5 +1705,157 @@ async function graficarComparativo() {
 }
 
 document.addEventListener('DOMContentLoaded', initRiegos);
+
+let modalPluvInst = null;
+
+async function abrirModalPluviometro() {
+    const fInp = document.getElementById('pluv-fecha');
+    const mmInp = document.getElementById('pluv-mm');
+    const obsInp = document.getElementById('pluv-obs');
+    if (fInp) {
+        const fAct = (typeof RG_STATE !== 'undefined' && RG_STATE.fechaActiva) ? RG_STATE.fechaActiva : new Date().toISOString().slice(0, 10);
+        fInp.value = fAct;
+    }
+    if (mmInp) mmInp.value = '';
+    if (obsInp) obsInp.value = '';
+    if (!modalPluvInst) {
+        modalPluvInst = new bootstrap.Modal(document.getElementById('modal-pluviometro-manual'));
+    }
+    modalPluvInst.show();
+    await cargarListaPluviometro();
+}
+
+async function cargarListaPluviometro() {
+    const fVal = document.getElementById('pluv-fecha')?.value || '';
+    const tbody = document.getElementById('pluv-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-2">Cargando...</td></tr>';
+    try {
+        const data = await fetch(`/suelo-riego/api/lluvia-manual?fecha=${encodeURIComponent(fVal)}`).then(r => r.json());
+        if (!data.ok) return;
+        if (data.actual) {
+            document.getElementById('pluv-mm').value = data.actual.lluvia_mm;
+            document.getElementById('pluv-obs').value = data.actual.observaciones || '';
+        }
+        const items = data.items || [];
+        if (!tbody) return;
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-2">No hay registros de pluviómetro manual aún.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = items.map(it => `
+            <tr>
+                <td class="fw-bold">${it.fecha} <span class="badge bg-light text-dark border">Sem ${it.semana}</span></td>
+                <td class="text-end fw-bold text-primary">${Number(it.lluvia_mm).toFixed(2)} mm</td>
+                <td class="small text-muted">${it.observaciones || '—'}</td>
+                <td class="small">${it.responsable || '—'}</td>
+                <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="eliminarPluviometro(${it.id})" title="Quitar override manual">🗑️</button>
+                </td>
+            </tr>
+        `).join('');
+    } catch (e) {}
+}
+
+async function guardarPluviometroManual() {
+    const fecha = document.getElementById('pluv-fecha')?.value || '';
+    const mm = document.getElementById('pluv-mm')?.value || '';
+    const obs = document.getElementById('pluv-obs')?.value || '';
+    const btn = document.getElementById('btn-guardar-pluv');
+    if (!fecha || mm === '') {
+        mostrarToastRiego('⚠️ Ingresa la fecha y los milímetros del pluviómetro.', true);
+        return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetch('/suelo-riego/api/lluvia-manual/guardar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fecha, lluvia_mm: mm, observaciones: obs }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            mostrarToastRiego(data.error || 'Error guardando pluviómetro.', true);
+            return;
+        }
+        mostrarToastRiego(`✅ ${data.mensaje}`, false);
+        await cargarListaPluviometro();
+        if (typeof cargarResumenSemana === 'function') await cargarResumenSemana();
+        if (typeof RG_STATE !== 'undefined' && RG_STATE.zonaActiva && typeof cargarPlanillaZona === 'function') {
+            await cargarPlanillaZona(RG_STATE.zonaActiva);
+        }
+    } catch (e) {
+        mostrarToastRiego('Error de conexión al guardar pluviómetro.', true);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function eliminarPluviometro(id) {
+    if (!confirm('¿Eliminar este registro de pluviómetro manual? Ese día volverá a usar la estación WeatherLink automáticamente.')) return;
+    try {
+        const data = await fetch(`/suelo-riego/api/lluvia-manual/${id}/eliminar`, { method: 'POST' }).then(r => r.json());
+        if (data.ok) {
+            mostrarToastRiego(`🗑️ ${data.mensaje}`, false);
+            await cargarListaPluviometro();
+            if (typeof cargarResumenSemana === 'function') await cargarResumenSemana();
+            if (typeof RG_STATE !== 'undefined' && RG_STATE.zonaActiva && typeof cargarPlanillaZona === 'function') {
+                await cargarPlanillaZona(RG_STATE.zonaActiva);
+            }
+        }
+    } catch (e) {}
+}
 </script>
+
+{% if not modo_operario %}
+<!-- Modal Pluviómetro Manual (Respaldo oficial de lluvia cuando falla la estación) -->
+<div class="modal fade" id="modal-pluviometro-manual" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+                <h6 class="modal-title fw-bold mb-0">🌧️ Respaldo de Pluviómetro Manual (Prioridad Oficial)</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Si la estación WeatherLink marcó <strong>0 mm</strong> por corte de luz o falla, ingresa aquí la lectura real del pluviómetro.
+                    Este valor toma prioridad automática en <strong>Riegos, Tensiometría, Conductividades y Dashboard Gerencial</strong> y recalcula el balance hídrico de ese día.
+                </p>
+                <div class="row g-2 align-items-end mb-3 p-2 rounded border bg-light">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-bold mb-1">📅 Fecha *</label>
+                        <input type="date" id="pluv-fecha" class="form-control form-control-sm fw-bold" onchange="cargarListaPluviometro()">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-bold mb-1">🌧️ Lluvia Real (mm) *</label>
+                        <input type="number" step="0.1" min="0" max="500" id="pluv-mm" class="form-control form-control-sm fw-bold border-primary" placeholder="Ej. 14.5">
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold mb-1">📝 Motivo / Nota</label>
+                        <input type="text" id="pluv-obs" class="form-control form-control-sm" placeholder="Ej. Corte de luz estación">
+                    </div>
+                    <div class="col-12 col-md-2 d-grid">
+                        <button type="button" class="btn btn-primary btn-sm fw-bold" id="btn-guardar-pluv" onclick="guardarPluviometroManual()">💾 Guardar</button>
+                    </div>
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 240px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha / Sem</th>
+                                <th class="text-end">Lluvia (mm)</th>
+                                <th>Motivo</th>
+                                <th>Responsable</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="pluv-tbody">
+                            <tr><td colspan="5" class="text-center text-muted py-2">Sin registros aún.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}

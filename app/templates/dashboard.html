@@ -2427,7 +2427,15 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const lblCmp = document.getElementById('ger-sr-comparar-lbl');
             if (lblCmp) lblCmp.textContent = esCond ? 'Comparar muestras' : 'Comparar prof.';
+            const mGer = SR_STATE.multi.muestra || [];
+            const permiteNitGer = (mGer.length === 0 || mGer.includes('SONDA'));
+            if (!permiteNitGer && (SR_STATE.param === 'nho2' || SR_STATE.param === 'nho3')) {
+                SR_STATE.param = 'ce';
+            }
             document.querySelectorAll('#ger-sr-cond-pills .ger-param-pill').forEach(b => {
+                if (b.dataset.param === 'nho2' || b.dataset.param === 'nho3') {
+                    b.classList.toggle('d-none', !permiteNitGer);
+                }
                 b.classList.toggle('active', b.dataset.param === SR_STATE.param);
             });
             srActualizarEtiquetasMulti();
@@ -2524,7 +2532,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('ger-pop-clear')?.addEventListener('click', () => {
                 SR_STATE.multi[tipo] = [];
                 srCerrarPop();
-                srActualizarEtiquetasMulti();
+                srSincronizarBarraFs();
                 gerCargarGraficoSR();
                 if (tipo === 'muestra') gerCargarResumenCondPM();
             });
@@ -2537,7 +2545,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (chkCmp) chkCmp.checked = true;
                 }
                 srCerrarPop();
-                srActualizarEtiquetasMulti();
+                srSincronizarBarraFs();
                 gerCargarGraficoSR();
                 if (tipo === 'muestra') gerCargarResumenCondPM();
                 srResaltarFilasPM();
@@ -2857,6 +2865,37 @@ document.addEventListener('DOMContentLoaded', function() {
             },
         };
 
+        function gerCrearPatronDiagonalCE(ctx) {
+            try {
+                const size = 14;
+                const pCanvas = document.createElement('canvas');
+                pCanvas.width = size;
+                pCanvas.height = size;
+                const pCtx = pCanvas.getContext('2d');
+                pCtx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+                pCtx.fillRect(0, 0, size, size);
+
+                pCtx.strokeStyle = 'rgba(5, 150, 105, 0.58)';
+                pCtx.lineWidth = 2.4;
+                pCtx.beginPath();
+                pCtx.moveTo(-size, size); pCtx.lineTo(size, -size);
+                pCtx.moveTo(0, size);     pCtx.lineTo(size, 0);
+                pCtx.moveTo(0, size * 2); pCtx.lineTo(size * 2, 0);
+                pCtx.stroke();
+
+                pCtx.strokeStyle = 'rgba(245, 158, 11, 0.58)';
+                pCtx.lineWidth = 2.0;
+                pCtx.beginPath();
+                pCtx.moveTo(-size / 2, size); pCtx.lineTo(size / 2, 0);
+                pCtx.moveTo(size / 2, size);  pCtx.lineTo(size * 1.5, 0);
+                pCtx.stroke();
+
+                return ctx.createPattern(pCanvas, 'repeat') || 'rgba(16, 185, 129, 0.22)';
+            } catch (e) {
+                return 'rgba(16, 185, 129, 0.22)';
+            }
+        }
+
         function srRenderizarGrafico(data) {
             const s = data.serie_semanal || { labels: [], promedio: [], lluvia_mm: [] };
             const k = data.kpis || {};
@@ -2876,6 +2915,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const ceB = document.getElementById('ger-sr-ce-badge');
             if (ceB && esTens) ceB.textContent = k.ce_promedio != null ? `⚡ CE: ${Number(k.ce_promedio).toFixed(2)}` : '⚡ CE: —';
 
+            const ctx = document.getElementById('ger-sr-canvas')?.getContext('2d');
+            if (!ctx) return;
+
+            const metaAporteMm = esDia ? 3.18 : Number((3.18 * 7).toFixed(2));
             const datasets = [];
             if (esTens && s.conductividad_ce && s.conductividad_ce.length === s.labels.length) {
                 datasets.push({
@@ -2884,8 +2927,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     data: s.conductividad_ce,
                     yAxisID: 'yCe',
                     stack: 'ce_sonda',
-                    backgroundColor: 'rgba(234, 88, 12, 0.28)',
-                    borderColor: '#EA580C',
+                    backgroundColor: gerCrearPatronDiagonalCE(ctx),
+                    borderColor: '#059669',
                     borderWidth: 1.8,
                     borderRadius: 5,
                     grouped: false,
@@ -2895,65 +2938,88 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             const lluviaSerie = (s.lluvia_mm && s.lluvia_mm.length === s.labels.length) ? s.lluvia_mm : s.labels.map(() => 0);
+            const caminosSerie = (esTens && s.riego_caminos_mm && s.riego_caminos_mm.length === s.labels.length) ? s.riego_caminos_mm : [];
+            const goteroSerie = (esTens && s.riego_goteo_mm && s.riego_goteo_mm.length === s.labels.length) ? s.riego_goteo_mm : [];
+            const etoSerie = (esTens && s.eto_mm && s.eto_mm.length === s.labels.length) ? s.eto_mm : [];
+
             datasets.push({
                 type: 'bar',
-                label: esDia ? '🌧️ Lluvia Día (mm)' : '🌧️ Lluvia Sem (mm)',
+                label: 'Precipitacion (mm)',
                 data: lluviaSerie,
                 yAxisID: 'yRain',
                 stack: 'agua_mm',
-                backgroundColor: 'rgba(14, 165, 233, 0.78)',
-                borderColor: '#0284C7',
+                backgroundColor: '#118DFF',
+                borderColor: '#0D74D6',
                 borderWidth: 1,
-                borderRadius: 3,
+                borderRadius: 2,
                 grouped: !esTens,
-                maxBarThickness: esTens ? 18 : 30,
+                maxBarThickness: esTens ? 22 : 30,
                 order: 4,
             });
 
-            if (esTens && s.riego_goteo_mm && s.riego_goteo_mm.length === s.labels.length) {
+            if (esTens && caminosSerie.length) {
                 datasets.push({
                     type: 'bar',
-                    label: '💧 Goteros (mm)',
-                    data: s.riego_goteo_mm,
+                    label: 'Riego Caminos (mm)',
+                    data: caminosSerie,
                     yAxisID: 'yRain',
                     stack: 'agua_mm',
-                    backgroundColor: 'rgba(139, 92, 246, 0.85)',
-                    borderColor: '#7C3AED',
+                    backgroundColor: '#12239E',
+                    borderColor: '#0B1770',
                     borderWidth: 1,
-                    borderRadius: 3,
+                    borderRadius: 2,
                     grouped: false,
-                    maxBarThickness: 18,
+                    maxBarThickness: 22,
                     order: 4,
                 });
             }
-            if (esTens && s.riego_caminos_mm && s.riego_caminos_mm.length === s.labels.length) {
+            if (esTens && goteroSerie.length) {
                 datasets.push({
                     type: 'bar',
-                    label: '🚿 Caminos (mm)',
-                    data: s.riego_caminos_mm,
+                    label: 'Riego Goteo (mm)',
+                    data: goteroSerie,
                     yAxisID: 'yRain',
                     stack: 'agua_mm',
-                    backgroundColor: 'rgba(22, 163, 74, 0.82)',
-                    borderColor: '#15803D',
+                    backgroundColor: '#E66C37',
+                    borderColor: '#C85625',
                     borderWidth: 1,
-                    borderRadius: 3,
+                    borderRadius: 2,
                     grouped: false,
-                    maxBarThickness: 18,
+                    maxBarThickness: 22,
                     order: 4,
                 });
             }
-            if (esTens && s.eto_mm && s.eto_mm.length === s.labels.length && s.eto_mm.some(v => v != null)) {
+            if (esTens && etoSerie.some(v => v != null)) {
                 datasets.push({
                     type: 'line',
-                    label: '☀️ Meta ETo (mm)',
-                    data: s.eto_mm,
+                    label: 'Evaporacion (mm)',
+                    data: etoSerie,
                     yAxisID: 'yRain',
-                    borderColor: '#D97706',
-                    borderWidth: 2,
-                    borderDash: [5, 4],
-                    pointRadius: 2.5,
-                    tension: 0.2,
+                    stack: 'eto_line',
+                    borderColor: '#6B007B',
+                    backgroundColor: '#6B007B',
+                    borderWidth: 2.6,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    tension: 0.35,
                     spanGaps: true,
+                    fill: false,
+                    order: 2,
+                });
+            }
+            if (esTens && s.labels.length) {
+                datasets.push({
+                    type: 'line',
+                    label: `META APORTE (${metaAporteMm.toFixed(2)} mm)`,
+                    data: s.labels.map(() => metaAporteMm),
+                    yAxisID: 'yRain',
+                    stack: 'meta_aporte_line',
+                    borderColor: '#E044A7',
+                    backgroundColor: '#E044A7',
+                    borderWidth: 2.4,
+                    pointRadius: 0,
+                    tension: 0,
+                    fill: false,
                     order: 2,
                 });
             }
@@ -3046,23 +3112,31 @@ document.addEventListener('DOMContentLoaded', function() {
             if (SR_STATE.chart) {
                 try { SR_STATE.chart.destroy(); } catch (e) {}
             }
-            const ctx = document.getElementById('ger-sr-canvas')?.getContext('2d');
-            if (!ctx) return;
+
+            const apiladoGer = (s.labels || []).map((_, i) =>
+                Number(lluviaSerie[i] || 0) + Number(caminosSerie[i] || 0) + Number(goteroSerie[i] || 0)
+            );
+            const maxRainGer = Math.max(
+                esTens ? metaAporteMm * 1.15 : 10,
+                ...apiladoGer,
+                ...etoSerie.map(v => Number(v || 0))
+            );
 
             const scales = {
-                x: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' }, maxRotation: 40 } },
-                y: {
-                    position: 'left',
-                    beginAtZero: SR_STATE.param !== 'ph',
-                    title: { display: true, text: nomP, font: { size: 10.5, weight: '700' } },
-                    grid: { color: 'rgba(148, 163, 184, 0.22)' },
-                },
+                x: { stacked: esTens, grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' }, maxRotation: 40 } },
                 yRain: {
-                    position: 'right',
+                    position: esTens ? 'left' : 'right',
                     beginAtZero: true,
-                    stacked: true,
-                    grid: { drawOnChartArea: false },
-                    title: { display: true, text: esTens ? 'Agua / ETo (mm)' : 'Lluvia (mm)', font: { size: 10, weight: '700' }, color: '#0284C7' },
+                    stacked: esTens,
+                    suggestedMax: Math.ceil(maxRainGer * 1.18),
+                    grid: { drawOnChartArea: esTens, color: 'rgba(148, 163, 184, 0.22)' },
+                    title: { display: true, text: esTens ? '💧 Aporte, ETo y Meta (mm)' : 'Lluvia (mm)', font: { size: 10, weight: '700' }, color: '#118DFF' },
+                },
+                y: {
+                    position: esTens ? 'right' : 'left',
+                    beginAtZero: esTens || SR_STATE.param !== 'ph',
+                    title: { display: true, text: nomP, font: { size: 10.5, weight: '700' } },
+                    grid: { drawOnChartArea: !esTens, color: 'rgba(148, 163, 184, 0.22)' },
                 },
             };
             if (esTens) {

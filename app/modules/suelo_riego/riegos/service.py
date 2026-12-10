@@ -55,6 +55,25 @@ def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> d
     fecha_obj = yyww_dia_to_fecha(int(semana), dia_n)
     elev = STATION_ELEVATION_M.get(station_key, 2650.0)
 
+    # Prioridad #1 en lluvia: Pluviómetro Manual registrado para esta fecha
+    lluvia_manual_val = None
+    try:
+        from app.modules.estacion_meteorologica.services.weather_service import obtener_lluvia_manual_por_fechas
+        man_map = obtener_lluvia_manual_por_fechas([fecha_obj], id_finca=1)
+        if fecha_obj in man_map:
+            lluvia_manual_val = round(float(man_map[fecha_obj]), 2)
+    except Exception:
+        pass
+
+    def _aplicar_override_manual(res_dict):
+        if lluvia_manual_val is not None:
+            res_dict['precipitacion_mm'] = lluvia_manual_val
+            res_dict['fuente_clima'] = f"PLUVIOMETRO_MANUAL+{res_dict.get('fuente_clima', '')}".rstrip('+')
+            res_dict['lluvia_es_manual'] = True
+        else:
+            res_dict['lluvia_es_manual'] = False
+        return res_dict
+
     # 1. Acumulado nativo Davis WeatherLink (idéntico a la app oficial de WeatherLink)
     try:
         hoy_ec = get_local_today()
@@ -67,12 +86,12 @@ def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> d
                 if native and (native.get('et_mm') is not None or native.get('rain_mm') is not None):
                     prec = round(max(0.0, float(native.get('rain_mm') or 0.0)), 2)
                     evap = round(max(0.0, float(native.get('et_mm') or 0.0)), 2)
-                    return {
+                    return _aplicar_override_manual({
                         'fecha': fecha_obj.isoformat(),
                         'precipitacion_mm': prec,
                         'evaporacion_mm': evap,
                         'fuente_clima': 'WEATHERLINK_DAVIS',
-                    }
+                    })
     except Exception:
         pass
 
@@ -111,16 +130,16 @@ def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> d
                 )
                 evap = round(float(eto_calc or 0.0), 2)
                 fuente = 'ESTACION_FAO56'
-            return {
+            return _aplicar_override_manual({
                 'fecha': fecha_obj.isoformat(),
                 'precipitacion_mm': prec,
                 'evaporacion_mm': evap,
                 'fuente_clima': fuente,
-            }
+            })
     except Exception:
         db.session.rollback()
 
-    # 2. Fallback: histórico climático de riegos
+    # 3. Fallback: histórico climático de riegos
     try:
         cli = db.session.execute(
             text(
@@ -134,21 +153,21 @@ def obtener_clima_fecha(semana: int, dia: str, station_key: str = 'finca1') -> d
             {'s': int(semana), 'd': dia_n},
         ).mappings().first()
         if cli:
-            return {
+            return _aplicar_override_manual({
                 'fecha': fecha_obj.isoformat(),
                 'precipitacion_mm': round(float(cli['prec'] or 0.0), 2),
                 'evaporacion_mm': round(float(cli['evap'] or 0.0), 2),
                 'fuente_clima': 'HISTORICO_CLIMA',
-            }
+            })
     except Exception:
         db.session.rollback()
 
-    return {
+    return _aplicar_override_manual({
         'fecha': fecha_obj.isoformat(),
         'precipitacion_mm': 0.0,
         'evaporacion_mm': 0.0,
         'fuente_clima': 'SIN_DATO',
-    }
+    })
 
 
 def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:

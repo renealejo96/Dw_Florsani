@@ -40,3 +40,36 @@ class ClimaResumenSemanal(db.Model):
             'fuente': self.fuente,
             'updated_at': self.updated_at.strftime('%Y-%m-%d %H:%M') if self.updated_at else '',
         }
+
+
+class ClimaLluviaManual(db.Model):
+    """
+    Registro oficial de lluvia diaria tomada en pluviómetro manual de campo.
+    Tiene prioridad #1 sobre WeatherLink (ideal para cortes de luz o fallas de estación)
+    y sincroniza automáticamente `riego_diario`, Tensiometría, Conductividades y Dashboard Gerencial.
+    """
+    __tablename__ = 'clima_lluvia_manual'
+    __table_args__ = (
+        db.UniqueConstraint('id_finca', 'fecha', name='uq_clima_lluvia_manual_finca_fecha'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    id_finca = db.Column(db.Integer, nullable=False, default=1)
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    semana = db.Column(db.String(10), nullable=False, index=True)
+    lluvia_mm = db.Column(db.Float, nullable=False, default=0.0)
+    observaciones = db.Column(db.String(255), nullable=True)
+    responsable = db.Column(db.String(120), nullable=False, default='')
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'id_finca': self.id_finca,
+            'fecha': self.fecha.isoformat() if self.fecha else '',
+            'semana': self.semana or '',
+            'lluvia_mm': round(float(self.lluvia_mm or 0.0), 2),
+            'observaciones': self.observaciones or '',
+            'responsable': self.responsable or '',
+            'updated_at': self.updated_at.strftime('%Y-%m-%d %H:%M') if self.updated_at else '',
+        }

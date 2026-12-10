@@ -2,10 +2,12 @@ import os
 import re
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import text
 
 from app.extensions import db
-from app.modules.estacion_meteorologica.models import ClimaResumenSemanal
+from app.modules.estacion_meteorologica.models import ClimaLluviaManual, ClimaResumenSemanal
 from app.modules.estacion_meteorologica.services.local_weather_db import (
     LocalWeatherDB,
     guardar_lectura_weatherlink_y_evento,
@@ -311,6 +313,26 @@ def sincronizar_lluvia_semanal(force=False, weeks=26):
     return {'synced': synced_count > 0, 'registros': synced_count, 'fuente': fuente_usada or 'LOCAL'}
 
 
+def obtener_lluvia_manual_por_fechas(fechas, id_finca=1):
+    """Devuelve {date: lluvia_mm} desde `clima_lluvia_manual` para una lista de fechas."""
+    fechas_ok = [f for f in (fechas or []) if f is not None]
+    if not fechas_ok:
+        return {}
+    try:
+        rows = (
+            ClimaLluviaManual.query
+            .filter(
+                ClimaLluviaManual.id_finca == int(id_finca or 1),
+                ClimaLluviaManual.fecha.in_(fechas_ok),
+            )
+            .all()
+        )
+        return {r.fecha: round(float(r.lluvia_mm or 0.0), 2) for r in rows if r.fecha}
+    except Exception:
+        db.session.rollback()
+        return {}
+
+
 def obtener_precipitacion_semanal(semanas_yyww, id_finca=1):
     """
     Devuelve la suma de precipitación (mm) por semana YYWW para la finca activa.
@@ -344,6 +366,122 @@ def obtener_precipitacion_semanal(semanas_yyww, id_finca=1):
                 por_semana[r.semana] = round(float(r.lluvia_mm or 0.0), 2)
                 if r.fuente:
                     fuentes.add(r.fuente)
+    except Exception:
+        db.session.rollback()
+
+    # Respaldo automático contra `riego_diario` para semanas donde la estación meteorológica
+    # tuvo brechas de sincronización (ej. sem 2643/2644/2645) y devolvió 0.0 mm
+    sems_en_cero = [s for s in semanas_limpias if float(por_semana.get(s) or 0.0) <= 0.0 and s.isdigit()]
+    if sems_en_cero:
+        try:
+            sems_int = [int(s) for s in sems_en_cero]
+            rd_rows = db.session.execute(
+                text(
+                    """
+                    WITH rd_dia AS (
+                        SELECT semana, fecha, MAX(COALESCE(precipitacion_mm, 0)) AS ll_dia
+                        FROM riego_diario
+                        WHERE semana = ANY(:sems) AND COALESCE(precipitacion_mm, 0) > 0
+                        GROUP BY semana, fecha
+                    )
+                    SELECT semana::text AS sem, ROUND(SUM(ll_dia)::numeric, 2)::float AS mm
+                    FROM rd_dia
+                    GROUP BY semana
+                    """
+                ),
+                {'sems': sems_int},
+            ).mappings().all()
+            for r in rd_rows:
+                s_key = str(r['sem']).zfill(4)
+                mm_val = round(float(r['mm'] or 0.0), 2)
+                if mm_val > 0 and s_key in por_semana:
+                    por_semana[s_key] = mm_val
+                    fuentes.add('RIEGO_DIARIO_RESPALDO')
+        except Exception:
+            db.session.rollback()
+
+    # Prioridad #1: combinar lecturas oficiales de Pluviómetro Manual (`clima_lluvia_manual`)
+    # En las semanas que tengan al menos 1 día con pluviómetro manual, sumar día a día
+    # tomando el pluviómetro en los días registrados y la estación/riego_diario en los demás días.
+    try:
+        if semanas_limpias:
+            man_rows = (
+                ClimaLluviaManual.query
+                .filter(
+                    ClimaLluviaManual.id_finca == int(id_finca or 1),
+                    ClimaLluviaManual.semana.in_(semanas_limpias),
+                )
+                .all()
+            )
+            if man_rows:
+                man_por_sem = {}
+                for mr in man_rows:
+                    man_por_sem.setdefault(mr.semana, {})[mr.fecha] = round(float(mr.lluvia_mm or 0.0), 2)
+
+                sems_man = list(man_por_sem.keys())
+                # Obtener lluvia diaria de estación (rain_events) para días no cubiertos por pluviómetro en esas semanas
+                wl_dia_map = {}
+                try:
+                    ev_rows = db.session.execute(
+                        text(
+                            """
+                            SELECT (event_start AT TIME ZONE 'America/Guayaquil')::date AS dia,
+                                   ROUND(SUM(COALESCE(rain_accumulated, 0))::numeric, 2)::float AS mm
+                            FROM rain_events
+                            WHERE station_key = :sk AND COALESCE(rain_accumulated, 0) > 0
+                            GROUP BY 1
+                            """
+                        ),
+                        {'sk': st_key},
+                    ).mappings().all()
+                    for er in ev_rows:
+                        if er['dia']:
+                            wl_dia_map[er['dia']] = float(er['mm'] or 0.0)
+                except Exception:
+                    db.session.rollback()
+
+                for s_m in sems_man:
+                    # Calcular los 7 días de la semana s_m
+                    dias_sem = []
+                    if len(s_m) == 4 and s_m.isdigit():
+                        try:
+                            iso_y = 2000 + int(s_m[:2])
+                            iso_w = int(s_m[2:])
+                            dias_sem = [date.fromisocalendar(iso_y, iso_w, wd) for wd in range(1, 8)]
+                        except ValueError:
+                            dias_sem = list(man_por_sem[s_m].keys())
+                    else:
+                        dias_sem = list(man_por_sem[s_m].keys())
+
+                    rd_dia_map = {}
+                    try:
+                        rd_d = db.session.execute(
+                            text(
+                                """
+                                SELECT fecha, MAX(COALESCE(precipitacion_mm, 0))::float AS mm
+                                FROM riego_diario
+                                WHERE fecha = ANY(:fechas) AND COALESCE(precipitacion_mm, 0) > 0
+                                GROUP BY fecha
+                                """
+                            ),
+                            {'fechas': dias_sem},
+                        ).mappings().all()
+                        for r_i in rd_d:
+                            if r_i['fecha']:
+                                rd_dia_map[r_i['fecha']] = float(r_i['mm'] or 0.0)
+                    except Exception:
+                        db.session.rollback()
+
+                    tot_sem = 0.0
+                    for d_i in dias_sem:
+                        if d_i in man_por_sem[s_m]:
+                            tot_sem += man_por_sem[s_m][d_i]
+                        elif wl_dia_map.get(d_i, 0.0) > 0:
+                            tot_sem += wl_dia_map[d_i]
+                        else:
+                            tot_sem += rd_dia_map.get(d_i, 0.0)
+                    por_semana[s_m] = round(tot_sem, 2)
+                fuentes.add('PLUVIOMETRO_MANUAL')
     except Exception:
         db.session.rollback()
 

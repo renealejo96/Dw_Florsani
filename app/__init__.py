@@ -239,6 +239,69 @@ def create_app(config_class=Config):
                 db.session.rollback()
                 print(f"[SYSTEM] Aviso en migración suelo_aforo_3puntos_v1: {ex_af}")
 
+        # Columna tiempo_riego_min (7 / 10 min) para Prueba de Balde en Conductividades
+        if 'suelo_balde_tiempo_v1' not in done_migrations:
+            try:
+                if is_sqlite:
+                    try:
+                        db.session.execute(text("ALTER TABLE suelo_lectura_conductividad ADD COLUMN tiempo_riego_min INTEGER"))
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
+                else:
+                    db.session.execute(text(
+                        "ALTER TABLE suelo_lectura_conductividad ADD COLUMN IF NOT EXISTS tiempo_riego_min INTEGER"
+                    ))
+                    db.session.commit()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('suelo_balde_tiempo_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+                print("[SYSTEM] Migración suelo_balde_tiempo_v1 aplicada con éxito.")
+            except Exception as ex_bt:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración suelo_balde_tiempo_v1: {ex_bt}")
+
+        # Tabla clima_lluvia_manual para respaldo oficial de pluviómetro de campo
+        if 'clima_lluvia_manual_v1' not in done_migrations:
+            try:
+                if is_sqlite:
+                    db.session.execute(text("""
+                        CREATE TABLE IF NOT EXISTS clima_lluvia_manual (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            id_finca INTEGER NOT NULL DEFAULT 1,
+                            fecha DATE NOT NULL,
+                            semana VARCHAR(10) NOT NULL,
+                            lluvia_mm REAL NOT NULL DEFAULT 0.0,
+                            observaciones VARCHAR(255),
+                            responsable VARCHAR(120) NOT NULL DEFAULT '',
+                            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                            UNIQUE (id_finca, fecha)
+                        )
+                    """))
+                else:
+                    db.session.execute(text("""
+                        CREATE TABLE IF NOT EXISTS clima_lluvia_manual (
+                            id SERIAL PRIMARY KEY,
+                            id_finca INTEGER NOT NULL DEFAULT 1,
+                            fecha DATE NOT NULL,
+                            semana VARCHAR(10) NOT NULL,
+                            lluvia_mm DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                            observaciones VARCHAR(255),
+                            responsable VARCHAR(120) NOT NULL DEFAULT '',
+                            updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                            CONSTRAINT uq_clima_lluvia_manual_finca_fecha UNIQUE (id_finca, fecha)
+                        )
+                    """))
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('clima_lluvia_manual_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+                print("[SYSTEM] Migración clima_lluvia_manual_v1 aplicada con éxito.")
+            except Exception as ex_pl:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración clima_lluvia_manual_v1: {ex_pl}")
+
         # Ensure initial admin is ready (only run create_all when initial bootstrap hasn't happened)
         if 'admin_bootstrapped_v1' not in done_migrations:
             try:
