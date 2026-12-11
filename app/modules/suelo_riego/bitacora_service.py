@@ -599,6 +599,10 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
             cultivo=args.get('cultivo'),
             origen=args.get('origen'),
             solo_con_riego=str(args.get('solo_con_riego') or '').lower() in ('1', 'true', 'on'),
+            tipo_riego=args.get('tipo_riego'),
+            fecha_desde=args.get('fecha_desde'),
+            fecha_hasta=args.get('fecha_hasta'),
+            q=args.get('q'),
         )
         return buf, f"bitacora_riegos_{sem_i or 'historico'}.xlsx"
 

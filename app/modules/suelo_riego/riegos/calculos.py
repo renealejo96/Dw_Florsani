@@ -106,6 +106,19 @@ def calcular_riego_goteo_mm(minutos: float) -> float:
     return parsear_numero_campo(minutos, 0.0) * FACTOR_GOTEO_MM_POR_MIN
 
 
+def calcular_m3_desde_mm(lamina_mm: float, camas_activas: float) -> float:
+    """
+    Convierte una lámina en mm (= L/m²) a volumen total en metros cúbicos (m³)
+    para un bloque según su número de camas estándar (1 cama = 33 m², 1 m³ = 1,000 L).
+    Equivalencias exactas:
+      - Caminos: veces × 60 L/cama × camas / 1000
+      - Goteros: min × 7.931 L/min/cama × camas / 1000
+    """
+    mm = parsear_numero_campo(lamina_mm, 0.0)
+    camas = parsear_numero_campo(camas_activas, 0.0)
+    return (mm * camas * AREA_CAMA_M2) / 1000.0
+
+
 def calcular_registro_diario_mm(
     veces_caminos: float = 0.0,
     min_goteo: float = 0.0,

@@ -10,7 +10,8 @@ Integra:
 from datetime import date
 from io import BytesIO
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from sqlalchemy import text
 
 from app.extensions import db
@@ -20,8 +21,10 @@ from app.modules.estacion_meteorologica.services.local_weather_db import (
     calcular_eto_fao56_desde_stats,
 )
 from app.modules.suelo_riego.riegos.calculos import (
+    AREA_CAMA_M2,
     DIAS_SEMANA,
     MAPA_ORDEN_DIA,
+    calcular_m3_desde_mm,
     calcular_registro_diario_mm,
     dia_actual_es,
     normalizar_dia,
@@ -662,6 +665,38 @@ def eliminar_registro_web(rec_id: int) -> tuple[bool, str]:
     return True, 'Registro de riego eliminado.'
 
 
+def _mapa_camas_bloques_m3(id_finca: int = 1) -> dict[str, float]:
+    """
+    Retorna el número de camas estándar activas por bloque (clave en MAYÚSCULAS)
+    combinando `riego_bloques_catalogo` (respaldo histórico para bloques ya tumbados)
+    y `_mapa_bloques_vivo` (estado vivo del ERP `mrt_estado_cultivo_actual`).
+    """
+    camas: dict[str, float] = {}
+    try:
+        rows_cat = db.session.execute(
+            text("SELECT UPPER(TRIM(bloque)) AS b, camas_activas::float AS c FROM riego_bloques_catalogo")
+        ).mappings().all()
+        for r in rows_cat:
+            if r['b'] and (r['c'] or 0) > 0:
+                camas[str(r['b'])] = float(r['c'])
+    except Exception:
+        db.session.rollback()
+
+    vivo = _mapa_bloques_vivo(id_finca=id_finca)
+    for b_up, info in vivo.items():
+        c_val = float(info.get('camas_activas') or 0.0)
+        if c_val > 0:
+            camas[b_up] = c_val
+    return camas
+
+
+def _orden_zona_finca(zname: str) -> tuple:
+    z = (zname or 'SIN ZONA').strip().upper()
+    digits = ''.join(ch for ch in z if ch.isdigit())
+    prefix = ''.join(ch for ch in z if not ch.isdigit()).strip()
+    return (prefix, int(digits) if digits else 9999, z)
+
+
 def generar_excel_riegos(
     semana: int | None = None,
     zona: str | None = None,
@@ -669,26 +704,418 @@ def generar_excel_riegos(
     cultivo: str | None = None,
     origen: str | None = None,
     solo_con_riego: bool = False,
+    tipo_riego: str | None = None,
+    fecha_desde: str | None = None,
+    fecha_hasta: str | None = None,
+    q: str | None = None,
 ) -> BytesIO:
-    res = listar_registros_riegos(
-        semana=semana, zona=zona, bloque=bloque, cultivo=cultivo,
-        origen=origen, solo_con_riego=solo_con_riego, page=1, per_page=200,
-    )
-    # Si hay más de 200 registros, traer hasta 15,000 para Excel
     conds, params = [], {}
     if semana:
-        conds.append('semana = :semana'); params['semana'] = int(semana)
-    if zona and zona.upper() != 'TODAS':
-        conds.append('UPPER(zona) = :zona'); params['zona'] = zona.strip().upper()
-    if bloque and bloque.upper() != 'TODOS':
-        conds.append('UPPER(bloque) = :bloque'); params['bloque'] = bloque.strip().upper()
-    if cultivo and cultivo.upper() != 'TODOS':
-        conds.append('UPPER(cultivo) = :cultivo'); params['cultivo'] = cultivo.strip().upper()
-    if origen and origen.upper() != 'TODOS':
-        conds.append('origen = :origen'); params['origen'] = origen.strip().upper()
+        conds.append('semana = :semana')
+        params['semana'] = int(semana)
+    if zona and zona.strip().upper() != 'TODAS':
+        conds.append('UPPER(TRIM(zona)) = :zona')
+        params['zona'] = zona.strip().upper()
+    if bloque and bloque.strip().upper() != 'TODOS':
+        conds.append('UPPER(TRIM(bloque)) = :bloque')
+        params['bloque'] = bloque.strip().upper()
+    if cultivo and cultivo.strip().upper() != 'TODOS':
+        conds.append('UPPER(TRIM(cultivo)) = :cultivo')
+        params['cultivo'] = cultivo.strip().upper()
+    if origen and origen.strip().upper() != 'TODOS':
+        conds.append('UPPER(TRIM(origen)) = :origen')
+        params['origen'] = origen.strip().upper()
+    if tipo_riego and tipo_riego.strip().upper() != 'TODOS':
+        conds.append('UPPER(TRIM(tipo_riego)) = :tipo_riego')
+        params['tipo_riego'] = normalizar_tipo_riego(tipo_riego)
+    if fecha_desde and str(fecha_desde).strip():
+        try:
+            params['f_desde'] = date.fromisoformat(str(fecha_desde).strip()[:10])
+            conds.append('fecha >= :f_desde')
+        except Exception:
+            pass
+    if fecha_hasta and str(fecha_hasta).strip():
+        try:
+            params['f_hasta'] = date.fromisoformat(str(fecha_hasta).strip()[:10])
+            conds.append('fecha <= :f_hasta')
+        except Exception:
+            pass
+    if q and str(q).strip():
+        params['q_like'] = f"%{str(q).strip()}%"
+        conds.append(
+            "(bloque ILIKE :q_like OR cultivo ILIKE :q_like OR zona ILIKE :q_like "
+            "OR CAST(semana AS TEXT) ILIKE :q_like OR COALESCE(observaciones, '') ILIKE :q_like)"
+        )
     if solo_con_riego:
         conds.append('(veces_caminos > 0 OR min_goteo > 0)')
+
     where_sql = f"WHERE {' AND '.join(conds)}" if conds else ''
+
+    # Para la matriz m³ por Zona × Día: si no hay filtro temporal (ni semana ni fechas),
+    # omitir días puramente en cero para no inflar con cientos de columnas vacías.
+    tiene_filtro_temporal = bool(semana or 'f_desde' in params or 'f_hasta' in params)
+    mat_conds = list(conds) + ['fecha IS NOT NULL']
+    if not tiene_filtro_temporal and not solo_con_riego:
+        mat_conds.append('(veces_caminos > 0 OR min_goteo > 0)')
+    where_mat_sql = f"WHERE {' AND '.join(mat_conds)}"
+
+    camas_map = _mapa_camas_bloques_m3(id_finca=1)
+
+    rows_mat = db.session.execute(
+        text(
+            f"""
+            SELECT semana, fecha, dia,
+                   COALESCE(NULLIF(TRIM(zona), ''), 'SIN ZONA') AS zona,
+                   UPPER(TRIM(bloque)) AS bloque,
+                   COALESCE(riego_caminos_mm, 0)::float AS cam_mm,
+                   COALESCE(riego_goteo_mm, 0)::float AS got_mm
+            FROM riego_diario
+            {where_mat_sql}
+            ORDER BY fecha ASC, zona ASC, bloque ASC
+            """
+        ),
+        params,
+    ).all()
+
+    # Acumular m³ por (zona, fecha) separado en Caminos y Goteros
+    mat_cam: dict[tuple[str, date], float] = {}
+    mat_got: dict[tuple[str, date], float] = {}
+    fechas_meta: dict[date, tuple[int, str]] = {}
+    zonas_set: set[str] = set()
+
+    for r in rows_mat:
+        sem_v, f_obj, dia_v, z_v, blq_v, cam_mm, got_mm = r
+        if not f_obj:
+            continue
+        z_clean = str(z_v or 'SIN ZONA').strip().upper()
+        zonas_set.add(z_clean)
+        if f_obj not in fechas_meta:
+            fechas_meta[f_obj] = (int(sem_v or 0), normalizar_dia(dia_v))
+        camas_b = camas_map.get(blq_v, 0.0)
+        if cam_mm > 0 and camas_b > 0:
+            mat_cam[(z_clean, f_obj)] = mat_cam.get((z_clean, f_obj), 0.0) + calcular_m3_desde_mm(cam_mm, camas_b)
+        if got_mm > 0 and camas_b > 0:
+            mat_got[(z_clean, f_obj)] = mat_got.get((z_clean, f_obj), 0.0) + calcular_m3_desde_mm(got_mm, camas_b)
+
+    # Si no se filtró una zona/bloque/cultivo específico, incluir también zonas activas de la finca aunque tengan 0
+    if not (zona and zona.strip().upper() != 'TODAS') and not (bloque and bloque.strip().upper() != 'TODOS') and not (cultivo and cultivo.strip().upper() != 'TODOS') and not (q and str(q).strip()):
+        for info_b in _mapa_bloques_vivo(id_finca=1).values():
+            z_b = str(info_b.get('zona') or '').strip().upper()
+            if z_b and z_b != 'SIN ZONA':
+                zonas_set.add(z_b)
+
+    fechas_sorted = sorted(fechas_meta.keys())
+    zonas_sorted = sorted(zonas_set, key=_orden_zona_finca)
+
+    wb = Workbook()
+
+    # =========================================================================
+    # HOJA 1: MATRIZ ZONAS × DÍAS (m³) — RIEGO CAMINOS Y RIEGO GOTEROS
+    # =========================================================================
+    ws_m = wb.active
+    ws_m.title = 'Matriz_Zonas_m3'
+
+    thin_side = Side(style='thin', color='CBD5E1')
+    med_navy = Side(style='medium', color='0F172A')
+    border_cell = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    border_sub = Border(left=thin_side, right=thin_side, top=med_navy, bottom=med_navy)
+
+    fill_title = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+    fill_subhdr = PatternFill(start_color='E2E8F0', end_color='E2E8F0', fill_type='solid')
+    fill_hdr = PatternFill(start_color='1E3A5F', end_color='1E3A5F', fill_type='solid')
+    fill_sem_a = PatternFill(start_color='DBEAFE', end_color='DBEAFE', fill_type='solid')
+    fill_sem_b = PatternFill(start_color='E0E7FF', end_color='E0E7FF', fill_type='solid')
+    fill_cam_lbl = PatternFill(start_color='EFF6FF', end_color='EFF6FF', fill_type='solid')
+    fill_cam_sub = PatternFill(start_color='BFDBFE', end_color='BFDBFE', fill_type='solid')
+    fill_got_lbl = PatternFill(start_color='FFF7ED', end_color='FFF7ED', fill_type='solid')
+    fill_got_sub = PatternFill(start_color='FED7AA', end_color='FED7AA', fill_type='solid')
+    fill_tot_lbl = PatternFill(start_color='ECFDF5', end_color='ECFDF5', fill_type='solid')
+    fill_tot_grand = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+    fill_col_tot = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
+
+    font_title = Font(color='FFFFFF', bold=True, size=12)
+    font_subinfo = Font(color='334155', italic=True, size=9)
+    font_hdr = Font(color='FFFFFF', bold=True, size=10)
+    font_sem = Font(color='1E3A8A', bold=True, size=9)
+    font_cam_lbl = Font(color='1E40AF', bold=True, size=10)
+    font_cam_sub = Font(color='1E3A8A', bold=True, size=10)
+    font_got_lbl = Font(color='9A3412', bold=True, size=10)
+    font_got_sub = Font(color='7C2D12', bold=True, size=10)
+    font_tot_lbl = Font(color='166534', bold=True, size=10)
+    font_grand = Font(color='FFFFFF', bold=True, size=10)
+    font_zona = Font(color='0F172A', bold=True, size=10)
+    font_num = Font(color='0F172A', size=10)
+    font_zero = Font(color='94A3B8', size=10)
+    font_tot_col = Font(color='0F172A', bold=True, size=10)
+
+    n_fechas = len(fechas_sorted)
+    total_col_idx = 3 + n_fechas
+    last_col_letter = get_column_letter(max(total_col_idx, 3))
+
+    filtros_txt = []
+    if semana:
+        filtros_txt.append(f"Semana {semana}")
+    if 'f_desde' in params:
+        filtros_txt.append(f"Desde {params['f_desde'].isoformat()}")
+    if 'f_hasta' in params:
+        filtros_txt.append(f"Hasta {params['f_hasta'].isoformat()}")
+    if zona and zona.strip().upper() != 'TODAS':
+        filtros_txt.append(f"Zona: {zona.strip().upper()}")
+    if cultivo and cultivo.strip().upper() != 'TODOS':
+        filtros_txt.append(f"Cultivo: {cultivo.strip().upper()}")
+    if tipo_riego and tipo_riego.strip().upper() != 'TODOS':
+        filtros_txt.append(f"Tipo: {normalizar_tipo_riego(tipo_riego)}")
+    alcance_str = ' · '.join(filtros_txt) if filtros_txt else 'Histórico (días con riego registrado)'
+
+    ws_m.merge_cells(f"A1:{last_col_letter}1")
+    c_t = ws_m.cell(row=1, column=1, value='VOLUMEN DE RIEGO POR ZONA Y DÍA (m³) — RIEGO CAMINOS Y RIEGO GOTEROS')
+    c_t.fill = fill_title
+    c_t.font = font_title
+    c_t.alignment = Alignment(horizontal='left', vertical='center', indent=1)
+    ws_m.row_dimensions[1].height = 26
+
+    ws_m.merge_cells(f"A2:{last_col_letter}2")
+    c_s = ws_m.cell(
+        row=2, column=1,
+        value=(
+            f"Alcance: {alcance_str}  |  Conversión a m³: 1 cama = {int(AREA_CAMA_M2)} m² · "
+            "Caminos = veces × 60 L/cama × camas / 1000 · Goteros = min × 7.931 L/min/cama × camas / 1000"
+        ),
+    )
+    c_s.fill = fill_subhdr
+    c_s.font = font_subinfo
+    c_s.alignment = Alignment(horizontal='left', vertical='center', indent=1)
+    ws_m.row_dimensions[2].height = 19
+    ws_m.row_dimensions[3].height = 8
+
+    if not fechas_sorted or not zonas_sorted:
+        ws_m.cell(row=4, column=1, value='No se encontraron registros de riego con los filtros seleccionados.').font = Font(italic=True, color='64748B')
+    else:
+        # Fila 4: Semana ISO sobre cada día
+        ws_m.cell(row=4, column=1, value='APLICACIÓN').fill = fill_subhdr
+        ws_m.cell(row=4, column=1).font = Font(color='334155', bold=True, size=9)
+        ws_m.cell(row=4, column=1).alignment = Alignment(horizontal='center', vertical='center')
+        ws_m.cell(row=4, column=1).border = border_cell
+
+        ws_m.cell(row=4, column=2, value='FINCA').fill = fill_subhdr
+        ws_m.cell(row=4, column=2).font = Font(color='334155', bold=True, size=9)
+        ws_m.cell(row=4, column=2).alignment = Alignment(horizontal='center', vertical='center')
+        ws_m.cell(row=4, column=2).border = border_cell
+
+        prev_sem = None
+        sem_toggle = False
+        for i_f, f_obj in enumerate(fechas_sorted):
+            col_i = 3 + i_f
+            sem_v, _ = fechas_meta[f_obj]
+            if sem_v != prev_sem:
+                sem_toggle = not sem_toggle
+                prev_sem = sem_v
+            c_sem = ws_m.cell(row=4, column=col_i, value=f"Sem {sem_v}" if sem_v else '')
+            c_sem.fill = fill_sem_a if sem_toggle else fill_sem_b
+            c_sem.font = font_sem
+            c_sem.alignment = Alignment(horizontal='center', vertical='center')
+            c_sem.border = border_cell
+
+        c_st = ws_m.cell(row=4, column=total_col_idx, value='ACUMULADO')
+        c_st.fill = fill_subhdr
+        c_st.font = Font(color='0F172A', bold=True, size=9)
+        c_st.alignment = Alignment(horizontal='center', vertical='center')
+        c_st.border = border_cell
+        ws_m.row_dimensions[4].height = 18
+
+        # Fila 5: Encabezado principal (Tipo de Riego | Zona | Días... | Total m³)
+        hdrs_m = ['Tipo de Riego', 'Zona']
+        for f_obj in fechas_sorted:
+            _, dia_n = fechas_meta[f_obj]
+            d_corto = DIAS_CORTO_ES.get(dia_n, dia_n[:3])
+            hdrs_m.append(f"{d_corto} {f_obj.strftime('%d/%m/%Y')}")
+        hdrs_m.append('Total (m³)')
+
+        for col_i, txt_h in enumerate(hdrs_m, 1):
+            c_h = ws_m.cell(row=5, column=col_i, value=txt_h)
+            c_h.fill = fill_hdr
+            c_h.font = font_hdr
+            c_h.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            c_h.border = border_cell
+        ws_m.row_dimensions[5].height = 24
+
+        first_day_col = get_column_letter(3)
+        last_day_col = get_column_letter(2 + n_fechas)
+
+        def _escribir_bloque_tipo(start_row: int, etiqueta: str, sub_etiqueta: str, data_map: dict, lbl_fill, lbl_font, sub_fill, sub_font) -> tuple[dict[str, int], int]:
+            row_by_zona: dict[str, int] = {}
+            cur_r = start_row
+            for z_nom in zonas_sorted:
+                row_by_zona[z_nom] = cur_r
+                c1 = ws_m.cell(row=cur_r, column=1, value=etiqueta)
+                c1.fill = lbl_fill
+                c1.font = lbl_font
+                c1.alignment = Alignment(horizontal='left', vertical='center')
+                c1.border = border_cell
+
+                c2 = ws_m.cell(row=cur_r, column=2, value=z_nom)
+                c2.font = font_zona
+                c2.alignment = Alignment(horizontal='left', vertical='center')
+                c2.border = border_cell
+
+                for i_f, f_obj in enumerate(fechas_sorted):
+                    col_i = 3 + i_f
+                    val_m3 = round(float(data_map.get((z_nom, f_obj), 0.0)), 2)
+                    cv = ws_m.cell(row=cur_r, column=col_i, value=val_m3)
+                    cv.number_format = '#,##0.00'
+                    cv.font = font_num if val_m3 > 0 else font_zero
+                    cv.alignment = Alignment(horizontal='right', vertical='center')
+                    cv.border = border_cell
+
+                ct = ws_m.cell(row=cur_r, column=total_col_idx, value=f"=SUM({first_day_col}{cur_r}:{last_day_col}{cur_r})")
+                ct.number_format = '#,##0.00'
+                ct.fill = fill_col_tot
+                ct.font = font_tot_col
+                ct.alignment = Alignment(horizontal='right', vertical='center')
+                ct.border = border_cell
+                ws_m.row_dimensions[cur_r].height = 19
+                cur_r += 1
+
+            # Fila Subtotal del bloque
+            sub_row = cur_r
+            cs1 = ws_m.cell(row=sub_row, column=1, value=sub_etiqueta)
+            cs1.fill = sub_fill
+            cs1.font = sub_font
+            cs1.alignment = Alignment(horizontal='left', vertical='center')
+            cs1.border = border_sub
+
+            cs2 = ws_m.cell(row=sub_row, column=2, value='TODAS LAS ZONAS')
+            cs2.fill = sub_fill
+            cs2.font = sub_font
+            cs2.alignment = Alignment(horizontal='left', vertical='center')
+            cs2.border = border_sub
+
+            for i_f in range(n_fechas):
+                col_i = 3 + i_f
+                col_l = get_column_letter(col_i)
+                cs_v = ws_m.cell(row=sub_row, column=col_i, value=f"=SUM({col_l}{start_row}:{col_l}{sub_row - 1})")
+                cs_v.number_format = '#,##0.00'
+                cs_v.fill = sub_fill
+                cs_v.font = sub_font
+                cs_v.alignment = Alignment(horizontal='right', vertical='center')
+                cs_v.border = border_sub
+
+            cs_t = ws_m.cell(row=sub_row, column=total_col_idx, value=f"=SUM({first_day_col}{sub_row}:{last_day_col}{sub_row})")
+            cs_t.number_format = '#,##0.00'
+            cs_t.fill = sub_fill
+            cs_t.font = sub_font
+            cs_t.alignment = Alignment(horizontal='right', vertical='center')
+            cs_t.border = border_sub
+            ws_m.row_dimensions[sub_row].height = 22
+            return row_by_zona, sub_row
+
+        # Bloque 1: Riego Caminos (m³)
+        rows_cam, sub_cam_row = _escribir_bloque_tipo(
+            start_row=6,
+            etiqueta='Riego Caminos (m³)',
+            sub_etiqueta='SUBTOTAL RIEGO CAMINOS (m³)',
+            data_map=mat_cam,
+            lbl_fill=fill_cam_lbl,
+            lbl_font=font_cam_lbl,
+            sub_fill=fill_cam_sub,
+            sub_font=font_cam_sub,
+        )
+
+        # Separador visual
+        ws_m.row_dimensions[sub_cam_row + 1].height = 8
+
+        # Bloque 2: Riego Goteros (m³)
+        rows_got, sub_got_row = _escribir_bloque_tipo(
+            start_row=sub_cam_row + 2,
+            etiqueta='Riego Goteros (m³)',
+            sub_etiqueta='SUBTOTAL RIEGO GOTEROS (m³)',
+            data_map=mat_got,
+            lbl_fill=fill_got_lbl,
+            lbl_font=font_got_lbl,
+            sub_fill=fill_got_sub,
+            sub_font=font_got_sub,
+        )
+
+        # Separador visual
+        ws_m.row_dimensions[sub_got_row + 1].height = 8
+
+        # Bloque 3: Total por Zona (Caminos + Goteros) (m³) con fórmulas vivas
+        cur_tot_r = sub_got_row + 2
+        for z_nom in zonas_sorted:
+            r_cam = rows_cam[z_nom]
+            r_got = rows_got[z_nom]
+            c1 = ws_m.cell(row=cur_tot_r, column=1, value='Total Zona (Cam + Got) m³')
+            c1.fill = fill_tot_lbl
+            c1.font = font_tot_lbl
+            c1.alignment = Alignment(horizontal='left', vertical='center')
+            c1.border = border_cell
+
+            c2 = ws_m.cell(row=cur_tot_r, column=2, value=z_nom)
+            c2.font = font_zona
+            c2.alignment = Alignment(horizontal='left', vertical='center')
+            c2.border = border_cell
+
+            for i_f in range(n_fechas):
+                col_i = 3 + i_f
+                col_l = get_column_letter(col_i)
+                cv = ws_m.cell(row=cur_tot_r, column=col_i, value=f"={col_l}{r_cam}+{col_l}{r_got}")
+                cv.number_format = '#,##0.00'
+                cv.font = font_num
+                cv.alignment = Alignment(horizontal='right', vertical='center')
+                cv.border = border_cell
+
+            ct = ws_m.cell(row=cur_tot_r, column=total_col_idx, value=f"=SUM({first_day_col}{cur_tot_r}:{last_day_col}{cur_tot_r})")
+            ct.number_format = '#,##0.00'
+            ct.fill = fill_col_tot
+            ct.font = font_tot_col
+            ct.alignment = Alignment(horizontal='right', vertical='center')
+            ct.border = border_cell
+            ws_m.row_dimensions[cur_tot_r].height = 19
+            cur_tot_r += 1
+
+        # Fila TOTAL GENERAL FINCA (m³)
+        grand_row = cur_tot_r
+        cg1 = ws_m.cell(row=grand_row, column=1, value='TOTAL GENERAL FINCA (m³)')
+        cg1.fill = fill_tot_grand
+        cg1.font = font_grand
+        cg1.alignment = Alignment(horizontal='left', vertical='center')
+        cg1.border = border_sub
+
+        cg2 = ws_m.cell(row=grand_row, column=2, value='CAMINOS + GOTEROS')
+        cg2.fill = fill_tot_grand
+        cg2.font = font_grand
+        cg2.alignment = Alignment(horizontal='left', vertical='center')
+        cg2.border = border_sub
+
+        for i_f in range(n_fechas):
+            col_i = 3 + i_f
+            col_l = get_column_letter(col_i)
+            cgv = ws_m.cell(row=grand_row, column=col_i, value=f"={col_l}{sub_cam_row}+{col_l}{sub_got_row}")
+            cgv.number_format = '#,##0.00'
+            cgv.fill = fill_tot_grand
+            cgv.font = font_grand
+            cgv.alignment = Alignment(horizontal='right', vertical='center')
+            cgv.border = border_sub
+
+        cgt = ws_m.cell(row=grand_row, column=total_col_idx, value=f"=SUM({first_day_col}{grand_row}:{last_day_col}{grand_row})")
+        cgt.number_format = '#,##0.00'
+        cgt.fill = fill_tot_grand
+        cgt.font = font_grand
+        cgt.alignment = Alignment(horizontal='right', vertical='center')
+        cgt.border = border_sub
+        ws_m.row_dimensions[grand_row].height = 24
+
+        # Anchos y paneles inmovilizados
+        ws_m.column_dimensions['A'].width = 29
+        ws_m.column_dimensions['B'].width = 18
+        for i_f in range(n_fechas):
+            ws_m.column_dimensions[get_column_letter(3 + i_f)].width = 15
+        ws_m.column_dimensions[get_column_letter(total_col_idx)].width = 16
+        ws_m.freeze_panes = 'C6'
+
+    # =========================================================================
+    # HOJA 2: DETALLE POR BLOQUE (mm + m³)
+    # =========================================================================
     rows = db.session.execute(
         text(
             f"""
@@ -706,14 +1133,13 @@ def generar_excel_riegos(
         params,
     ).all()
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = 'Riegos_mm'
+    ws = wb.create_sheet(title='Detalle_Riegos')
     headers = [
         'Semana', 'Fecha', 'Día', 'Zona', 'Bloque', 'Cultivo', 'Tipo Riego',
-        'Veces Caminos', 'Min Goteo', 'Lluvia (mm)', 'Caminos (mm)',
-        'Goteo (mm)', 'Aporte Total (mm)', 'Evaporación/ETo (mm)',
-        'Balance (mm)', 'Origen', 'Observaciones',
+        'Camas Activas', 'Veces Caminos', 'Min Goteo',
+        'Caminos (m³)', 'Goteo (m³)', 'Total Riego (m³)',
+        'Lluvia (mm)', 'Caminos (mm)', 'Goteo (mm)', 'Aporte Total (mm)',
+        'Evaporación/ETo (mm)', 'Balance (mm)', 'Origen', 'Observaciones',
     ]
     fill = PatternFill(start_color='1E3A5F', end_color='1E3A5F', fill_type='solid')
     font = Font(color='FFFFFF', bold=True)
@@ -724,11 +1150,17 @@ def generar_excel_riegos(
         c.alignment = Alignment(horizontal='center')
 
     for r_idx, r in enumerate(rows, 2):
+        blq_up = str(r[4] or '').strip().upper()
+        camas_b = round(camas_map.get(blq_up, 0.0), 2)
+        cam_m3 = round(calcular_m3_desde_mm(r[10], camas_b), 3)
+        got_m3 = round(calcular_m3_desde_mm(r[11], camas_b), 3)
+        tot_m3 = round(cam_m3 + got_m3, 3)
         vals = [
             r[0], r[1].isoformat() if r[1] else '', r[2], r[3], r[4], r[5], r[6],
-            round(r[7], 2), round(r[8], 2), round(r[9], 2), round(r[10], 3),
-            round(r[11], 3), round(r[12], 3), round(r[13], 2), round(r[14], 3),
-            r[15], r[16] or '',
+            camas_b, round(r[7], 2), round(r[8], 2),
+            cam_m3, got_m3, tot_m3,
+            round(r[9], 2), round(r[10], 3), round(r[11], 3), round(r[12], 3),
+            round(r[13], 2), round(r[14], 3), r[15], r[16] or '',
         ]
         for c_idx, v in enumerate(vals, 1):
             ws.cell(row=r_idx, column=c_idx, value=v)
@@ -736,6 +1168,7 @@ def generar_excel_riegos(
     for col in ws.columns:
         max_len = max((len(str(c.value or '')) for c in col), default=10)
         ws.column_dimensions[col[0].column_letter].width = min(max_len + 3, 30)
+    ws.freeze_panes = 'A2'
 
     buf = BytesIO()
     wb.save(buf)
