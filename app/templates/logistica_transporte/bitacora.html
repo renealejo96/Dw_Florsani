@@ -241,6 +241,7 @@
                     <option value="3">Carreta 3</option>
                     <option value="4">Carreta 4</option>
                     <option value="5">Carreta 5</option>
+                    <option value="CAMION">🚚 Camión</option>
                 </select>
             </div>
             <div class="col-6 col-md-1">
@@ -480,6 +481,7 @@
                             <option value="3">Carreta 3</option>
                             <option value="4">Carreta 4</option>
                             <option value="5">Carreta 5</option>
+                            <option value="CAMION">🚚 Camión</option>
                         </select>
                     </div>
                     <div class="col-6">
@@ -592,6 +594,14 @@ let LT_CHART_TOOL = 'ZOOM';     // 'ZOOM' | 'PAN'
 let chartLtLinea = null;
 let chartLtMaterial = null;
 let chartLtCarreta = null;
+function nombreUnidad(c) {
+    const s = String(c ?? '').trim();
+    return s.toUpperCase() === 'CAMION' ? 'Camión' : `Carreta ${s}`;
+}
+function nombreUnidadCorto(c) {
+    const s = String(c ?? '').trim();
+    return s.toUpperCase() === 'CAMION' ? '🚚 Camión' : `C${s}`;
+}
 let LT_PBI_DRAG = null;
 let LT_CANVAS_PAN = null;
 
@@ -653,7 +663,7 @@ async function initBitacoraViajes() {
         });
         document.getElementById('tbody-tabla-medidas').innerHTML = (cat.matriz || []).map(m => `
             <tr>
-                <td class="fw-bold">Carreta ${m.carreta}</td>
+                <td class="fw-bold">${nombreUnidad(m.carreta)}</td>
                 <td><span class="badge bg-info-subtle text-dark border">${m.capacidad}</span></td>
                 <td>${m.alto_m.toFixed(2)}</td>
                 <td>${m.largo_m.toFixed(2)}</td>
@@ -739,7 +749,7 @@ async function cargarDashboardSeries() {
             ? flt.por_material.map(m => `<div>${m.icono} ${m.label}: <strong>${m.m3.toFixed(2)} m³</strong> (${m.viajes})</div>`).join('')
             : '—';
         document.getElementById('bt-kpi-car').innerHTML = (flt.por_carreta || []).length
-            ? flt.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">C${c.carreta}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
+            ? flt.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">${nombreUnidadCorto(c.carreta)}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
             : '—';
 
         // 3. Renderizar gráfica principal (por defecto corte semanal) + gráficas complementarias
@@ -1278,7 +1288,7 @@ function renderGraficasSecundariasLt(flt) {
         chartLtCarreta = new Chart(cCar.getContext('2d'), {
             type: 'bar',
             data: {
-                labels: cars.map(c => `Carreta ${c.carreta}`),
+                labels: cars.map(c => nombreUnidad(c.carreta)),
                 datasets: [{
                     label: 'Volumen (m³)',
                     data: cars.map(c => Number(c.m3 || 0)),
@@ -1389,7 +1399,7 @@ async function cargarViajes(page = 1) {
         return `
             <tr>
                 <td><strong>Sem ${v.semana}</strong><br><small class="text-muted">${v.fecha} · ${v.hora || ''}</small></td>
-                <td><span class="badge bg-primary-subtle text-primary border fw-bold">Carreta ${v.carreta}</span></td>
+                <td><span class="badge bg-primary-subtle text-primary border fw-bold">${nombreUnidad(v.carreta)}</span></td>
                 <td><span class="badge bg-success-subtle text-success border fw-bold">${v.capacidad}</span></td>
                 <td class="text-muted">${v.alto_m.toFixed(2)}×${v.largo_m.toFixed(2)}×${v.ancho_m.toFixed(2)} m</td>
                 <td class="text-end fw-bold text-success">${v.volumen_m3.toFixed(2)} m³</td>
@@ -1457,7 +1467,7 @@ function recalcVolModalViaje() {
     const cap = document.getElementById('edv-cap').value;
     const m = MATRIZ_CARRETAS[`${c}|${cap}`];
     document.getElementById('edv-vol-preview').textContent = m
-        ? `📐 Carreta ${c} (${cap}): ${m.alto_m.toFixed(2)} × ${m.largo_m.toFixed(2)} × ${m.ancho_m.toFixed(2)} m = ${m.volumen_m3.toFixed(3)} m³`
+        ? `📐 ${nombreUnidad(c)} (${cap}): ${m.alto_m.toFixed(2)} × ${m.largo_m.toFixed(2)} × ${m.ancho_m.toFixed(2)} m = ${m.volumen_m3.toFixed(3)} m³`
         : 'Combinación no encontrada';
 }
 
@@ -1495,7 +1505,7 @@ async function guardarEdicionViaje() {
 
 async function eliminarViaje(id) {
     const v = VIAJES_CACHE.get(id);
-    const desc = v ? `Carreta ${v.carreta} (${v.capacidad} · ${v.volumen_m3.toFixed(2)} m³) — ${v.tipo_material_label} · ${v.tractorista_nombre}` : `#${id}`;
+    const desc = v ? `${nombreUnidad(v.carreta)} (${v.capacidad} · ${v.volumen_m3.toFixed(2)} m³) — ${v.tipo_material_label} · ${v.tractorista_nombre}` : `#${id}`;
     if (!confirm(`¿Seguro que deseas ELIMINAR este viaje?\n\n${desc}`)) return;
     const res = await fetch(`/logistica-transporte/api/viajes/${id}/eliminar`, { method: 'POST' }).then(r => r.json());
     if (!res.ok) {

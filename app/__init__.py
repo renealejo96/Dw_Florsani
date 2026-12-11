@@ -635,6 +635,31 @@ def create_app(config_class=Config):
                 db.session.rollback()
                 print(f"[SYSTEM] Aviso en migración de Logística y Transporte: {ex_lt}")
 
+        # One-time migration: añadir Camión (4.00 x 2.10 x 1.50 m -> 12.60 / 8.40 / 4.20 m³) a Logística y Transporte
+        if 'logistica_camion_v1' not in done_migrations:
+            try:
+                db.session.execute(text("""
+                    INSERT INTO logistica_carreta_capacidad (carreta, capacidad, alto_m, largo_m, ancho_m, volumen_m3, activo)
+                    VALUES
+                        ('CAMION', '3/3', 1.50, 4.00, 2.10, ROUND(1.50 * 4.00 * 2.10, 4), TRUE),
+                        ('CAMION', '2/3', 1.00, 4.00, 2.10, ROUND(1.00 * 4.00 * 2.10, 4), TRUE),
+                        ('CAMION', '1/3', 0.50, 4.00, 2.10, ROUND(0.50 * 4.00 * 2.10, 4), TRUE)
+                    ON CONFLICT (carreta, capacidad) DO UPDATE SET
+                        alto_m     = EXCLUDED.alto_m,
+                        largo_m    = EXCLUDED.largo_m,
+                        ancho_m    = EXCLUDED.ancho_m,
+                        volumen_m3 = EXCLUDED.volumen_m3,
+                        activo     = TRUE,
+                        updated_at = CURRENT_TIMESTAMP
+                """))
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('logistica_camion_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_lt_cam:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración Camión Logística: {ex_lt_cam}")
+
     # Register blueprints
     from app.modules.auth.routes import auth_bp
     from app.modules.orden_compra.routes import orden_compra_bp

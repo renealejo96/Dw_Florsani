@@ -66,9 +66,14 @@ def _parse_materiales(raw_val) -> list[str]:
 
 
 def _orden_carreta(c: str):
-    # Orden natural ascendente desde 0 en adelante: 0, 1, 2, 3, 4, 5
+    # Orden natural ascendente desde 0 en adelante: 0, 1, 2, 3, 4, 5, CAMION
     s = str(c).strip()
     return (0, int(s), s) if s.isdigit() else (1, 999, s)
+
+
+def _nombre_unidad(c: str) -> str:
+    s = str(c or '').strip()
+    return 'Camión' if s.upper() == 'CAMION' else f'Carreta {s}'
 
 
 def _orden_bloque(b: str):
@@ -322,7 +327,7 @@ def api_registrar_viaje():
         carreta=carreta, capacidad=capacidad, activo=True
     ).first()
     if not dim:
-        return jsonify({'ok': False, 'error': f'No existe configuración de volumen para Carreta {carreta} ({capacidad}).'}), 400
+        return jsonify({'ok': False, 'error': f'No existe configuración de volumen para {_nombre_unidad(carreta)} ({capacidad}).'}), 400
 
     ahora = get_local_now()
     fecha_obj = parse_fecha(data.get('fecha')) or ahora.date()
@@ -687,7 +692,7 @@ def api_editar_viaje(viaje_id):
     if car_new != viaje.carreta or cap_new != viaje.capacidad:
         dim = LogisticaCarretaCapacidad.query.filter_by(carreta=car_new, capacidad=cap_new, activo=True).first()
         if not dim:
-            return jsonify({'ok': False, 'error': f'Combinación inválida: Carreta {car_new} ({cap_new}).'}), 400
+            return jsonify({'ok': False, 'error': f'Combinación inválida: {_nombre_unidad(car_new)} ({cap_new}).'}), 400
         viaje.carreta = dim.carreta
         viaje.capacidad = dim.capacidad
         viaje.alto_m = dim.alto_m
@@ -763,7 +768,7 @@ def exportar_bitacora_excel():
     for r_i, v in enumerate(rows, 2):
         d = v.to_dict()
         vals = [
-            d['id'], d['semana'], d['fecha'], d['hora'], f"Carreta {d['carreta']}", d['capacidad'],
+            d['id'], d['semana'], d['fecha'], d['hora'], _nombre_unidad(d['carreta']), d['capacidad'],
             d['alto_m'], d['largo_m'], d['ancho_m'], d['volumen_m3'],
             d['tipo_material_label'], d['tractorista_nombre'], d['zona_origen'], d['bloques'],
             d['observaciones'], d['registrado_por'],

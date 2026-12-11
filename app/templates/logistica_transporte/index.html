@@ -430,9 +430,9 @@
             </div>
         </div>
 
-        <!-- Paso 1: Seleccionar Carreta (orden 0, 1, 2, 3, 4, 5) -->
+        <!-- Paso 1: Seleccionar Carreta o Camión (orden 0, 1, 2, 3, 4, 5, Camión) -->
         <div class="mb-3">
-            <div class="lt-step-title">1. Seleccionar Número de Carreta *</div>
+            <div class="lt-step-title">1. Seleccionar Carreta o Camión *</div>
             <div class="carreta-grid" id="grid-carretas">
                 <div class="text-muted small">Cargando carretas...</div>
             </div>
@@ -544,12 +544,18 @@ async function initRegistradora() {
     }
 }
 
+function nombreUnidad(c, conIcono = false) {
+    const s = String(c ?? '').trim();
+    if (s.toUpperCase() === 'CAMION') return conIcono ? '🚚 Camión' : 'Camión';
+    return conIcono ? `🚜 Carreta ${s}` : `Carreta ${s}`;
+}
+
 function renderCarretas() {
     const grid = document.getElementById('grid-carretas');
     grid.innerHTML = CATALOGO_CARRETAS.map(c => `
         <button type="button" class="carreta-btn ${c.carreta === selCarreta ? 'selected' : ''}"
                 id="btn-car-${c.carreta}" onclick="seleccionarCarreta('${c.carreta}')">
-            <div class="carreta-num">🚜 Carreta ${c.carreta}</div>
+            <div class="carreta-num">${nombreUnidad(c.carreta, true)}</div>
             <div class="carreta-dim">${c.largo_m.toFixed(2)} × ${c.ancho_m.toFixed(2)} m</div>
             <div class="carreta-max">Máx: ${c.vol_max_m3.toFixed(2)} m³</div>
         </button>
@@ -715,13 +721,13 @@ function actualizarResumenSeleccion() {
         const blqTxt = selBloques.size > 0 ? ` · Blq: ${Array.from(selBloques).join(', ')}` : '';
         document.getElementById('res-vol-m3').textContent = `${dim.volumen_m3.toFixed(2)} m³`;
         document.getElementById('res-detalle-viaje').textContent =
-            `Carreta ${selCarreta} (${selCapacidad}) · ${dim.alto_m.toFixed(2)}×${dim.largo_m.toFixed(2)}×${dim.ancho_m.toFixed(2)} m · ${matLbls.join(' + ')}${blqTxt}`;
+            `${nombreUnidad(selCarreta)} (${selCapacidad}) · ${dim.alto_m.toFixed(2)}×${dim.largo_m.toFixed(2)}×${dim.ancho_m.toFixed(2)} m · ${matLbls.join(' + ')}${blqTxt}`;
         document.getElementById('btn-registrar-viaje').textContent =
             `🚜 REGISTRAR VIAJE (+ ${dim.volumen_m3.toFixed(2)} m³)`;
     } else if (dim) {
         document.getElementById('res-vol-m3').textContent = `${dim.volumen_m3.toFixed(2)} m³`;
         document.getElementById('res-detalle-viaje').textContent =
-            `Carreta ${selCarreta} (${selCapacidad}) · Ahora selecciona uno o varios tipos de material`;
+            `${nombreUnidad(selCarreta)} (${selCapacidad}) · Ahora selecciona uno o varios tipos de material`;
         document.getElementById('btn-registrar-viaje').textContent = '🚜 REGISTRAR VIAJE';
     } else {
         document.getElementById('res-vol-m3').textContent = '0.00 m³';
@@ -794,7 +800,7 @@ async function registrarViaje() {
             return;
         }
         const v = res.viaje;
-        showLtToast(`✅ ¡Viaje #${v.id} guardado! Carreta ${v.carreta} (${v.capacidad}) · ${v.volumen_m3.toFixed(2)} m³ · ${v.tipo_material_label}`);
+        showLtToast(`✅ ¡Viaje #${v.id} guardado! ${nombreUnidad(v.carreta)} (${v.capacidad}) · ${v.volumen_m3.toFixed(2)} m³ · ${v.tipo_material_label}`);
         document.getElementById('reg-hora').value = hhmm;
         limpiarSeleccionRegistradora();
         window.scrollTo({ top: 0, behavior: 'smooth' });
