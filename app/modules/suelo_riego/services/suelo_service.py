@@ -1843,7 +1843,7 @@ def generar_excel_conductividades(lecturas, ideales):
 
     headers = [
         'Semana', 'Fecha', 'Bloque', 'Zona', 'Producto Maestro', 'Variedad',
-        'Edad (sem)', 'Tipo Muestra', 'Tipo Gotero',
+        'Edad (sem)', 'Tipo Muestra', 'Tipo Gotero', 'Pase (min)',
         'Aforo (L/h)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
         'Punto',
         'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
@@ -1876,6 +1876,7 @@ def generar_excel_conductividades(lecturas, ideales):
             d['edad_semanas'],
             TIPOS_MUESTRA_LABELS.get(d['tipo_muestra'], d['tipo_muestra']),
             TIPOS_GOTERO_LABELS.get(d.get('tipo_gotero'), d.get('tipo_gotero') or ''),
+            d.get('tiempo_riego_min'),
             d.get('aforo'),
             d.get('aforo_inicio'),
             d.get('aforo_medio'),
@@ -1901,7 +1902,7 @@ def generar_excel_conductividades(lecturas, ideales):
         for col_idx in range(1, len(headers) + 1):
             ws.cell(row=row_num, column=col_idx).border = border
 
-    widths = [10, 12, 11, 15, 18, 22, 11, 15, 13, 12, 11, 11, 11, 14, 12, 10, 10, 10, 9, 10, 10, 10, 14, 14, 11, 11, 20, 12, 28]
+    widths = [10, 12, 11, 15, 18, 22, 11, 15, 13, 11, 12, 11, 11, 11, 14, 12, 10, 10, 10, 9, 10, 10, 10, 14, 14, 11, 11, 20, 12, 28]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
 

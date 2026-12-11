@@ -1423,6 +1423,7 @@
                                         <th style="min-width:96px;">Cama</th>
                                         <th style="min-width:130px;">Cultivo / Téc.</th>
                                         <th style="min-width:112px;">🔧 Gotero</th>
+                                        <th class="text-center" style="min-width:84px;">⏱️ Pase</th>
                                         <th class="text-center" style="min-width:78px;">Af. Ini</th>
                                         <th class="text-center" style="min-width:78px;">Af. Med</th>
                                         <th class="text-center" style="min-width:78px;">Af. Fin</th>
@@ -1729,6 +1730,12 @@
                                         <div class="gotero-tipo-btn" data-val="DRIMED" onclick="seleccionarTipoGotero('DRIMED')">Drimed</div>
                                     </div>
                                     <input type="hidden" id="cond-tipo-gotero" value="">
+                                    <label class="form-label small fw-bold text-primary text-uppercase mt-2 mb-1">⏱️ Tiempo de Pase (Riego)</label>
+                                    <div class="balde-time-group" id="cond-gotero-tiempo-selector">
+                                        <button type="button" class="balde-time-btn" data-t="7" onclick="seleccionarTiempoGotero(7)">⏱️ 7 min</button>
+                                        <button type="button" class="balde-time-btn" data-t="10" onclick="seleccionarTiempoGotero(10)">⏱️ 10 min</button>
+                                    </div>
+                                    <input type="hidden" id="cond-tiempo-riego" value="">
                                 </div>
                             </div>
                         </div>
@@ -2079,11 +2086,11 @@
             <div class="sr-card-body">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
                     <div class="dash-switcher">
-                        <button type="button" class="dash-switch-btn active" id="dsw-cond" onclick="cambiarModoDashboard('CONDUCTIVIDADES')">
-                            ⚡ Conductividades
-                        </button>
-                        <button type="button" class="dash-switch-btn" id="dsw-tens" onclick="cambiarModoDashboard('TENSIOMETROS')">
+                        <button type="button" class="dash-switch-btn active" id="dsw-tens" onclick="cambiarModoDashboard('TENSIOMETROS')">
                             💧 Tensiometría
+                        </button>
+                        <button type="button" class="dash-switch-btn" id="dsw-cond" onclick="cambiarModoDashboard('CONDUCTIVIDADES')">
+                            ⚡ Conductividades
                         </button>
                     </div>
 
@@ -2160,8 +2167,8 @@
                         <select id="dash-ultimas" class="form-select form-select-sm" onchange="onUltimasSemanasChange()">
                             <option value="4">Últimas 4 semanas</option>
                             <option value="8">Últimas 8 semanas</option>
-                            <option value="16" selected>Últimas 16 semanas</option>
-                            <option value="26">Últimas 26 semanas</option>
+                            <option value="16">Últimas 16 semanas</option>
+                            <option value="26" selected>Últimas 26 semanas</option>
                             <option value="0">Todo el histórico</option>
                         </select>
                     </div>
@@ -2278,8 +2285,8 @@
                         </div>
                         <div class="d-flex align-items-center flex-wrap gap-1">
                             <div class="btn-group btn-group-sm d-none" id="dash-gran-toggle" role="group">
-                                <button type="button" class="btn btn-dark fw-bold" id="btn-gran-dia" onclick="cambiarGranularidadTens('DIA')">📅 Día</button>
-                                <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-gran-sem" onclick="cambiarGranularidadTens('SEMANA')">📆 Sem</button>
+                                <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-gran-dia" onclick="cambiarGranularidadTens('DIA')">📅 Día</button>
+                                <button type="button" class="btn btn-dark fw-bold" id="btn-gran-sem" onclick="cambiarGranularidadTens('SEMANA')">📆 Sem</button>
                             </div>
                             <div class="btn-group btn-group-sm" role="group" title="Modo de interacción con el mouse en el gráfico">
                                 <button type="button" class="btn btn-success fw-bold" id="btn-tool-zoom" onclick="cambiarHerramientaGrafico('ZOOM')">🔍 Zoom</button>
@@ -2496,21 +2503,18 @@
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <h6 class="fw-bold mb-0" id="cond-zona-titulo">🗺️ Producto Maestro por Zona · CE (mS/cm)</h6>
                         <span class="badge bg-info-subtle text-dark border" id="cond-zona-muestra-badge">🧪 Sonda</span>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="cond-zona-alcance-badge">Última Sem</span>
+                        <span class="badge bg-dark" id="cond-zona-sem-badge">Sem —</span>
                     </div>
                     <div class="small text-muted mt-1" id="cond-zona-subtitulo">
                         Productos en filas y zonas en columnas · Semáforo contra rango ideal según parámetro y muestra activos.
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Alcance temporal zona">
-                        <button type="button" class="btn btn-dark fw-semibold" id="btn-zona-ult" onclick="cambiarAlcanceZonaCond('ultima_semana')">📅 Última Sem</button>
-                        <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-zona-per" onclick="cambiarAlcanceZonaCond('periodo')">📆 Período</button>
-                    </div>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Productos en tabla de zonas">
-                        <button type="button" class="btn btn-success fw-semibold" id="btn-zona-pm-todos" onclick="cambiarFiltroPmZonaCond('TODOS')">🌿 Todos</button>
-                        <button type="button" class="btn btn-outline-success fw-semibold" id="btn-zona-pm-filtro" onclick="cambiarFiltroPmZonaCond('FILTRO')">🎯 Solo filtro</button>
-                    </div>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaZonaCond(-1)" title="Semana anterior">◀</button>
+                    <select id="cond-zona-semana" class="form-select form-select-sm fw-bold" style="width: auto; min-width: 118px;" onchange="cargarMatrizZonasConductividades(this.value)">
+                        <option value="">Sem —</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaZonaCond(1)" title="Semana siguiente">▶</button>
                 </div>
             </div>
             <div class="sr-card-body p-2 p-md-3">
@@ -2834,12 +2838,12 @@ let FUENTE_EDAD_ACTIVA = { cond: null, tens: null };
 let FOTO_B64_COND = null;
 let FOTO_B64_TENS = null;
 
-let DASH_MODO = PUEDE_COND ? 'CONDUCTIVIDADES' : 'TENSIOMETROS';
+let DASH_MODO = PUEDE_TENS ? 'TENSIOMETROS' : 'CONDUCTIVIDADES';
 let DASH_PARAM = 'ce';
-let DASH_TENS_GRAN = 'DIA';
+let DASH_TENS_GRAN = 'SEMANA';
 let DASH_TENS_SUBVISTA = 'GRAFICA';
 let DASH_CHART_TOOL = 'ZOOM';
-let DASH_ULTIMAS_POR_MODO = { CONDUCTIVIDADES: '16', TENSIOMETROS: '4' };
+let DASH_ULTIMAS_POR_MODO = { CONDUCTIVIDADES: '16', TENSIOMETROS: '26' };
 let DASH_LAST_DATA = null;
 let DASH_SEMANAS_TENS = [];
 let DASH_PROFS_TENS = [15, 20, 40, 60];
@@ -3056,6 +3060,19 @@ function seleccionarTipoGotero(val) {
     document.getElementById('cond-tipo-gotero').value = next;
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.val === next);
+    });
+}
+
+function seleccionarTiempoGotero(mins) {
+    const inp = document.getElementById('cond-tiempo-riego');
+    if (!inp) return;
+    const prev = Number(inp.value || 0);
+    const next = (prev === mins) ? '' : String(mins);
+    inp.value = next;
+    document.querySelectorAll('#cond-gotero-tiempo-selector .balde-time-btn').forEach(b => {
+        const t = Number(b.dataset.t);
+        b.classList.toggle('active-7', t === 7 && next === '7');
+        b.classList.toggle('active-10', t === 10 && next === '10');
     });
 }
 
@@ -3726,6 +3743,7 @@ async function guardarConductividad(e) {
             aforo_medio: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-aforo-medio')?.value || '') : '',
             aforo_final: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-aforo-final')?.value || '') : '',
             tipo_gotero: tipoMuestraVal === 'GOTEROS' ? document.getElementById('cond-tipo-gotero').value : '',
+            tiempo_riego_min: tipoMuestraVal === 'GOTEROS' ? (document.getElementById('cond-tiempo-riego')?.value || '') : '',
             observaciones: document.getElementById('cond-obs').value,
             foto_base64: FOTO_B64_COND,
         };
@@ -3757,11 +3775,12 @@ function limpiarFormConductividad() {
     document.getElementById('cond-id').value = '';
     document.getElementById('cond-form-titulo').textContent = '⚡ Nueva Lectura de Conductividad';
     document.getElementById('btn-cond-cancelar-edit').classList.add('d-none');
-    ['cond-bloque-input', 'cond-bloque', 'cond-zona', 'cond-pm', 'cond-variedad', 'cond-edad', 'cond-punto', 'cond-ce', 'cond-ce-inicio', 'cond-ce-medio', 'cond-ce-final', 'cond-ph', 'cond-ph-inicio', 'cond-ph-medio', 'cond-ph-final', 'cond-nho2', 'cond-nho3', 'cond-aforo', 'cond-aforo-inicio', 'cond-aforo-medio', 'cond-aforo-final', 'cond-tipo-gotero', 'cond-obs'].forEach(id => {
+    ['cond-bloque-input', 'cond-bloque', 'cond-zona', 'cond-pm', 'cond-variedad', 'cond-edad', 'cond-punto', 'cond-ce', 'cond-ce-inicio', 'cond-ce-medio', 'cond-ce-final', 'cond-ph', 'cond-ph-inicio', 'cond-ph-medio', 'cond-ph-final', 'cond-nho2', 'cond-nho3', 'cond-aforo', 'cond-aforo-inicio', 'cond-aforo-medio', 'cond-aforo-final', 'cond-tipo-gotero', 'cond-tiempo-riego', 'cond-obs'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => b.classList.remove('selected'));
+    document.querySelectorAll('#cond-gotero-tiempo-selector .balde-time-btn').forEach(b => b.classList.remove('active-7', 'active-10'));
     const ceBadge = document.getElementById('cond-ce-prom-badge');
     const phBadge = document.getElementById('cond-ph-prom-badge');
     const afBadge = document.getElementById('cond-aforo-prom-badge');
@@ -3816,6 +3835,14 @@ function editarConductividad(item) {
     document.getElementById('cond-tipo-gotero').value = item.tipo_gotero || '';
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.val === (item.tipo_gotero || '').toUpperCase());
+    });
+    const tRiegoEl = document.getElementById('cond-tiempo-riego');
+    const tRiegoStr = item.tiempo_riego_min != null ? String(item.tiempo_riego_min) : '';
+    if (tRiegoEl) tRiegoEl.value = tRiegoStr;
+    document.querySelectorAll('#cond-gotero-tiempo-selector .balde-time-btn').forEach(b => {
+        const t = Number(b.dataset.t);
+        b.classList.toggle('active-7', t === 7 && tRiegoStr === '7');
+        b.classList.toggle('active-10', t === 10 && tRiegoStr === '10');
     });
     document.getElementById('cond-obs').value = item.observaciones || '';
     seleccionarTipoMuestra(item.tipo_muestra || 'SONDA');
@@ -3878,6 +3905,7 @@ async function cargarTablaConductividades() {
                 <td class="text-center">${r.edad_semanas != null ? `<span class="badge bg-light text-dark border">${r.edad_semanas} sem</span>` : '—'}</td>
                 <td>
                     ${etiquetaMuestra(r.tipo_muestra)}
+                    ${r.tiempo_riego_min ? `<span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size:0.68rem;">⏱️ ${r.tiempo_riego_min} min</span>` : ''}
                     ${r.punto_muestreo ? `<div class="text-muted" style="font-size:0.72rem;">${r.punto_muestreo}</div>` : ''}
                     ${r.aforo != null ? `<div class="text-primary fw-semibold" style="font-size:0.72rem;">💧 ${Number(r.aforo).toFixed(2)} L/h${(r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null) ? ` <span class="text-muted">(${r.aforo_inicio ?? '—'}·${r.aforo_medio ?? '—'}·${r.aforo_final ?? '—'})</span>` : ''}</div>` : ''}
                 </td>
@@ -4466,10 +4494,20 @@ function cambiarModoDashboard(modo) {
     actualizarBotonesMultiDash();
     sincronizarFiltrosCascadaDashboard('modo');
 
-    // Aplicar ventana por defecto según el modo (Tensiometría: últimas 4 semanas; Conductividades: últimas 16 semanas)
+    // Aplicar ventana por defecto según el modo (Tensiometría Sem: últimas 26 semanas; Conductividades: últimas 16 semanas)
     const selUlt = document.getElementById('dash-ultimas');
     if (selUlt) {
-        selUlt.value = DASH_ULTIMAS_POR_MODO[modo] || (esCond ? '16' : '4');
+        selUlt.value = DASH_ULTIMAS_POR_MODO[modo] || (esCond ? '16' : (DASH_TENS_GRAN === 'SEMANA' ? '26' : '4'));
+    }
+    if (!esCond) {
+        document.getElementById('btn-gran-dia')?.classList.toggle('btn-dark', DASH_TENS_GRAN === 'DIA');
+        document.getElementById('btn-gran-dia')?.classList.toggle('btn-outline-dark', DASH_TENS_GRAN !== 'DIA');
+        document.getElementById('btn-gran-dia')?.classList.toggle('fw-bold', DASH_TENS_GRAN === 'DIA');
+        document.getElementById('btn-gran-dia')?.classList.toggle('fw-semibold', DASH_TENS_GRAN !== 'DIA');
+        document.getElementById('btn-gran-sem')?.classList.toggle('btn-dark', DASH_TENS_GRAN === 'SEMANA');
+        document.getElementById('btn-gran-sem')?.classList.toggle('btn-outline-dark', DASH_TENS_GRAN !== 'SEMANA');
+        document.getElementById('btn-gran-sem')?.classList.toggle('fw-bold', DASH_TENS_GRAN === 'SEMANA');
+        document.getElementById('btn-gran-sem')?.classList.toggle('fw-semibold', DASH_TENS_GRAN !== 'SEMANA');
     }
 
     if (esCond) {
@@ -4505,8 +4543,12 @@ function cambiarGranularidadTens(gran) {
     DASH_TENS_GRAN = gran;
     document.getElementById('btn-gran-dia')?.classList.toggle('btn-dark', gran === 'DIA');
     document.getElementById('btn-gran-dia')?.classList.toggle('btn-outline-dark', gran !== 'DIA');
+    document.getElementById('btn-gran-dia')?.classList.toggle('fw-bold', gran === 'DIA');
+    document.getElementById('btn-gran-dia')?.classList.toggle('fw-semibold', gran !== 'DIA');
     document.getElementById('btn-gran-sem')?.classList.toggle('btn-dark', gran === 'SEMANA');
     document.getElementById('btn-gran-sem')?.classList.toggle('btn-outline-dark', gran !== 'SEMANA');
+    document.getElementById('btn-gran-sem')?.classList.toggle('fw-bold', gran === 'SEMANA');
+    document.getElementById('btn-gran-sem')?.classList.toggle('fw-semibold', gran !== 'SEMANA');
     const selUlt = document.getElementById('dash-ultimas');
     if (selUlt) {
         const nuevaVentana = (gran === 'SEMANA') ? '26' : '4';
@@ -5217,6 +5259,8 @@ function seleccionarMuestraRapidaDash(val) {
     if (chkCmp && val !== 'TODOS') chkCmp.checked = false;
     const selSem = document.getElementById('cond-mat-semana');
     if (selSem) selSem.value = '';
+    const selSemZ = document.getElementById('cond-zona-semana');
+    if (selSemZ) selSemZ.value = '';
     actualizarBotonesMultiDash();
     cargarDashboard();
 }
@@ -5232,6 +5276,8 @@ function aplicarFiltroMultiDash(tipo) {
     if (tipo === 'muestra') {
         const selSem = document.getElementById('cond-mat-semana');
         if (selSem) selSem.value = '';
+        const selSemZ = document.getElementById('cond-zona-semana');
+        if (selSemZ) selSemZ.value = '';
     }
     if ((tipo === 'prof' || tipo === 'muestra') && DASH_MULTI_SEL[tipo].length >= 2) {
         const chkCmp = document.getElementById('dash-comparar-grupos');
@@ -5353,6 +5399,7 @@ async function cargarDashboard() {
     construirCabeceraYFiltrosDetalle(false);
     cargarDetalleDashboard(true);
     if (DASH_MODO === 'CONDUCTIVIDADES') {
+        cargarMatrizZonasConductividades();
         cargarMatrizSemanalConductividades();
         const mostrarGotTec = (muestrasSel.includes('GOTEROS'));
         const cardGotTec = document.getElementById('card-cond-goteros-tecnico');
@@ -6445,150 +6492,150 @@ function renderizarGraficosDashboard() {
 
     // Gráfico 3 (solo Tensiometría): Bullet Chart estilo Power BI — Aporte y Balance Hídrico del Último Día
     renderizarBulletHidrico(esTens ? data.ultimo_dia_balance : null);
-
-    // Tabla (solo Conductividades): Producto Maestro (filas) por Zona (columnas)
-    if (!esTens) {
-        renderizarTablaZonaProductoCond();
-    }
 }
 
-function cambiarAlcanceZonaCond(alcance) {
-    COND_ZONA_ALCANCE = alcance;
-    document.getElementById('btn-zona-ult')?.classList.toggle('btn-dark', alcance === 'ultima_semana');
-    document.getElementById('btn-zona-ult')?.classList.toggle('btn-outline-dark', alcance !== 'ultima_semana');
-    document.getElementById('btn-zona-per')?.classList.toggle('btn-dark', alcance === 'periodo');
-    document.getElementById('btn-zona-per')?.classList.toggle('btn-outline-dark', alcance !== 'periodo');
-    renderizarTablaZonaProductoCond();
+let COND_ZONA_SEMANAS = [];
+
+function moverSemanaZonaCond(delta) {
+    if (!COND_ZONA_SEMANAS || !COND_ZONA_SEMANAS.length) return;
+    const sel = document.getElementById('cond-zona-semana');
+    if (!sel) return;
+    let idx = COND_ZONA_SEMANAS.indexOf(sel.value);
+    if (idx < 0) idx = 0;
+    const nuevoIdx = Math.min(COND_ZONA_SEMANAS.length - 1, Math.max(0, idx - delta));
+    const nuevaSem = COND_ZONA_SEMANAS[nuevoIdx];
+    sel.value = nuevaSem;
+    cargarMatrizZonasConductividades(nuevaSem);
 }
 
-function cambiarFiltroPmZonaCond(modo) {
-    COND_ZONA_MODO_PM = modo;
-    document.getElementById('btn-zona-pm-todos')?.classList.toggle('btn-success', modo === 'TODOS');
-    document.getElementById('btn-zona-pm-todos')?.classList.toggle('btn-outline-success', modo !== 'TODOS');
-    document.getElementById('btn-zona-pm-filtro')?.classList.toggle('btn-success', modo === 'FILTRO');
-    document.getElementById('btn-zona-pm-filtro')?.classList.toggle('btn-outline-success', modo !== 'FILTRO');
-    renderizarTablaZonaProductoCond();
-}
-
-function renderizarTablaZonaProductoCond() {
+async function cargarMatrizZonasConductividades(semanaForzada = null) {
     const card = document.getElementById('card-cond-por-zona');
     const wrapEl = document.getElementById('cond-zona-tabla-wrap');
     if (!card || !wrapEl || DASH_MODO !== 'CONDUCTIVIDADES') return;
 
-    const data = DASH_LAST_DATA;
-    const zpRoot = data?.por_zona_producto || null;
+    const muestrasSel = DASH_MULTI_SEL.muestra || [];
+    const tm = muestrasSel.length ? muestrasSel.join(',') : 'TODOS';
+    const zona = document.getElementById('dash-zona')?.value || 'TODAS';
+    const emin = document.getElementById('dash-edad-min')?.value || '';
+    const emax = document.getElementById('dash-edad-max')?.value || '';
+    const selSemEl = document.getElementById('cond-zona-semana');
+    const semEnviar = semanaForzada !== null ? semanaForzada : (selSemEl?.value || '');
+
     const nomP = nombreParametroLegible();
     const titEl = document.getElementById('cond-zona-titulo');
-    const badgeEl = document.getElementById('cond-zona-alcance-badge');
-
     if (titEl) titEl.textContent = `🗺️ Producto Maestro por Zona · ${nomP}`;
-    const ultSemLbl = zpRoot?.ultima_semana_lbl || data?.kpis?.ultima_semana || '—';
-    if (badgeEl) {
-        badgeEl.textContent = COND_ZONA_ALCANCE === 'ultima_semana'
-            ? `Última Sem (${ultSemLbl})`
-            : `Período (${document.getElementById('dash-ultimas')?.selectedOptions?.[0]?.text || 'Activo'})`;
-    }
 
-    const bloque = zpRoot ? (zpRoot[COND_ZONA_ALCANCE] || zpRoot.periodo) : null;
-    let filas = bloque?.filas || [];
-    let zonas = bloque?.zonas || [];
+    const params = new URLSearchParams({
+        parametro: DASH_PARAM,
+        tipo_muestra: tm,
+        zona: zona,
+    });
+    if (semEnviar) params.set('semana', semEnviar);
+    if (emin !== '') params.set('edad_min', emin);
+    if (emax !== '') params.set('edad_max', emax);
 
-    if (COND_ZONA_MODO_PM === 'FILTRO' && (DASH_MULTI_SEL.pm || []).length) {
-        const selSet = new Set(DASH_MULTI_SEL.pm);
-        filas = filas.filter(f => selSet.has(f.producto_maestro));
-        // Mostrar solo las zonas que tengan al menos 1 dato en los productos filtrados
-        zonas = zonas.filter(z => filas.some(f => f.zonas && f.zonas[z] && f.zonas[z].val != null));
-    }
+    try {
+        const resp = await fetch(`/suelo-riego/api/conductividades/matriz-zonas?${params.toString()}`);
+        const data = await resp.json();
+        if (!data.ok) return;
 
-    if (!zonas.length || !filas.length) {
-        wrapEl.innerHTML = `<div class="text-center py-4 text-muted small">Sin datos de <strong>${nomP}</strong> por zona para el alcance seleccionado.</div>`;
-        return;
-    }
-
-    const decs = (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3') ? 1 : 2;
-    const fmtVal = (v) => (v == null ? '—' : Number(v).toFixed(decs));
-    const fmtIdeal = (lo, hi) => {
-        if (lo == null && hi == null) return '<span class="text-muted">—</span>';
-        return `<span class="badge bg-light text-dark border fw-bold" style="font-size:0.72rem;">${lo != null ? fmtVal(lo) : '—'} – ${hi != null ? fmtVal(hi) : '—'}</span>`;
-    };
-    const renderCeldaZona = (cell, lo, hi, zName) => {
-        if (!cell || cell.val == null) return '<span class="text-muted" style="opacity:0.35;">—</span>';
-        const st = cell.semaforo || 'SIN_IDEAL';
-        const idealTxt = (lo != null || hi != null) ? `${lo ?? '—'}–${hi ?? '—'}` : 'Sin ideal';
-        const blqTxt = (cell.bloques && cell.bloques.length) ? ` · Bloques: ${cell.bloques.join(', ')}` : '';
-        const tip = `${zName} · ${nomP}: ${fmtVal(cell.val)} (${cell.n} lect.${blqTxt}) · Ideal: ${idealTxt} · ${cell.etiqueta || ''}`;
-        return `
-            <span class="cm-cell-pill cm-cell-${st}" title="${tip.replace(/"/g, '&quot;')}">
-                <span class="sem-dot sem-${st}"></span>
-                <span>${fmtVal(cell.val)}</span>
-            </span>
-            ${cell.n > 1 ? `<span class="cm-cell-n">${cell.n} lect.</span>` : ''}
-        `;
-    };
-
-    const thZonas = zonas.map(z => `<th class="cm-day-active">${z}</th>`).join('');
-    const bodyRows = filas.map(fl => {
-        const tdsZ = zonas.map(z => {
-            const cell = fl.zonas ? fl.zonas[z] : null;
-            return `<td>${renderCeldaZona(cell, fl.ideal_min, fl.ideal_max, z)}</td>`;
-        }).join('');
-        const promGen = renderCeldaZona(fl.promedio_general, fl.ideal_min, fl.ideal_max, 'General');
-        return `
-            <tr>
-                <td class="cm-sticky-prod fw-bold text-dark">🌿 ${fl.producto_maestro}</td>
-                <td>${fmtIdeal(fl.ideal_min, fl.ideal_max)}</td>
-                ${tdsZ}
-                <td style="background:#F8FAFC; border-left:2px solid #CBD5E1;">${promGen}</td>
-            </tr>
-        `;
-    }).join('');
-
-    // Fila resumen inferior: promedio general por columna de zona (recalculado sobre las filas visibles)
-    const promZonaMap = bloque.promedio_zona || {};
-    let totalSum = 0;
-    let totalN = 0;
-    const tdsFoot = zonas.map(z => {
-        if (COND_ZONA_MODO_PM === 'TODOS' && promZonaMap[z] && promZonaMap[z].val != null) {
-            totalSum += promZonaMap[z].val * promZonaMap[z].n;
-            totalN += promZonaMap[z].n;
-            return `<td class="fw-bold text-dark" style="background:#F1F5F9;">${fmtVal(promZonaMap[z].val)}<span class="cm-cell-n">${promZonaMap[z].n} lect.</span></td>`;
+        COND_ZONA_SEMANAS = data.semanas_disponibles || [];
+        if (selSemEl) {
+            if (COND_ZONA_SEMANAS.length) {
+                selSemEl.innerHTML = COND_ZONA_SEMANAS.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
+                selSemEl.value = data.semana_activa || COND_ZONA_SEMANAS[0];
+            } else {
+                selSemEl.innerHTML = '<option value="">Sin datos</option>';
+            }
         }
-        let s = 0, n = 0;
-        filas.forEach(f => {
-            const c = f.zonas?.[z];
-            if (c && c.val != null && c.n) { s += c.val * c.n; n += c.n; }
-        });
-        totalSum += s;
-        totalN += n;
-        return n > 0
-            ? `<td class="fw-bold text-dark" style="background:#F1F5F9;">${fmtVal(s / n)}<span class="cm-cell-n">${n} lect.</span></td>`
-            : `<td class="text-muted" style="background:#F1F5F9; opacity:0.4;">—</td>`;
-    }).join('');
-    const promGlobal = totalN > 0 ? `${fmtVal(totalSum / totalN)}<span class="cm-cell-n">${totalN} lect.</span>` : '—';
+        const badgeSem = document.getElementById('cond-zona-sem-badge');
+        if (badgeSem) badgeSem.textContent = data.semana_activa ? `Sem ${data.semana_activa}` : 'Sin semana';
 
-    wrapEl.innerHTML = `
-        <div class="cond-mat-wrap">
-            <table class="cond-mat-table">
-                <thead>
-                    <tr>
-                        <th class="cm-sticky-prod">Producto Maestro</th>
-                        <th>Ideal</th>
-                        ${thZonas}
-                        <th class="cm-col-prom">Prom. Gral</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${bodyRows}
-                    <tr style="border-top:2px solid #94A3B8;">
-                        <td class="cm-sticky-prod fw-bold text-dark" style="background:#F1F5F9;">📊 Promedio por Zona</td>
-                        <td style="background:#F1F5F9;" class="text-muted">—</td>
-                        ${tdsFoot}
-                        <td class="fw-bold text-dark" style="background:#E2E8F0; border-left:2px solid #94A3B8;">${promGlobal}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    `;
+        const filas = data.filas || [];
+        const zonas = data.zonas || [];
+        if (!zonas.length || !filas.length) {
+            wrapEl.innerHTML = `<div class="text-center py-4 text-muted small">Sin datos de <strong>${nomP}</strong> por zona en esta semana.</div>`;
+            return;
+        }
+
+        const decs = (DASH_PARAM === 'nho2' || DASH_PARAM === 'nho3') ? 1 : 2;
+        const fmtVal = (v) => (v == null ? '—' : Number(v).toFixed(decs));
+        const fmtIdeal = (lo, hi) => {
+            if (lo == null && hi == null) return '<span class="text-muted">—</span>';
+            return `<span class="badge bg-light text-dark border fw-bold" style="font-size:0.72rem;">${lo != null ? fmtVal(lo) : '—'} – ${hi != null ? fmtVal(hi) : '—'}</span>`;
+        };
+        const renderCeldaZona = (cell, lo, hi, zName) => {
+            if (!cell || cell.val == null) return '<span class="text-muted" style="opacity:0.35;">—</span>';
+            const st = cell.semaforo || 'SIN_IDEAL';
+            const idealTxt = (lo != null || hi != null) ? `${lo ?? '—'}–${hi ?? '—'}` : 'Sin ideal';
+            const blqTxt = (cell.bloques && cell.bloques.length) ? ` · Bloques: ${cell.bloques.join(', ')}` : '';
+            const tip = `${zName} · ${nomP}: ${fmtVal(cell.val)} (${cell.n} lect.${blqTxt}) · Ideal: ${idealTxt} · ${cell.etiqueta || ''}`;
+            return `
+                <span class="cm-cell-pill cm-cell-${st}" title="${tip.replace(/"/g, '&quot;')}">
+                    <span class="sem-dot sem-${st}"></span>
+                    <span>${fmtVal(cell.val)}</span>
+                </span>
+                ${cell.n > 1 ? `<span class="cm-cell-n">${cell.n} lect.</span>` : ''}
+            `;
+        };
+
+        const thZonas = zonas.map(z => `<th class="cm-day-active">${z}</th>`).join('');
+        const bodyRows = filas.map(fl => {
+            const tdsZ = zonas.map(z => {
+                const cell = fl.zonas ? fl.zonas[z] : null;
+                return `<td>${renderCeldaZona(cell, fl.ideal_min, fl.ideal_max, z)}</td>`;
+            }).join('');
+            const promGen = renderCeldaZona(fl.promedio_general, fl.ideal_min, fl.ideal_max, 'General');
+            return `
+                <tr>
+                    <td class="cm-sticky-prod fw-bold text-dark">🌿 ${fl.producto_maestro}</td>
+                    <td>${fmtIdeal(fl.ideal_min, fl.ideal_max)}</td>
+                    ${tdsZ}
+                    <td style="background:#F8FAFC; border-left:2px solid #CBD5E1;">${promGen}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const promZonaMap = data.promedio_zona || {};
+        let totalSum = 0;
+        let totalN = 0;
+        const tdsFoot = zonas.map(z => {
+            const pz = promZonaMap[z];
+            if (pz && pz.val != null && pz.n) {
+                totalSum += pz.val * pz.n;
+                totalN += pz.n;
+                return `<td class="fw-bold text-dark" style="background:#F1F5F9;">${fmtVal(pz.val)}<span class="cm-cell-n">${pz.n} lect.</span></td>`;
+            }
+            return `<td class="text-muted" style="background:#F1F5F9; opacity:0.4;">—</td>`;
+        }).join('');
+        const promGlobal = totalN > 0 ? `${fmtVal(totalSum / totalN)}<span class="cm-cell-n">${totalN} lect.</span>` : '—';
+
+        wrapEl.innerHTML = `
+            <div class="cond-mat-wrap">
+                <table class="cond-mat-table">
+                    <thead>
+                        <tr>
+                            <th class="cm-sticky-prod">Producto Maestro</th>
+                            <th>Ideal</th>
+                            ${thZonas}
+                            <th class="cm-col-prom">Prom. Gral</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bodyRows}
+                        <tr style="border-top:2px solid #94A3B8;">
+                            <td class="cm-sticky-prod fw-bold text-dark" style="background:#F1F5F9;">📊 Promedio por Zona</td>
+                            <td style="background:#F1F5F9;" class="text-muted">—</td>
+                            ${tdsFoot}
+                            <td class="fw-bold text-dark" style="background:#E2E8F0; border-left:2px solid #94A3B8;">${promGlobal}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        `;
+    } catch (e) {
+        wrapEl.innerHTML = '<div class="text-center py-3 text-danger small">Error cargando tabla por zona.</div>';
+    }
 }
 
 function renderizarBulletHidrico(b) {
@@ -8381,6 +8428,15 @@ function agregarFilaLoteGoteros(cantidad = 1, enfocarNueva = false) {
                 </select>
             </td>
             <td>
+                <select class="form-select form-select-sm fw-bold" data-col="tiempo_riego_min"
+                        title="Tiempo de pase de riego (7 min o 10 min)"
+                        onchange="actualizarContadorLoteGoteros()">
+                    <option value="">—</option>
+                    <option value="7">⏱️ 7m</option>
+                    <option value="10">⏱️ 10m</option>
+                </select>
+            </td>
+            <td>
                 <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
                        data-col="aforo_ini" title="Aforo Inicio (L/h)"
                        oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
@@ -8661,6 +8717,7 @@ function recolectorFilasLoteGoteros() {
         const blq = (tr.querySelector('[data-col="bloque"]')?.value || '').trim().toUpperCase().replace(/^BLQ?\s*/, '');
         const cama = (tr.querySelector('[data-col="cama"]')?.value || '').trim();
         const tg = (tr.querySelector('[data-col="tipo_gotero"]')?.value || '').trim();
+        const tPase = (tr.querySelector('[data-col="tiempo_riego_min"]')?.value || '').trim();
         const aforoIni = (tr.querySelector('[data-col="aforo_ini"]')?.value || '').trim();
         const aforoMed = (tr.querySelector('[data-col="aforo_med"]')?.value || '').trim();
         const aforoFin = (tr.querySelector('[data-col="aforo_fin"]')?.value || '').trim();
@@ -8684,6 +8741,7 @@ function recolectorFilasLoteGoteros() {
             variedad: tr.dataset.variedad || '',
             edad_semanas: tr.dataset.edad || '',
             tipo_gotero: tg,
+            tiempo_riego_min: tPase,
             aforo, aforo_inicio: aforoIni, aforo_medio: aforoMed, aforo_final: aforoFin,
             ce, ce_inicio: ceIni, ce_medio: ceMed, ce_final: ceFin,
             ph, ph_inicio: phIni, ph_medio: phMed, ph_final: phFin,

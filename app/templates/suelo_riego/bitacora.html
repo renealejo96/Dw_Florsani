@@ -576,6 +576,7 @@ async function cargarBitacora(page = 1) {
                 const fotoBtn = r.foto_url ? `<button type="button" onclick="abrirModalFotoBitacora(${r.id})" class="badge bg-info text-dark border-0 ms-1" style="cursor:pointer;" title="Ver foto de evidencia">📷 Foto</button>` : '';
                 const goteroLblMap = { KATIFH: 'Katifh', HIDROGOLD: 'Hidrogold', DRIMED: 'Drimed' };
                 const goteroTxt = r.tipo_gotero ? `<br><span class="badge bg-primary-subtle text-primary border border-primary-subtle mt-1">${goteroLblMap[r.tipo_gotero] || r.tipo_gotero}</span>` : '';
+                const paseTxt = r.tiempo_riego_min ? ` <span class="badge bg-success-subtle text-success border border-success-subtle mt-1">⏱️ ${r.tiempo_riego_min} min</span>` : '';
                 const aforoPts = (r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null)
                     ? `<br><small class="text-muted" style="font-size:0.7rem;">Af: ${r.aforo_inicio ?? '—'} · ${r.aforo_medio ?? '—'} · ${r.aforo_final ?? '—'}</small>`
                     : '';
@@ -592,7 +593,7 @@ async function cargarBitacora(page = 1) {
                         <td><strong>${r.codigo_bloque}</strong><br><small class="text-muted">${r.zona || '-'}</small></td>
                         <td><span class="fw-semibold">${r.producto_maestro || '-'}</span><br><small class="text-muted">${r.variedad || ''}</small></td>
                         <td class="text-center">${r.edad_semanas ?? '-'}</td>
-                        <td><span class="badge bg-light text-dark border">${r.tipo_muestra || '-'}</span>${goteroTxt}${aforoTxt}</td>
+                        <td><span class="badge bg-light text-dark border">${r.tipo_muestra || '-'}</span>${paseTxt}${goteroTxt}${aforoTxt}</td>
                         <td class="text-end fw-bold">${r.ce != null ? Number(r.ce).toFixed(2) : '-'}${cePts}</td>
                         <td class="text-end">${r.ph != null ? Number(r.ph).toFixed(2) : '-'}${phPts}</td>
                         <td class="text-end">${r.nho2 != null ? Number(r.nho2).toFixed(1) : '-'}</td>
@@ -681,6 +682,16 @@ function abrirModalEditar(id) {
                         <option value="SONDA" ${r.tipo_muestra === 'SONDA' ? 'selected' : ''}>SONDA</option>
                         <option value="GOTEROS" ${r.tipo_muestra === 'GOTEROS' ? 'selected' : ''}>GOTEROS</option>
                         <option value="PRUEBA_BALDE" ${r.tipo_muestra === 'PRUEBA_BALDE' ? 'selected' : ''}>PRUEBA_BALDE</option>
+                    </select>
+                </div>
+
+                <!-- Selector de Tiempo de Pase (7 / 10 min) para GOTEROS y PRUEBA_BALDE -->
+                <div id="ed-pase-box" class="col-12 ${(r.tipo_muestra === 'GOTEROS' || r.tipo_muestra === 'PRUEBA_BALDE') ? '' : 'd-none'}">
+                    <label class="form-label small fw-bold text-success mb-1">⏱️ Tiempo de Pase (Goteros / Prueba de Balde)</label>
+                    <select class="form-select form-select-sm fw-bold border-success" id="ed-tiempo-riego">
+                        <option value="" ${!r.tiempo_riego_min ? 'selected' : ''}>— Sin pase asignado —</option>
+                        <option value="7" ${Number(r.tiempo_riego_min) === 7 ? 'selected' : ''}>⏱️ 7 minutos</option>
+                        <option value="10" ${Number(r.tiempo_riego_min) === 10 ? 'selected' : ''}>⏱️ 10 minutos</option>
                     </select>
                 </div>
 
@@ -881,8 +892,11 @@ function abrirModalEditar(id) {
 }
 
 function toggleModalGoterosFields() {
-    const esGot = document.getElementById('ed-muestra')?.value === 'GOTEROS';
+    const valM = document.getElementById('ed-muestra')?.value;
+    const esGot = valM === 'GOTEROS';
+    const esGotOBalde = (valM === 'GOTEROS' || valM === 'PRUEBA_BALDE');
     document.getElementById('ed-goteros-box')?.classList.toggle('d-none', !esGot);
+    document.getElementById('ed-pase-box')?.classList.toggle('d-none', !esGotOBalde);
 }
 
 function recalcModalGoteros(param) {
@@ -945,6 +959,7 @@ async function guardarEdicionBitacora() {
             aforo_medio: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo-med')?.value || '') : '',
             aforo_final: tmVal === 'GOTEROS' ? (document.getElementById('ed-aforo-fin')?.value || '') : '',
             tipo_gotero: tmVal === 'GOTEROS' ? (document.getElementById('ed-tipo-gotero')?.value || '') : '',
+            tiempo_riego_min: (tmVal === 'GOTEROS' || tmVal === 'PRUEBA_BALDE') ? (document.getElementById('ed-tiempo-riego')?.value || '') : '',
             producto_maestro: document.getElementById('ed-pm').value,
             variedad: document.getElementById('ed-var').value,
             edad_semanas: document.getElementById('ed-edad').value,

@@ -440,7 +440,7 @@ def api_guardar_conductividad():
     aforo_medio = parse_float(data.get('aforo_medio'))
     aforo_final = parse_float(data.get('aforo_final'))
     tipo_gotero = normalizar_tipo_gotero(data.get('tipo_gotero'))
-    tiempo_riego_min = parse_int(data.get('tiempo_riego_min')) if tipo_muestra == 'PRUEBA_BALDE' else None
+    tiempo_riego_min = parse_int(data.get('tiempo_riego_min')) if tipo_muestra in ('GOTEROS', 'PRUEBA_BALDE') else None
     obs = str(data.get('observaciones') or '').strip() or None
 
     if tipo_muestra == 'GOTEROS':
@@ -599,7 +599,7 @@ def api_guardar_conductividades_lote():
         aforo_medio = parse_float(row.get('aforo_medio'))
         aforo_final = parse_float(row.get('aforo_final'))
         tipo_gotero = normalizar_tipo_gotero(row.get('tipo_gotero'))
-        tiempo_riego_min = parse_int(row.get('tiempo_riego_min')) if tipo_muestra == 'PRUEBA_BALDE' else None
+        tiempo_riego_min = parse_int(row.get('tiempo_riego_min')) if tipo_muestra in ('GOTEROS', 'PRUEBA_BALDE') else None
 
         if tipo_muestra == 'GOTEROS':
             ce_p = calcular_promedio_tres_puntos(ce_inicio, ce_medio, ce_final)
@@ -2807,22 +2807,26 @@ def api_conductividades_goteros_vs_balde():
             return m2.group(1).strip()
         return 'SIN_TECNICO'
 
-    def _extraer_tiempo_balde(rec):
+    def _extraer_tiempo_pase(rec):
         if rec.tiempo_riego_min is not None:
             return int(rec.tiempo_riego_min)
-        m_t = _re.search(r'\b(7|10)\s*MIN', f'{rec.punto_muestreo or ""} {rec.observaciones or ""}'.upper())
-        return int(m_t.group(1)) if m_t else None
+        txt_ref = f'{rec.punto_muestreo or ""} {rec.observaciones or ""}'.upper()
+        m_t = _re.search(r'(?:PASE\s*|\b)(10|7)\s*(?:MIN|M\b)', txt_ref)
+        if m_t:
+            return int(m_t.group(1))
+        # Si en observaciones escribieron solo "7" o "10" o "pase 7" / "pase 10"
+        m_p = _re.search(r'(?:^|\bPASE\s+|\s)(10|7)(?:\s|$)', txt_ref)
+        return int(m_p.group(1)) if m_p else None
 
     # Pre-recolectar qué bloques fueron asociados específicamente al pase solicitado (7 min / 10 min)
     bloques_pase_por_tec = defaultdict(set)
     pases_disponibles = set()
     for r in rows:
-        if (r.tipo_muestra or '').strip().upper() != 'PRUEBA_BALDE':
-            continue
-        t_m = _extraer_tiempo_balde(r)
+        tm_r = (r.tipo_muestra or '').strip().upper()
+        t_m = _extraer_tiempo_pase(r)
         if t_m is not None:
             pases_disponibles.add(t_m)
-        if pase_min is not None and t_m == pase_min:
+        if tm_r == 'PRUEBA_BALDE' and pase_min is not None and t_m == pase_min:
             tec_r = _resolver_tecnico(r)
             cod_r = normalizar_codigo_bloque(r.codigo_bloque)
             if cod_r:
@@ -2834,16 +2838,24 @@ def api_conductividades_goteros_vs_balde():
         tec = _resolver_tecnico(r)
 
         if tm == 'PRUEBA_BALDE':
-            t_min = _extraer_tiempo_balde(r)
+            t_min = _extraer_tiempo_pase(r)
             if pase_min is not None and t_min != pase_min:
                 continue
         elif tm == 'GOTEROS':
             if pms_sel and (r.producto_maestro or '').strip().upper() not in pms_sel:
                 continue
-            # Si se segmenta por pase (7 o 10 min) y ese técnico tiene bloques específicos en ese pase, filtrar sus goteros a esos bloques
-            if pase_min is not None and bloques_pase_por_tec.get(tec):
-                cod_g = normalizar_codigo_bloque(r.codigo_bloque)
-                if cod_g not in bloques_pase_por_tec[tec]:
+            if pase_min is not None:
+                t_g = _extraer_tiempo_pase(r)
+                if t_g is not None:
+                    # El registro de Gotero tiene tiempo de pase explícito (columna o obs): filtrar directo
+                    if t_g != pase_min:
+                        continue
+                elif bloques_pase_por_tec.get(tec):
+                    cod_g = normalizar_codigo_bloque(r.codigo_bloque)
+                    if cod_g not in bloques_pase_por_tec[tec]:
+                        continue
+                else:
+                    # Sin pase asignado y sin bloques en ese pase
                     continue
 
         bucket = por_tec.setdefault(tec, {
@@ -2868,7 +2880,7 @@ def api_conductividades_goteros_vs_balde():
                 bucket['got_bloques'].add(str(r.codigo_bloque))
         elif tm == 'PRUEBA_BALDE':
             # Deduplicar por medición (fecha, tiempo, ce, ph) ya que una misma prueba se aplica a varios bloques del técnico
-            t_min = _extraer_tiempo_balde(r)
+            t_min = _extraer_tiempo_pase(r)
             ce_r = round(float(r.ce), 3) if r.ce is not None else None
             ph_r = round(float(r.ph), 3) if r.ph is not None else None
             dedup_key = (r.fecha, t_min, ce_r, ph_r)
@@ -2926,6 +2938,149 @@ def api_conductividades_goteros_vs_balde():
         'semana_activa': semana_activa,
         'semanas_disponibles': semanas_disp[:30],
         'tecnicos': tecnicos_out,
+    })
+
+
+@suelo_riego_bp.route('/api/conductividades/matriz-zonas')
+@login_required
+def api_conductividades_matriz_zonas():
+    """
+    Tabla matriz semanal Producto Maestro (filas) × Zonas (columnas) con semáforo vs ideales.
+    Navegable semana a semana (por defecto muestra la última semana con datos).
+    """
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    param = (request.args.get('parametro') or 'ce').strip().lower()
+    if param not in ('ce', 'ph', 'nho2', 'nho3'):
+        param = 'ce'
+
+    tm_raw = (request.args.get('tipo_muestra') or 'TODOS').strip()
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    semana_req = (request.args.get('semana') or '').strip()
+    edad_min = parse_int(request.args.get('edad_min'))
+    edad_max = parse_int(request.args.get('edad_max'))
+
+    tms_sel = [t.strip().upper() for t in tm_raw.split(',') if t.strip() and t.strip().upper() != 'TODOS']
+
+    col_param = getattr(SueloLecturaConductividad, param)
+    q_base = SueloLecturaConductividad.query.filter(col_param.isnot(None))
+    if tms_sel:
+        q_base = q_base.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if zona and zona != 'TODAS':
+        q_base = q_base.filter(SueloLecturaConductividad.zona == zona)
+    if edad_min is not None:
+        q_base = q_base.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
+    if edad_max is not None:
+        q_base = q_base.filter(SueloLecturaConductividad.edad_semanas <= edad_max)
+
+    sems_rows = (
+        q_base.with_entities(SueloLecturaConductividad.semana)
+        .distinct()
+        .order_by(SueloLecturaConductividad.semana.desc())
+        .all()
+    )
+    semanas_disp = [s[0] for s in sems_rows if s[0]]
+    if not semanas_disp:
+        return jsonify({
+            'ok': True,
+            'parametro': param,
+            'semana_activa': semana_req or '',
+            'semanas_disponibles': [],
+            'zonas': [],
+            'filas': [],
+            'promedio_zona': {},
+        })
+
+    semana_activa = semana_req if (semana_req and semana_req in semanas_disp) else semanas_disp[0]
+    rows = q_base.filter(SueloLecturaConductividad.semana == semana_activa).all()
+    ideales = SueloIdealConductividad.query.filter_by(activo=True).all()
+
+    zp_map = defaultdict(lambda: defaultdict(list))
+    zp_bloques = defaultdict(lambda: defaultdict(set))
+    pm_all_vals = defaultdict(list)
+    pm_edades = defaultdict(list)
+    pm_tipos = defaultdict(list)
+    zona_all_vals = defaultdict(list)
+    prods_set = set()
+
+    for r in rows:
+        v = getattr(r, param, None)
+        if v is None:
+            continue
+        vf = float(v)
+        z_lbl = (r.zona or 'SIN ZONA').strip().upper()
+        pm_lbl = (r.producto_maestro or 'SIN PRODUCTO').strip().upper()
+        zp_map[z_lbl][pm_lbl].append(vf)
+        if r.codigo_bloque:
+            zp_bloques[z_lbl][pm_lbl].add(str(r.codigo_bloque))
+        pm_all_vals[pm_lbl].append(vf)
+        zona_all_vals[z_lbl].append(vf)
+        if r.edad_semanas is not None:
+            pm_edades[pm_lbl].append(int(r.edad_semanas))
+        if r.tipo_muestra:
+            pm_tipos[pm_lbl].append(r.tipo_muestra)
+        prods_set.add(pm_lbl)
+
+    zonas_ord = sorted(zp_map.keys())
+    prods_ord = sorted(prods_set)
+
+    filas_tabla = []
+    for pm in prods_ord:
+        edad_ref = int(round(sum(pm_edades[pm]) / len(pm_edades[pm]))) if pm_edades[pm] else None
+        tm_ref = tms_sel[0] if len(tms_sel) == 1 else (pm_tipos[pm][0] if pm_tipos[pm] else 'SONDA')
+        ideal_row = buscar_ideal_aplicable(pm, tm_ref, edad_ref, ideales)
+        vmin = getattr(ideal_row, f'{param}_min', None) if ideal_row else None
+        vmax = getattr(ideal_row, f'{param}_max', None) if ideal_row else None
+
+        celdas = {}
+        for z in zonas_ord:
+            vals_z = zp_map[z].get(pm)
+            if not vals_z:
+                celdas[z] = None
+                continue
+            avg_z = round(sum(vals_z) / len(vals_z), 2)
+            ev = _evaluar_semaforo_conductividad(avg_z, vmin, vmax, param=param)
+            celdas[z] = {
+                'val': avg_z,
+                'n': len(vals_z),
+                'bloques': sorted(zp_bloques[z].get(pm, set())),
+                'semaforo': ev['estado'],
+                'etiqueta': ev['etiqueta'],
+            }
+
+        all_v = pm_all_vals[pm]
+        avg_all = round(sum(all_v) / len(all_v), 2) if all_v else None
+        ev_all = _evaluar_semaforo_conductividad(avg_all, vmin, vmax, param=param)
+        filas_tabla.append({
+            'producto_maestro': pm,
+            'ideal_min': vmin,
+            'ideal_max': vmax,
+            'zonas': celdas,
+            'promedio_general': {
+                'val': avg_all,
+                'n': len(all_v),
+                'semaforo': ev_all['estado'],
+                'etiqueta': ev_all['etiqueta'],
+            },
+        })
+
+    prom_por_zona = {
+        z: {
+            'val': round(sum(zona_all_vals[z]) / len(zona_all_vals[z]), 2) if zona_all_vals[z] else None,
+            'n': len(zona_all_vals[z]),
+        }
+        for z in zonas_ord
+    }
+
+    return jsonify({
+        'ok': True,
+        'parametro': param,
+        'semana_activa': semana_activa,
+        'semanas_disponibles': semanas_disp[:40],
+        'zonas': zonas_ord,
+        'filas': filas_tabla,
+        'promedio_zona': prom_por_zona,
     })
 
 
