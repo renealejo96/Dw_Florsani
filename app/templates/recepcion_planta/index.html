@@ -7889,6 +7889,8 @@
                         semana: semR,
                         responsable: r.responsable || "",
                         responsable_descargue: r.responsable_descargue || r.responsable || "",
+                        subido_por: r.responsable_descargue || r.responsable || "",
+                        creado_en: r.creado_en || "",
                         estado_flujo: r.estado_flujo || "COMPLETADA",
                         recepciones: [],
                         ids: [],
@@ -8124,6 +8126,7 @@
                                     <div style="font-size: 11.5px; color: #15803D; font-weight: 700; margin-top: 4px;">
                                         📦 ${f.total_plantas.toLocaleString()} plantas · ${f.total_contenedores} bandejas/gavetas
                                     </div>
+                                    ${f.subido_por ? `<div style="font-size: 10.5px; color: #64748B; margin-top: 4px;">👤 Subido por: <strong style="color: #475569;">${f.subido_por}</strong>${f.creado_en ? ` · ${f.creado_en}` : ''}</div>` : ''}
                                     ${f.tiene_novedades ? `<div style="font-size: 11px; color: #D97706; font-weight: 700; margin-top: 4px;">⚠️ Novedad reportada</div>` : ''}
                                 </div>
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px solid #F1F5F9; padding-top: 10px; flex-wrap: wrap;">

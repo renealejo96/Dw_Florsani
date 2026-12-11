@@ -137,15 +137,15 @@
     <div class="bt-segment-grid">
         <button type="button" class="bt-seg-btn" id="seg-CONDUCTIVIDADES" onclick="cambiarTipoBitacora('CONDUCTIVIDADES')">
             <span>⚡ Conductividades <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">CE · pH · NHO2 · NHO3</small></span>
-            <span class="badge bg-warning text-dark fs-6" id="cnt-CONDUCTIVIDADES">...</span>
+            <span class="badge bg-warning text-dark" style="font-size:0.78rem; white-space:nowrap;" id="cnt-CONDUCTIVIDADES">...</span>
         </button>
         <button type="button" class="bt-seg-btn" id="seg-TENSIOMETROS" onclick="cambiarTipoBitacora('TENSIOMETROS')">
             <span>💧 Tensiometría <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">15 · 20 · 40 · 60 cm</small></span>
-            <span class="badge bg-info text-dark fs-6" id="cnt-TENSIOMETROS">...</span>
+            <span class="badge bg-info text-dark" style="font-size:0.78rem; white-space:nowrap;" id="cnt-TENSIOMETROS">...</span>
         </button>
         <button type="button" class="bt-seg-btn" id="seg-RIEGOS" onclick="cambiarTipoBitacora('RIEGOS')">
             <span>💦 Riegos (mm) <small class="d-block fw-normal text-muted" style="font-size:0.74rem;">Minutos Goteo · Caminos · Balance</small></span>
-            <span class="badge bg-success fs-6" id="cnt-RIEGOS">...</span>
+            <span class="badge bg-success" style="font-size:0.78rem; white-space:nowrap;" id="cnt-RIEGOS">...</span>
         </button>
     </div>
 
@@ -482,9 +482,9 @@ async function cargarFiltrosBitacora() {
     const d = await fetch(`/suelo-riego/api/bitacora/filtros?tipo=${encodeURIComponent(btTipo)}`).then(r => r.json());
     if (!d.ok) return;
     if (d.conteos) {
-        document.getElementById('cnt-CONDUCTIVIDADES').textContent = (d.conteos.conductividades || 0).toLocaleString('es-EC');
-        document.getElementById('cnt-TENSIOMETROS').textContent = (d.conteos.tensiometros || 0).toLocaleString('es-EC');
-        document.getElementById('cnt-RIEGOS').textContent = (d.conteos.riegos || 0).toLocaleString('es-EC');
+        document.getElementById('cnt-CONDUCTIVIDADES').textContent = `${(d.conteos.conductividades || 0).toLocaleString('es-EC')} registros`;
+        document.getElementById('cnt-TENSIOMETROS').textContent = `${(d.conteos.tensiometros || 0).toLocaleString('es-EC')} registros`;
+        document.getElementById('cnt-RIEGOS').textContent = `${(d.conteos.riegos || 0).toLocaleString('es-EC')} registros`;
     }
 
     document.getElementById('dl-semanas').innerHTML = (d.semanas || []).map(s => `<option value="${s}">`).join('');

@@ -296,6 +296,7 @@ def serializar_recepcion(guia: RecepcionGuia) -> dict:
         'semana': guia.semana or calcular_semana_comercial(fecha_val),
         'responsable': guia.responsable,
         'responsable_descargue': guia.responsable_descargue or '',
+        'creado_en': guia.creado_en.strftime('%d/%m/%Y %H:%M') if guia.creado_en else '',
         'tiene_novedades_descargue': bool(guia.tiene_novedades_descargue),
         'observaciones_descargue': guia.observaciones_descargue or '',
         'producto_maestro': guia.producto_maestro,
@@ -882,7 +883,7 @@ def api_guardar_recepcion():
                 if fecha_factura:
                     guia.fecha_factura = fecha_factura[:120]
                 guia.observaciones_generales = observaciones_generales
-                if responsable_descargue:
+                if responsable_descargue and not guia.responsable_descargue:
                     guia.responsable_descargue = responsable_descargue
                 guia.tiene_novedades_descargue = nov_descargue_pm
                 guia.observaciones_descargue = obs_descargue_pm
