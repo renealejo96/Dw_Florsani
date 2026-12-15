@@ -78,6 +78,16 @@ def obtener_filtros_bitacora(tipo: str) -> dict:
         variedades = [r[0] for r in db.session.execute(text(
             "SELECT DISTINCT variedad FROM suelo_lectura_conductividad WHERE variedad IS NOT NULL AND variedad <> '' ORDER BY 1"
         )).all()]
+        tecnicos_balde_set = set()
+        try:
+            from app.modules.suelo_riego.services.suelo_service import obtener_catalogo_bloques
+            for b in obtener_catalogo_bloques(finca_id=0):
+                tr = str(b.get('tecnico_riego') or '').strip().upper()
+                if tr:
+                    tecnicos_balde_set.add(tr)
+        except Exception:
+            pass
+        tecnicos_balde = sorted(tecnicos_balde_set)
     elif t == 'TENSIOMETROS':
         sems = [r[0] for r in db.session.execute(text(
             "SELECT DISTINCT semana FROM suelo_lectura_tensiometro WHERE profundidad_cm IN (15,20,40,60) AND semana IS NOT NULL AND semana <> '' ORDER BY 1 DESC"
@@ -117,6 +127,7 @@ def obtener_filtros_bitacora(tipo: str) -> dict:
         'bloques': bloques,
         'cultivos': cultivos,
         'variedades': variedades,
+        'tecnicos_balde': tecnicos_balde if t == 'CONDUCTIVIDADES' else [],
     }
 
 
@@ -149,6 +160,26 @@ def listar_bitacora(tipo: str, args: dict) -> dict:
             q = q.filter(func.upper(SueloLecturaConductividad.variedad) == variedad.upper())
         if tipo_muestra and tipo_muestra != 'TODOS':
             q = q.filter(func.upper(SueloLecturaConductividad.tipo_muestra) == tipo_muestra)
+        tecnico_balde = (args.get('tecnico_balde') or '').strip()
+        if tecnico_balde and tecnico_balde.upper() != 'TODOS':
+            tec_u = tecnico_balde.upper()
+            blqs_tec = []
+            try:
+                from app.modules.suelo_riego.services.suelo_service import obtener_catalogo_bloques, normalizar_codigo_bloque
+                for b in obtener_catalogo_bloques(finca_id=0):
+                    if str(b.get('tecnico_riego') or '').strip().upper() == tec_u:
+                        cod = normalizar_codigo_bloque(b.get('codigo_bloque'))
+                        if cod:
+                            blqs_tec.append(cod)
+            except Exception:
+                pass
+            conds_tec = [
+                func.upper(func.trim(SueloLecturaConductividad.responsable)) == tec_u,
+                SueloLecturaConductividad.observaciones.ilike(f'%{tecnico_balde}%'),
+            ]
+            if blqs_tec:
+                conds_tec.append(func.upper(func.trim(SueloLecturaConductividad.codigo_bloque)).in_(blqs_tec))
+            q = q.filter(or_(*conds_tec))
         if origen and origen.upper() != 'TODOS':
             q = q.filter(SueloLecturaConductividad.origen == origen.upper())
         if fecha_desde:

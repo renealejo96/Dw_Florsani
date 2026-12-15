@@ -195,11 +195,19 @@
             <!-- Específico Conductividades: Muestra -->
             <div class="col-6 col-md-2" id="wrap-bt-muestra">
                 <label class="form-label small fw-bold mb-1">Tipo Muestra</label>
-                <select class="form-select form-select-sm" id="bt-muestra" onchange="cargarBitacora(1)">
+                <select class="form-select form-select-sm" id="bt-muestra" onchange="onCambioMuestraBitacora(); cargarBitacora(1)">
                     <option value="TODOS">Todas</option>
                     <option value="SONDA">SONDA</option>
                     <option value="GOTEROS">GOTEROS</option>
                     <option value="PRUEBA_BALDE">PRUEBA_BALDE</option>
+                </select>
+            </div>
+
+            <!-- Específico Prueba de Balde: Técnico / Cuarto de Bombeo -->
+            <div class="col-6 col-md-2 d-none" id="wrap-bt-tecnico-balde">
+                <label class="form-label small fw-bold mb-1">Técnico / Cuarto</label>
+                <select class="form-select form-select-sm fw-semibold" id="bt-tecnico-balde" onchange="cargarBitacora(1)">
+                    <option value="TODOS">Todos los Técnicos</option>
                 </select>
             </div>
 
@@ -472,6 +480,9 @@ function limpiarFiltrosBitacora(recargar = true) {
     document.getElementById('bt-zona').value = 'TODAS';
     document.getElementById('bt-cultivo').value = 'TODOS';
     document.getElementById('bt-muestra').value = 'TODOS';
+    const selTec = document.getElementById('bt-tecnico-balde');
+    if (selTec) selTec.value = 'TODOS';
+    onCambioMuestraBitacora();
     document.getElementById('bt-prof').value = '';
     document.getElementById('bt-tipo-riego').value = 'TODOS';
     document.getElementById('bt-origen').value = 'TODOS';
@@ -495,6 +506,21 @@ async function cargarFiltrosBitacora() {
     selZ.innerHTML = '<option value="TODAS">Todas</option>' + (d.zonas || []).map(z => `<option value="${z}">${z}</option>`).join('');
     const selC = document.getElementById('bt-cultivo');
     selC.innerHTML = '<option value="TODOS">Todos</option>' + (d.cultivos || []).map(c => `<option value="${c}">${c}</option>`).join('');
+    const selT = document.getElementById('bt-tecnico-balde');
+    if (selT) {
+        selT.innerHTML = '<option value="TODOS">Todos los Técnicos</option>' + (d.tecnicos_balde || []).map(t => `<option value="${t}">${t}</option>`).join('');
+    }
+    onCambioMuestraBitacora();
+}
+
+function onCambioMuestraBitacora() {
+    const wrap = document.getElementById('wrap-bt-tecnico-balde');
+    const selM = document.getElementById('bt-muestra');
+    const selT = document.getElementById('bt-tecnico-balde');
+    if (!wrap || !selM) return;
+    const esBalde = (btTipo === 'CONDUCTIVIDADES' && selM.value === 'PRUEBA_BALDE');
+    wrap.classList.toggle('d-none', !esBalde);
+    if (!esBalde && selT) selT.value = 'TODOS';
 }
 
 function _buildBtParams(page) {
@@ -505,7 +531,7 @@ function _buildBtParams(page) {
     const pairs = [
         ['q', 'bt-q'], ['semana', 'bt-semana'], ['bloque', 'bt-bloque'],
         ['zona', 'bt-zona'], ['cultivo', 'bt-cultivo'], ['variedad', 'bt-variedad'],
-        ['tipo_muestra', 'bt-muestra'], ['profundidad_cm', 'bt-prof'],
+        ['tipo_muestra', 'bt-muestra'], ['tecnico_balde', 'bt-tecnico-balde'], ['profundidad_cm', 'bt-prof'],
         ['tipo_riego', 'bt-tipo-riego'], ['origen', 'bt-origen'],
         ['fecha_desde', 'bt-desde'], ['fecha_hasta', 'bt-hasta'],
     ];

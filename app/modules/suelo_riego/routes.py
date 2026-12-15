@@ -1318,12 +1318,12 @@ def api_dashboard():
     param = (request.args.get('parametro') or ('tension_kpa' if modo == 'TENSIOMETROS' else 'ce')).strip().lower()
     tipo_muestra = (request.args.get('tipo_muestra') or 'TODOS').strip().upper()
     zona = (request.args.get('zona') or 'TODAS').strip()
+    bloque_f = (request.args.get('codigo_bloque') or 'TODOS').strip().upper()
     edad_min = parse_int(request.args.get('edad_min'))
     edad_max = parse_int(request.args.get('edad_max'))
     ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
 
     if modo == 'TENSIOMETROS':
-        bloque_f = (request.args.get('codigo_bloque') or 'TODOS').strip().upper()
         prof_raw = (request.args.get('profundidad_cm') or '').strip()
         profs_sel = [
             parse_int(t)
@@ -1663,13 +1663,28 @@ def api_dashboard():
         if t.strip() and t.strip().upper() != 'TODOS'
     ]
 
+    sems_limit = None
+    if ultimas > 0:
+        sems_top = (
+            db.session.query(SueloLecturaConductividad.semana)
+            .group_by(SueloLecturaConductividad.semana)
+            .order_by(func.max(SueloLecturaConductividad.anio).desc(), func.max(SueloLecturaConductividad.semana_num).desc())
+            .limit(ultimas)
+            .all()
+        )
+        sems_limit = [r[0] for r in sems_top if r[0]]
+
     q = SueloLecturaConductividad.query
+    if sems_limit:
+        q = q.filter(SueloLecturaConductividad.semana.in_(sems_limit))
     if pms_sel:
         q = q.filter(SueloLecturaConductividad.producto_maestro.in_(pms_sel))
     if tms_sel:
         q = q.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if bloque_f and bloque_f != 'TODOS':
+        q = q.filter(func.upper(func.trim(SueloLecturaConductividad.codigo_bloque)) == bloque_f)
     if zona and zona != 'TODAS':
-        q = q.filter(SueloLecturaConductividad.zona == zona)
+        q = q.filter(func.upper(func.trim(SueloLecturaConductividad.zona)) == zona.strip().upper())
     if edad_min is not None:
         q = q.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
     if edad_max is not None:
@@ -1758,10 +1773,16 @@ def api_dashboard():
 
     # Agregación Producto Maestro por Zona (Última Semana y Período)
     q_zp = SueloLecturaConductividad.query
+    if sems_limit:
+        q_zp = q_zp.filter(SueloLecturaConductividad.semana.in_(sems_limit))
+    if pms_sel:
+        q_zp = q_zp.filter(SueloLecturaConductividad.producto_maestro.in_(pms_sel))
     if tms_sel:
         q_zp = q_zp.filter(SueloLecturaConductividad.tipo_muestra.in_(tms_sel))
+    if bloque_f and bloque_f != 'TODOS':
+        q_zp = q_zp.filter(func.upper(func.trim(SueloLecturaConductividad.codigo_bloque)) == bloque_f)
     if zona and zona != 'TODAS':
-        q_zp = q_zp.filter(SueloLecturaConductividad.zona == zona)
+        q_zp = q_zp.filter(func.upper(func.trim(SueloLecturaConductividad.zona)) == zona.strip().upper())
     if edad_min is not None:
         q_zp = q_zp.filter(SueloLecturaConductividad.edad_semanas >= edad_min)
     if edad_max is not None:
@@ -2817,6 +2838,7 @@ def api_conductividades_goteros_vs_balde():
     semana_req = (request.args.get('semana') or '').strip()
     ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
     zona = (request.args.get('zona') or 'TODAS').strip()
+    bloque_f = normalizar_codigo_bloque(request.args.get('codigo_bloque') or 'TODOS') or 'TODOS'
     pm_raw = (request.args.get('producto_maestro') or 'TODOS').strip()
     pase_raw = (request.args.get('pase') or 'TODOS').strip().upper()
     pase_min = parse_int(pase_raw) if pase_raw not in ('', 'TODOS', 'ALL') else None
@@ -2834,8 +2856,10 @@ def api_conductividades_goteros_vs_balde():
     q_base = SueloLecturaConductividad.query.filter(
         SueloLecturaConductividad.tipo_muestra.in_(['GOTEROS', 'PRUEBA_BALDE'])
     )
+    if bloque_f and bloque_f != 'TODOS':
+        q_base = q_base.filter(func.upper(func.trim(SueloLecturaConductividad.codigo_bloque)) == bloque_f)
     if zona and zona != 'TODAS':
-        q_base = q_base.filter(SueloLecturaConductividad.zona == zona)
+        q_base = q_base.filter(func.upper(func.trim(SueloLecturaConductividad.zona)) == zona.strip().upper())
 
     sems_got_rows = (
         SueloLecturaConductividad.query.with_entities(SueloLecturaConductividad.semana)
@@ -3051,6 +3075,7 @@ def api_conductividades_aforos_goteros():
     semana_req = (request.args.get('semana') or '').strip()
     ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
     zona = (request.args.get('zona') or 'TODAS').strip()
+    bloque_f = normalizar_codigo_bloque(request.args.get('codigo_bloque') or 'TODOS') or 'TODOS'
     pm_raw = (request.args.get('producto_maestro') or 'TODOS').strip()
     pase_raw = (request.args.get('pase') or 'TODOS').strip().upper()
     pase_min = parse_int(pase_raw) if pase_raw not in ('', 'TODOS', 'ALL') else None
@@ -4200,3 +4225,208 @@ def exportar_bitacora_excel():
         as_attachment=True,
         download_name=fname,
     )
+
+
+@suelo_riego_bp.route('/api/tensiometros/clima-dia')
+@login_required
+@permission_required('tensiometros')
+def api_tensiometros_clima_dia():
+    """
+    Consulta climática diaria por rango de fechas (o día puntual) para ETo, DPV, Temp Máx y Temp Mín.
+    Para el día en curso (hoy) y días recientes sin cierre en `weather_readings`, consulta en vivo
+    a Davis WeatherLink para reflejar cambios en tiempo real conforme avanza el día.
+    """
+    from datetime import timedelta as _td
+
+    fecha_raw = (request.args.get('fecha') or '').strip()
+    fi_raw = (request.args.get('fecha_inicio') or '').strip()
+    ff_raw = (request.args.get('fecha_fin') or '').strip()
+
+    hoy_ec = get_local_today()
+    if fi_raw or ff_raw:
+        f_ini = parse_fecha(fi_raw) or parse_fecha(ff_raw) or hoy_ec
+        f_fin = parse_fecha(ff_raw) or f_ini
+    elif fecha_raw:
+        f_ini = parse_fecha(fecha_raw) or hoy_ec
+        f_fin = f_ini
+    else:
+        f_ini = hoy_ec
+        f_fin = hoy_ec
+
+    if f_fin < f_ini:
+        f_ini, f_fin = f_fin, f_ini
+
+    # Limitar rango a máximo 45 días para mantener respuesta ágil
+    if (f_fin - f_ini).days > 44:
+        f_ini = f_fin - _td(days=44)
+
+    fechas_lista = []
+    cur = f_ini
+    while cur <= f_fin:
+        fechas_lista.append(cur)
+        cur += _td(days=1)
+
+    finca_st_map = {1: 'finca1', 3: 'finca2', 2: 'finca3'}
+    st_key = finca_st_map.get(_finca_activa(), 'finca1')
+
+    from app.modules.suelo_riego.riegos.service import _resolver_eto_por_fechas
+
+    eto_map = _resolver_eto_por_fechas(fechas_lista, station_key=st_key)
+
+    rows_wr = db.session.execute(
+        text(
+            """
+            SELECT
+                (event_time AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
+                ROUND(MAX(temp_celsius)::numeric, 1)::float AS temp_max,
+                ROUND(MIN(temp_celsius)::numeric, 1)::float AS temp_min,
+                ROUND(AVG(temp_celsius)::numeric, 1)::float AS temp_prom,
+                ROUND(AVG(vpd_kpa)::numeric, 3)::float AS dpv_kpa,
+                ROUND(MAX(vpd_kpa)::numeric, 3)::float AS dpv_max,
+                ROUND(MIN(vpd_kpa)::numeric, 3)::float AS dpv_min,
+                COUNT(*)::int AS n_lecturas
+            FROM weather_readings
+            WHERE station_key = :sk
+              AND (event_time AT TIME ZONE 'America/Guayaquil')::date >= :fi
+              AND (event_time AT TIME ZONE 'America/Guayaquil')::date <= :ff
+            GROUP BY 1
+            """
+        ),
+        {'sk': st_key, 'fi': f_ini, 'ff': f_fin},
+    ).mappings().all()
+    wr_map = {r['fecha_ec']: dict(r) for r in rows_wr if r['fecha_ec']}
+
+    # Consulta en vivo a Davis WeatherLink para HOY (siempre en tiempo real) o días recientes (<= 28d) sin lecturas en BD
+    fechas_live = [
+        f for f in fechas_lista
+        if (f == hoy_ec) or (0 <= (hoy_ec - f).days <= 28 and int((wr_map.get(f) or {}).get('n_lecturas') or 0) == 0)
+    ]
+    live_map = {}
+    if fechas_live:
+        try:
+            from datetime import datetime as _dt, time as _time, timezone as _tz
+            from app.modules.estacion_meteorologica.services.weather_service import get_weatherlink_client
+
+            ecuador_tz = _tz(_td(hours=-5))
+            wl_client, _ = get_weatherlink_client(st_key)
+            if wl_client:
+                dt_ini = _dt.combine(min(fechas_live), _time(0, 0, 0), tzinfo=ecuador_tz)
+                dt_fin = _dt.combine(max(fechas_live), _time(23, 59, 59), tzinfo=ecuador_tz)
+                hist = wl_client.get_historic_data(int(dt_ini.timestamp()), int(dt_fin.timestamp())) or {}
+                recs = hist.get('records') or []
+                por_dia_recs = {f: {'temps': [], 'vpds': [], 'et': 0.0, 'n': 0} for f in fechas_live}
+                for r in recs:
+                    ts = r.get('timestamp')
+                    if not ts:
+                        continue
+                    f_rec = _dt.fromtimestamp(ts, tz=ecuador_tz).date()
+                    if f_rec not in por_dia_recs:
+                        continue
+                    por_dia_recs[f_rec]['n'] += 1
+                    t_raw = r.get('temperature')
+                    if t_raw is not None:
+                        tc = (float(t_raw) - 32.0) * 5.0 / 9.0
+                        por_dia_recs[f_rec]['temps'].append(tc)
+                        h_raw = r.get('humidity')
+                        if h_raw is not None:
+                            vpd_v = wl_client._calculate_vpd(float(t_raw), float(h_raw))
+                            if vpd_v is not None:
+                                por_dia_recs[f_rec]['vpds'].append(float(vpd_v))
+                    et_r = r.get('et_day') or r.get('et_day_mm')
+                    if et_r is not None:
+                        try:
+                            por_dia_recs[f_rec]['et'] = max(por_dia_recs[f_rec]['et'], float(et_r))
+                        except Exception:
+                            pass
+
+                # Si hoy está en la consulta, complementar con condición actual en tiempo real de WeatherLink
+                if hoy_ec in por_dia_recs:
+                    try:
+                        curr = wl_client.get_current_conditions() or {}
+                        c_data = curr.get('data') or curr
+                        if c_data.get('temperature') is not None:
+                            tc_c = (float(c_data['temperature']) - 32.0) * 5.0 / 9.0
+                            por_dia_recs[hoy_ec]['temps'].append(tc_c)
+                            if c_data.get('humidity') is not None:
+                                vpd_c = wl_client._calculate_vpd(float(c_data['temperature']), float(c_data['humidity']))
+                                if vpd_c is not None:
+                                    por_dia_recs[hoy_ec]['vpds'].append(float(vpd_c))
+                            por_dia_recs[hoy_ec]['n'] += 1
+                        et_c = c_data.get('et_day')
+                        if et_c is not None:
+                            # Davis reporta et_day en pulgadas en v2 si no se convirtió; usar solo si es razonable o usar _resolver_eto_por_fechas
+                            pass
+                    except Exception:
+                        pass
+
+                for f_l, info_l in por_dia_recs.items():
+                    if info_l['n'] > 0:
+                        live_map[f_l] = {
+                            'temp_max': round(max(info_l['temps']), 1) if info_l['temps'] else None,
+                            'temp_min': round(min(info_l['temps']), 1) if info_l['temps'] else None,
+                            'temp_prom': round(sum(info_l['temps']) / len(info_l['temps']), 1) if info_l['temps'] else None,
+                            'dpv_kpa': round(sum(info_l['vpds']) / len(info_l['vpds']), 3) if info_l['vpds'] else None,
+                            'n_lecturas': info_l['n'],
+                        }
+        except Exception:
+            pass
+
+    dias_es = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+    dias_out = []
+    etos_sum = 0.0
+    dpvs_all = []
+    tmax_all = []
+    tmin_all = []
+
+    for f_d in fechas_lista:
+        bd = wr_map.get(f_d) or {}
+        lv = live_map.get(f_d) or {}
+
+        # Para hoy, combinar BD + lectura en vivo (tomar el máximo de temp_max, mínimo de temp_min, y datos vivos si existen)
+        if f_d == hoy_ec and lv:
+            tmax = max([v for v in (bd.get('temp_max'), lv.get('temp_max')) if v is not None], default=None)
+            tmin = min([v for v in (bd.get('temp_min'), lv.get('temp_min')) if v is not None], default=None)
+            dpv = lv.get('dpv_kpa') if lv.get('dpv_kpa') is not None else bd.get('dpv_kpa')
+            n_lec = max(int(bd.get('n_lecturas') or 0), int(lv.get('n_lecturas') or 0))
+            en_vivo = True
+        else:
+            tmax = bd.get('temp_max') if bd.get('temp_max') is not None else lv.get('temp_max')
+            tmin = bd.get('temp_min') if bd.get('temp_min') is not None else lv.get('temp_min')
+            dpv = bd.get('dpv_kpa') if bd.get('dpv_kpa') is not None else lv.get('dpv_kpa')
+            n_lec = int(bd.get('n_lecturas') or 0) or int(lv.get('n_lecturas') or 0)
+            en_vivo = bool(lv and not bd)
+
+        eto_v = round(float(eto_map.get(f_d, 0.0) or 0.0), 2)
+        etos_sum += eto_v
+        if dpv is not None:
+            dpvs_all.append(float(dpv))
+        if tmax is not None:
+            tmax_all.append(float(tmax))
+        if tmin is not None:
+            tmin_all.append(float(tmin))
+
+        dias_out.append({
+            'fecha': f_d.isoformat(),
+            'dia_semana': dias_es[f_d.weekday()],
+            'eto_mm': eto_v,
+            'dpv_kpa': dpv,
+            'temp_max': tmax,
+            'temp_min': tmin,
+            'n_lecturas': n_lec,
+            'en_vivo': en_vivo,
+        })
+
+    return jsonify({
+        'ok': True,
+        'fecha_inicio': f_ini.isoformat(),
+        'fecha_fin': f_fin.isoformat(),
+        'station_key': st_key,
+        'dias': dias_out,
+        'resumen': {
+            'total_dias': len(dias_out),
+            'eto_total_mm': round(etos_sum, 2),
+            'dpv_prom_kpa': round(sum(dpvs_all) / len(dpvs_all), 3) if dpvs_all else None,
+            'temp_max_periodo': round(max(tmax_all), 1) if tmax_all else None,
+            'temp_min_periodo': round(min(tmin_all), 1) if tmin_all else None,
+        },
+    })

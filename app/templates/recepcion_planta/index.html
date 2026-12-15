@@ -7596,6 +7596,37 @@
             contenedor.innerHTML = html;
         }
 
+        async function _comprimirImagenesParaPdf(rootEl) {
+            const imgs = Array.from(rootEl.querySelectorAll("img"));
+            await Promise.all(imgs.map(img => new Promise(res => {
+                const src = img.getAttribute("src") || "";
+                if (!src || src.startsWith("data:image/svg")) { res(); return; }
+                const tmp = new Image();
+                tmp.crossOrigin = "anonymous";
+                const timer = setTimeout(res, 4000);
+                tmp.onload = () => {
+                    clearTimeout(timer);
+                    try {
+                        const maxW = 540;
+                        const w = tmp.naturalWidth || tmp.width || 0;
+                        const h = tmp.naturalHeight || tmp.height || 0;
+                        if (w > maxW && h > 0) {
+                            const nh = Math.round((h * maxW) / w);
+                            const cv = document.createElement("canvas");
+                            cv.width = maxW;
+                            cv.height = nh;
+                            const ctx = cv.getContext("2d");
+                            ctx.drawImage(tmp, 0, 0, maxW, nh);
+                            img.src = cv.toDataURL("image/jpeg", 0.72);
+                        }
+                    } catch (_) {}
+                    res();
+                };
+                tmp.onerror = () => { clearTimeout(timer); res(); };
+                tmp.src = src;
+            })));
+        }
+
         async function exportarReporteCalidadPDF() {
             const tarjeta = document.getElementById("tarjeta-captura-whatsapp");
             if (!tarjeta) {
@@ -7604,13 +7635,12 @@
             }
             const btnPdf = document.getElementById("btn-rep-exportar-pdf");
             const prevTxt = btnPdf ? btnPdf.textContent : "";
-            if (btnPdf) { btnPdf.disabled = true; btnPdf.textContent = "⏳ Preparando PDF..."; }
+            if (btnPdf) { btnPdf.disabled = true; btnPdf.textContent = "⏳ Optimizando PDF..."; }
 
             try {
                 const clon = tarjeta.cloneNode(true);
 
                 // Convertir la Evidencia Fotográfica (agrupada en cajas por variedad) en tabla con <thead> repetible en cada página PDF
-                // y forzar que empiece siempre en el encabezado de una hoja nueva.
                 const photoSec = clon.querySelector(".rep-photo-section");
                 if (photoSec) {
                     const headingTxt = photoSec.getAttribute("data-photo-heading") || "📸 Evidencia Fotográfica de Calificación";
@@ -7640,6 +7670,9 @@
                     }
                 }
 
+                // Redimensionar/comprimir fotos antes de imprimir para que en teléfono no colapse la memoria
+                await _comprimirImagenesParaPdf(clon);
+
                 const facs = (recepcionesEnFichaWhatsapp || [])
                     .map(r => r.numero_factura)
                     .filter(Boolean)
@@ -7648,34 +7681,26 @@
                     .slice(0, 32) || "Recepcion";
                 const semNom = ((recepcionesEnFichaWhatsapp && recepcionesEnFichaWhatsapp[0]?.semana) || SEMANA_ACTUAL_SISTEMA || "").replace(/[^0-9]/g, "");
                 const docTitle = `Reporte_Calidad_Planta_Fac_${facs}_Sem_${semNom}`;
+                const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
 
-                const iframe = document.createElement("iframe");
-                iframe.style.position = "fixed";
-                iframe.style.right = "0";
-                iframe.style.bottom = "0";
-                iframe.style.width = "0";
-                iframe.style.height = "0";
-                iframe.style.border = "0";
-                iframe.style.visibility = "hidden";
-                document.body.appendChild(iframe);
-
-                const idoc = iframe.contentWindow.document;
-                idoc.open();
-                idoc.write(`<!DOCTYPE html>
+                const htmlDoc = `<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${docTitle}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
     @page { size: A4 portrait; margin: 12mm 12mm 14mm 12mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    html, body { width: 100%; max-width: 100%; margin: 0; padding: 0; background: #FFFFFF; font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; color: #0F172A; overflow: visible !important; }
+    html, body { width: 100%; max-width: 100%; margin: 0; padding: 0; background: #FFFFFF; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #0F172A; overflow: visible !important; }
+    .rep-mobile-bar { display: ${isMobile ? 'flex' : 'none'}; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: #0F172A; color: #FFFFFF; position: sticky; top: 0; z-index: 99; }
+    .rep-mobile-btn { background: #DC2626; color: #FFF; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 800; font-size: 13px; cursor: pointer; }
+    @media print { .rep-mobile-bar { display: none !important; } }
     .rep-doc-wrap { width: 100%; max-width: 100%; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px; overflow: visible !important; }
-    .rep-header-banner { background: linear-gradient(135deg, #064E3B 0%, #0F2942 55%, #0F172A 100%) !important; color: #FFFFFF !important; padding: 15px 16px; border-radius: 9px 9px 0 0; break-inside: avoid; page-break-inside: avoid; }
+    .rep-header-banner { background: #064E3B !important; color: #FFFFFF !important; padding: 15px 16px; border-radius: 9px 9px 0 0; break-inside: avoid; page-break-inside: avoid; }
     .rep-header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
     .rep-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 12px; }
-    .rep-kpi-card { background: rgba(255, 255, 255, 0.12) !important; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 8px; padding: 7px 6px; text-align: center; min-width: 0; overflow-wrap: anywhere; }
+    .rep-kpi-card { background: rgba(255, 255, 255, 0.14) !important; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; padding: 7px 6px; text-align: center; min-width: 0; overflow-wrap: anywhere; }
     .rep-section { padding: 12px 14px; width: 100%; overflow: visible !important; }
     .rep-section-title { font-size: 12.5px; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.3px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid #E2E8F0; break-after: avoid; page-break-after: avoid; }
     .rep-charts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; width: 100%; }
@@ -7705,7 +7730,7 @@
     .rep-photo-print-table { width: 100%; border-collapse: separate; border-spacing: 6px; table-layout: fixed; }
     .rep-photo-print-table thead { display: table-header-group; }
     .rep-photo-print-th { padding: 0 0 6px 0; text-align: left; }
-    .rep-photo-print-headbar { background: linear-gradient(135deg, #064E3B 0%, #0F2942 100%) !important; color: #FFFFFF !important; padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .rep-photo-print-headbar { background: #064E3B !important; color: #FFFFFF !important; padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .rep-photo-tr { break-inside: avoid; page-break-inside: avoid; }
     .rep-photo-var-td { padding: 0 0 8px 0; vertical-align: top; }
     .rep-photo-var-group { background: #F8FAFC !important; border: 1.5px solid #94A3B8; border-radius: 9px; padding: 9px 10px; break-inside: avoid; page-break-inside: avoid; }
@@ -7716,17 +7741,40 @@
     .rep-photo-cap-title, .rep-photo-cap-sub { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
 </style>
 </head>
-<body>${clon.outerHTML}</body>
-</html>`);
-                idoc.close();
+<body>
+<div class="rep-mobile-bar">
+    <span style="font-size:12px;font-weight:700;">📄 Vista PDF optimizada para móvil</span>
+    <button type="button" class="rep-mobile-btn" onclick="window.print()">📥 Guardar / Imprimir PDF</button>
+</div>
+${clon.outerHTML}
+</body>
+</html>`;
 
-                // Esperar a que carguen todas las imágenes (gráficas + fotos) antes de imprimir a PDF
-                const imgs = Array.from(idoc.querySelectorAll("img"));
-                await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
-                    img.onload = res;
-                    img.onerror = res;
-                    setTimeout(res, 8000);
-                })));
+                if (isMobile) {
+                    const win = window.open("", "_blank");
+                    if (win) {
+                        win.document.open();
+                        win.document.write(htmlDoc);
+                        win.document.close();
+                        setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 250);
+                        return;
+                    }
+                }
+
+                const iframe = document.createElement("iframe");
+                iframe.style.position = "fixed";
+                iframe.style.right = "0";
+                iframe.style.bottom = "0";
+                iframe.style.width = "0";
+                iframe.style.height = "0";
+                iframe.style.border = "0";
+                iframe.style.visibility = "hidden";
+                document.body.appendChild(iframe);
+
+                const idoc = iframe.contentWindow.document;
+                idoc.open();
+                idoc.write(htmlDoc);
+                idoc.close();
 
                 setTimeout(() => {
                     try {
@@ -7738,7 +7786,7 @@
                     const limpiar = () => { try { iframe.remove(); } catch (_) {} };
                     iframe.contentWindow.onafterprint = limpiar;
                     setTimeout(limpiar, 60000);
-                }, 150);
+                }, 120);
             } catch (e) {
                 mostrarToast("⚠️ Error preparando el PDF: " + e.message, true);
             } finally {

@@ -304,23 +304,43 @@ class CostService:
     @classmethod
     def get_farm_cultivated_area(cls, week: Optional[str] = None) -> float:
         """
-        Retorna el área cultivada oficial de la finca (19.99 ha) para el cálculo de $/ha de cultivo.
-        Filtra por la semana específica o toma el último estado de cultivo disponible.
+        Retorna el área cultivada oficial de la finca para el cálculo de $/ha de cultivo.
+        Consulta `dim_distribucion_areas` si existe para la semana exacta; si no existe la tabla
+        o la semana, calcula en vivo desde el censo (`mrt_estado_cultivo_actual`) para coincidir
+        con la tarjeta Área de Finca del Dashboard Gerencial, usando 19.99 solo como último fallback.
         """
-        try:
-            if week and str(week).strip().upper() != 'ALL':
+        if week and str(week).strip().upper() != 'ALL':
+            try:
                 w_str = str(week).strip()
                 val = db.session.execute(text("""
-                    SELECT ROUND(COALESCE(SUM(ha), 19.99)::numeric, 2)
-                    FROM dim_distribucion_areas 
-                    WHERE es_cultivo = TRUE AND (semana_iso = :w OR semana_iso ILIKE :w_like)
-                """), {'w': w_str, 'w_like': f"%{w_str}%"}).scalar()
+                    SELECT ROUND(SUM(ha)::numeric, 2)
+                    FROM dim_distribucion_areas
+                    WHERE es_cultivo = TRUE AND semana_iso = :w
+                """), {'w': w_str}).scalar()
                 if val and float(val) > 0:
                     return float(val)
+            except Exception:
+                db.session.rollback()
 
-            # Fallback: última semana registrada en dim_distribucion_areas
+        # Alinear con el censo actual (mrt_estado_cultivo_actual) igual que el KPI Área de Finca
+        try:
+            from app.shared.censo_sync import get_mrt_rows_cached
+            excluded_mrt_prods = {'VACIO', 'APERTURA', 'EUCALIPTOS', 'VICIA-AVENA', 'MOSTAZA CALIENTE', 'ERRADICADO', 'TOTAL', 'NAN', ''}
+            mrt_rows = get_mrt_rows_cached(ttl_seconds=25)
+            if mrt_rows:
+                ha_prd = sum(
+                    float(mr[10] or 0.0)
+                    for mr in mrt_rows
+                    if str(mr[3] or '').strip().upper() not in excluded_mrt_prods
+                )
+                if ha_prd > 0:
+                    return round(ha_prd, 2)
+        except Exception:
+            pass
+
+        try:
             val = db.session.execute(text("""
-                SELECT ROUND(COALESCE(SUM(ha), 19.99)::numeric, 2)
+                SELECT ROUND(SUM(ha)::numeric, 2)
                 FROM dim_distribucion_areas
                 WHERE es_cultivo = TRUE AND semana_iso = (
                     SELECT semana_iso FROM dim_distribucion_areas ORDER BY anio DESC, semana DESC LIMIT 1

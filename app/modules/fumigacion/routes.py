@@ -803,11 +803,12 @@ def rotacion_desasignar_cultivo(rotation_id):
             if str(target_round_id) in review_by_round:
                 del review_by_round[str(target_round_id)]
             rotation.review_data_by_round_json = json.dumps(review_by_round, ensure_ascii=False) if review_by_round else None
-            # Delete order for this round
+            # Delete order for this round safely (desvinculando requisiciones antes de eliminar)
             existing_orders = FumigationOrder.query.filter_by(rotation_id=rotation.id, round_id=target_round_id).all()
             for eo in existing_orders:
-                FumigationOrderDetail.query.filter_by(order_id=eo.id).delete()
-                FumigationOrderProductSummary.query.filter_by(order_id=eo.id).delete()
+                Requisition.query.filter_by(order_id=eo.id).update({'order_id': None}, synchronize_session=False)
+                FumigationOrderDetail.query.filter_by(order_id=eo.id).delete(synchronize_session=False)
+                FumigationOrderProductSummary.query.filter_by(order_id=eo.id).delete(synchronize_session=False)
                 db.session.delete(eo)
             db.session.commit()
 
@@ -817,10 +818,9 @@ def rotacion_desasignar_cultivo(rotation_id):
         return jsonify({'success': True, 'message': f'Cultivo {target_crop} desasignado exitosamente de la vuelta.'})
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'error': f'Error al desasignar cultivo: {str(e)}'}), 500
         import traceback
         traceback.print_exc()
-        return jsonify({'success': False, 'error': f'Error al procesar asignación de vuelta: {str(e)}'}), 500
+        return jsonify({'success': False, 'error': f'Error al desasignar cultivo: {str(e)}'}), 500
 
 
 @fumigacion_bp.route('/rotaciones/<int:rotation_id>/restablecer-censo', methods=['POST'])

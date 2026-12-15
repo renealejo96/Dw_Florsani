@@ -422,9 +422,9 @@
           </label>
           <select id="select-indice" class="form-select form-select-sm form-select-custom w-100">
             <optgroup label="Valores Absolutos de Finca">
-              <option value="ndvi_med" selected>🌿 NDVI (Vigor Vegetativo)</option>
+              <option value="ndvi_med" selected>NDVI (Vigor Vegetativo)</option>
               <option value="savi_med">🌾 SAVI (Ajustado a Suelo Arenoso)</option>
-              <option value="ndmi_med">💧 Humedad & TDR (Riego y Gutación)</option>
+              <option value="ndmi_med">Humedad &amp; TDR (Riego)</option>
               <option value="ndvi_p90">⭐ NDVI P90 (Vigor Máximo Cama)</option>
             </optgroup>
             <optgroup label="Mapa de Cambio (Δ Temporal)">
@@ -651,8 +651,7 @@
           </p>
           <div class="alert alert-info py-2 px-3 small mb-3 d-flex align-items-center justify-content-between">
             <div>
-              <i class="fa-solid fa-circle-info me-1"></i> <strong>Guía del Radar:</strong> 
-              Si <strong>🌾 Nubes Finca &lt; 20%</strong> (🟢 APTA), puedes procesar la fecha directamente haciendo clic en el botón <strong>⚡ Procesar</strong> sin necesidad de abrir la terminal.
+              <strong>Radar:</strong> Nubes Finca &lt; 20% (APTA) permite procesar la fecha directamente.
             </div>
             <button class="btn btn-sm btn-outline-info ms-2 text-nowrap" onclick="loadRadarData()">
               <i class="fa-solid fa-rotate me-1"></i> Refrescar
@@ -678,11 +677,11 @@
                 <tr>
                   <th style="min-width: 130px;">Fecha y Hora</th>
                   <th>Satélite</th>
-                  <th style="min-width: 160px;">🌾 Nubes Finca (SCL)</th>
-                  <th style="min-width: 120px;">🗺️ Nubes Región</th>
-                  <th style="min-width: 180px;">💡 Recomendación</th>
-                  <th>📌 Estado</th>
-                  <th class="text-center" style="min-width: 140px;">⚡ Acción</th>
+                  <th style="min-width: 160px;">Nubes Finca (SCL)</th>
+                  <th style="min-width: 120px;">Nubes Región</th>
+                  <th style="min-width: 180px;">Recomendación</th>
+                  <th>Estado</th>
+                  <th class="text-center" style="min-width: 140px;">Acción</th>
                 </tr>
               </thead>
               <tbody id="radar-table-body" class="small">
@@ -1237,7 +1236,7 @@
       if (indiceKey.startsWith("delta_")) {
         const fecha = document.getElementById("select-fecha").value;
         const delta = getIndiceValue(p, fecha, indiceKey);
-        if (delta >= 0.05) return '<span class="badge bg-success">🚀 Fuerte Subida</span>';
+        if (delta >= 0.05) return '<span class="badge bg-success">Fuerte Subida</span>';
         if (delta >= 0.02) return '<span class="badge badge-optimo">📈 En Crecimiento</span>';
         if (delta > -0.02 && delta < 0.02) return '<span class="badge bg-secondary">⚖️ Estable</span>';
         if (delta > -0.05 && delta <= -0.02) return '<span class="badge badge-alerta">📉 Declive</span>';
@@ -1468,10 +1467,10 @@
         let descHumedad = "Humedad Moderada";
         if (avgNdmi !== "--") {
           const nVal = parseFloat(avgNdmi);
-          if (nVal >= 0.15) descHumedad = "💧 Alta Hidratación";
-          else if (nVal >= 0.05) descHumedad = "💧 Hidratación Adecuada";
-          else if (nVal >= 0.00) descHumedad = "⚠️ Humedad Moderada/Baja";
-          else descHumedad = "🔥 Estrés Hídrico";
+          if (nVal >= 0.15) descHumedad = "Alta Hidratación";
+          else if (nVal >= 0.05) descHumedad = "Hidratación Adecuada";
+          else if (nVal >= 0.00) descHumedad = "Humedad Moderada/Baja";
+          else descHumedad = "Estrés Hídrico";
         }
         document.getElementById("kpi-ndmi-desc").innerText = descHumedad;
 

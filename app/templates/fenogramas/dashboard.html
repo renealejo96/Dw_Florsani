@@ -1773,9 +1773,9 @@ function renderModalTasksTable() {
                 <td class="text-center" style="padding-top: 1px; padding-bottom: 1px;">${badgeEstado}</td>
                 <td class="text-muted text-truncate" style="max-width: 140px; padding-top: 1px; padding-bottom: 1px;" title="${escapeHtml(t.observacion || '')}">${escapeHtml(t.observacion || '-')}</td>
                 <td class="text-end pe-2" style="padding-top: 1px; padding-bottom: 1px;">
-                    <a href="${hrefCampo}" class="btn btn-outline-dark btn-sm py-0 px-1 fw-semibold" style="font-size: 0.62rem; line-height: 1.0; height: 18px; display: inline-flex; align-items: center;">
-                        Calificar &nearr;
-                    </a>
+                    <button type="button" class="btn btn-primary btn-sm py-0 px-2 fw-semibold" style="font-size: 0.62rem; line-height: 1.0; height: 18px; display: inline-flex; align-items: center;" onclick="abrirModalCalificarDash(${t.id})">
+                        <i class="fa-solid fa-pen-to-square me-1"></i>Calificar
+                    </button>
                 </td>
             </tr>
         `;
@@ -1931,5 +1931,128 @@ document.getElementById('form-upload-matrix')?.addEventListener('submit', functi
         }
     });
 });
+
+// ============================================================================
+// MODAL CALIFICAR DIRECTO DESDE DASHBOARD (SIN SALIR DEL MODAL DE OPERARIO)
+// ============================================================================
+let _califDashEstado = null;
+
+function abrirModalCalificarDash(taskId) {
+    const t = (currentModalTasks || []).find(x => Number(x.id) === Number(taskId));
+    if (!t) {
+        alert('No se encontró el registro de la labor.');
+        return;
+    }
+    document.getElementById('calif-dash-id').value = t.id;
+    document.getElementById('calif-dash-meta').textContent = `${t.cultivo} · ${t.zona} · BL ${t.bloque} (Camas ${t.camas}) · ${t.auxiliar || ''}`;
+    document.getElementById('calif-dash-labor').value = t.labor || '';
+    document.getElementById('calif-dash-obs').value = t.observacion || '';
+    const linkIr = document.getElementById('calif-dash-link-campo');
+    if (linkIr) {
+        linkIr.href = `${FENO_INDEX_URL}?semana=${encodeURIComponent(SEMANA_DASH)}&zona=${encodeURIComponent(t.zona)}&bloque=${encodeURIComponent(t.bloque_raw || t.bloque)}`;
+    }
+    const initVal = t.es_cumplida ? 1 : (t.es_incumplida ? 0 : null);
+    setEstadoCalifDash(initVal);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCalificarDash')).show();
+}
+
+function setEstadoCalifDash(val) {
+    _califDashEstado = val;
+    const b1 = document.getElementById('btn-calif-dash-1');
+    const b0 = document.getElementById('btn-calif-dash-0');
+    const bN = document.getElementById('btn-calif-dash-null');
+    if (b1) b1.className = `btn btn-sm fw-bold flex-fill ${val === 1 ? 'btn-success' : 'btn-outline-success'}`;
+    if (b0) b0.className = `btn btn-sm fw-bold flex-fill ${val === 0 ? 'btn-danger' : 'btn-outline-danger'}`;
+    if (bN) bN.className = `btn btn-sm fw-bold flex-fill ${val === null ? 'btn-warning text-dark' : 'btn-outline-secondary'}`;
+}
+
+async function guardarCalificacionDash() {
+    const id = Number(document.getElementById('calif-dash-id').value);
+    const labor = (document.getElementById('calif-dash-labor').value || '').trim();
+    const obs = (document.getElementById('calif-dash-obs').value || '').trim();
+    const btn = document.getElementById('btn-calif-dash-guardar');
+    const prevTxt = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Guardando...';
+    }
+    try {
+        const resp = await fetch("{{ url_for('fenogramas.api_calificar') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: id,
+                cumplido: _califDashEstado,
+                observacion: obs,
+                labor: labor
+            })
+        });
+        const data = await resp.json();
+        if (!data.success) {
+            alert('Error al calificar: ' + (data.error || 'Desconocido'));
+            return;
+        }
+        const t = (currentModalTasks || []).find(x => Number(x.id) === Number(id));
+        if (t) {
+            t.cumplido = data.cumplido;
+            t.es_cumplida = (data.cumplido === 1);
+            t.es_incumplida = (data.cumplido === 0);
+            t.observacion = data.observacion || '';
+            if (data.labor) t.labor = data.labor;
+        }
+        renderModalTasksTable();
+        bootstrap.Modal.getInstance(document.getElementById('modalCalificarDash'))?.hide();
+    } catch (e) {
+        alert('Error de red al guardar calificación: ' + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = prevTxt;
+        }
+    }
+}
 </script>
+
+<!-- Modal Emergente: Calificar Labor sin salir del Dashboard -->
+<div class="modal fade" id="modalCalificarDash" tabindex="-1" aria-hidden="true" style="z-index: 1080;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0">
+            <div class="modal-header bg-dark text-white py-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-clipboard-check text-warning me-2"></i>Calificar Labor</h6>
+                    <div id="calif-dash-meta" class="small text-light opacity-75" style="font-size: 0.75rem;"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="calif-dash-id">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-dark mb-1">Estado de Cumplimiento</label>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="btn-calif-dash-1" class="btn btn-sm btn-outline-success fw-bold flex-fill" onclick="setEstadoCalifDash(1)">✓ Cumplida (1)</button>
+                        <button type="button" id="btn-calif-dash-0" class="btn btn-sm btn-outline-danger fw-bold flex-fill" onclick="setEstadoCalifDash(0)">✕ Incumplida (0)</button>
+                        <button type="button" id="btn-calif-dash-null" class="btn btn-sm btn-outline-secondary fw-bold flex-fill" onclick="setEstadoCalifDash(null)">⏳ Pendiente</button>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="calif-dash-labor" class="form-label small fw-bold text-dark mb-1">Labor Programada</label>
+                    <input type="text" id="calif-dash-labor" class="form-control form-control-sm fw-semibold">
+                </div>
+                <div class="mb-2">
+                    <label for="calif-dash-obs" class="form-label small fw-bold text-dark mb-1">Observación / Novedad</label>
+                    <textarea id="calif-dash-obs" class="form-control form-control-sm" rows="3" placeholder="Ingrese observación o motivo de incumplimiento..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer py-2 d-flex justify-content-between">
+                <a id="calif-dash-link-campo" href="#" class="btn btn-outline-secondary btn-sm">Ir a Calificaciones &nearr;</a>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" id="btn-calif-dash-guardar" class="btn btn-primary btn-sm fw-bold" onclick="guardarCalificacionDash()">
+                        <i class="fa-solid fa-floppy-disk me-1"></i>Guardar Calificación
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

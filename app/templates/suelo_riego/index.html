@@ -1525,6 +1525,7 @@
                                     <div class="d-flex gap-1">
                                         <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="seleccionarTodosBloquesBalde(true)">✓ Todos</button>
                                         <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="seleccionarTodosBloquesBalde(false)">🧹 Limpiar</button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="quitarBloquesDesmarcadosBalde()" title="Quitar del listado los bloques que no tienen marca">✂️ Quitar desmarcados</button>
                                     </div>
                                 </div>
                                 <div id="balde-bloques-wrap" class="d-flex flex-wrap gap-2">
@@ -2095,6 +2096,48 @@
             </div>
         </div>
 
+        <!-- Consulta Climática Diaria (ETo, DPV, Temp Máx y Temp Mín) -->
+        <div class="sr-card mb-3">
+            <div class="sr-card-header">
+                <span>🌤️ Consulta Climática Diaria (Estación Meteorológica)</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap position-relative">
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold d-inline-flex align-items-center gap-2" id="btn-clima-cal" onclick="toggleCalendarioClima('')">
+                        <span>📅</span>
+                        <span id="lbl-clima-rango">Hoy</span>
+                        <span class="small text-muted">▾</span>
+                    </button>
+                    <input type="hidden" id="tens-clima-desde">
+                    <input type="hidden" id="tens-clima-hasta">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="setRangoRapidoClima('hoy', '')">Hoy</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="setRangoRapidoClima('ayer_hoy', '')">Ayer y Hoy</button>
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="consultarClimaDiaTensiometros('')">🔄 Actualizar</button>
+                    <div id="pop-clima-cal" class="card shadow-lg border d-none p-3" style="position:absolute; top:100%; right:0; z-index:1060; width:310px; margin-top:4px;"></div>
+                </div>
+            </div>
+            <div class="sr-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Día</th>
+                                <th>Fecha</th>
+                                <th class="text-center">Evapotranspiración (ETo)</th>
+                                <th class="text-center">DPV Promedio</th>
+                                <th class="text-center">Temp. Máxima</th>
+                                <th class="text-center">Temp. Mínima</th>
+                                <th class="text-center">Lecturas Estación</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-tens-clima-dia">
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-3">Selecciona un rango de fechas para consultar ETo, DPV y temperaturas.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <!-- Historial, edición y eliminación centralizados en Bitácora Histórica -->
         <div class="sr-card py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="small text-muted">
@@ -2166,6 +2209,12 @@
                             <span class="xm-caret">▾</span>
                         </button>
                     </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-bold mb-1">Zona</label>
+                        <select id="dash-zona" class="form-select form-select-sm" onchange="onFiltroCascadaDashboard('zona')">
+                            <option value="TODAS">Todas las Zonas</option>
+                        </select>
+                    </div>
                     <div class="col-6 col-md-2 d-none" id="dash-bloque-wrap">
                         <label class="form-label small fw-bold mb-1">Bloque</label>
                         <select id="dash-bloque" class="form-select form-select-sm fw-bold" onchange="onFiltroCascadaDashboard('bloque')">
@@ -2185,12 +2234,6 @@
                             <span class="xm-lbl" id="dash-semana-lbl">Todas (ventana)</span>
                             <span class="xm-caret">▾</span>
                         </button>
-                    </div>
-                    <div class="col-6 col-md-2">
-                        <label class="form-label small fw-bold mb-1">Zona</label>
-                        <select id="dash-zona" class="form-select form-select-sm" onchange="onFiltroCascadaDashboard('zona')">
-                            <option value="TODAS">Todas las Zonas</option>
-                        </select>
                     </div>
                     <div class="col-6 col-md-2" id="dash-ultimas-wrap">
                         <label class="form-label small fw-bold mb-1">Ventana Semanas</label>
@@ -2223,11 +2266,16 @@
                         <button type="button" class="edad-pill" data-emin="5" data-emax="12" onclick="aplicarRangoEdadDash(5, 12, this)">5 – 12 sem</button>
                         <button type="button" class="edad-pill" data-emin="10" data-emax="99" onclick="aplicarRangoEdadDash(10, 99, this)">10+ sem</button>
                     </div>
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" id="dash-comparar-grupos" onchange="renderizarGraficosDashboard()">
-                        <label class="form-check-label small fw-bold text-secondary" for="dash-comparar-grupos">
-                            Comparar líneas por Tipo de Muestra / Profundidad
-                        </label>
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="dash-comparar-grupos" onchange="renderizarGraficosDashboard()">
+                            <label class="form-check-label small fw-bold text-secondary" for="dash-comparar-grupos">
+                                Comparar líneas por Tipo de Muestra / Profundidad
+                            </label>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-bold py-1 px-2" onclick="limpiarFiltrosDashboard()" title="Restablecer todos los filtros a los valores por defecto">
+                            🧹 Limpiar filtros
+                        </button>
                     </div>
                 </div>
             </div>
@@ -2266,6 +2314,48 @@
                     <div class="row g-3" id="rev-diaria-grid">
                         <div class="col-12 text-center py-4 text-muted">Cargando comparativo diario...</div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Consulta Climática Diaria en Dashboard Tensiometría (ETo, DPV, Temp Máx y Temp Mín) -->
+        <div class="sr-card mb-3" id="card-tens-clima-dia-dash">
+            <div class="sr-card-header">
+                <span>🌤️ Consulta Climática Diaria (ETo · DPV · Temp. Máx / Mín)</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap position-relative">
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold d-inline-flex align-items-center gap-2" id="btn-clima-cal-dash" onclick="toggleCalendarioClima('dash')" title="Clic: inicio y fin de rango · Doble clic: un solo día">
+                        <span>📅</span>
+                        <span id="lbl-clima-rango-dash">Hoy</span>
+                        <span class="small text-muted">▾</span>
+                    </button>
+                    <input type="hidden" id="tens-clima-desde-dash">
+                    <input type="hidden" id="tens-clima-hasta-dash">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="setRangoRapidoClima('hoy', 'dash')">Hoy</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="setRangoRapidoClima('ayer_hoy', 'dash')">Ayer y Hoy</button>
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="consultarClimaDiaTensiometros('dash')">🔄 Actualizar</button>
+                    <div id="pop-clima-cal-dash" class="card shadow-lg border d-none p-3" style="position:absolute; top:100%; right:0; z-index:1060; width:310px; margin-top:4px;"></div>
+                </div>
+            </div>
+            <div class="sr-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Día</th>
+                                <th>Fecha</th>
+                                <th class="text-center">Evapotranspiración (ETo)</th>
+                                <th class="text-center">DPV Promedio</th>
+                                <th class="text-center">Temp. Máxima</th>
+                                <th class="text-center">Temp. Mínima</th>
+                                <th class="text-center">Lecturas Estación</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-tens-clima-dia-dash">
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-3">Selecciona un rango de fechas para consultar ETo, DPV y temperaturas.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -2913,6 +3003,7 @@
 <script>
 const VISTA_INICIAL = {{ vista_inicial|tojson }};
 const SEMANA_ACTUAL = {{ semana_actual|tojson }};
+const HOY_LOCAL = {{ fecha_hoy|tojson }} || new Date().toISOString().slice(0, 10);
 const PUEDE_COND = {{ puede_conductividades|tojson }};
 const PUEDE_TENS = {{ puede_tensiometros|tojson }};
 
@@ -3020,7 +3111,10 @@ function cambiarVistaSR(vista) {
     if (btnEl) btnEl.classList.add('active');
 
     if (vista === 'conductividades' && PUEDE_COND) cargarTablaConductividades();
-    if (vista === 'tensiometros' && PUEDE_TENS) cargarTablaTensiometros();
+    if (vista === 'tensiometros' && PUEDE_TENS) {
+        cargarTablaTensiometros();
+        consultarClimaDiaTensiometros();
+    }
     if (vista === 'dashboard') cambiarModoDashboard(DASH_MODO);
     if (vista === 'ideales') renderizarTablaIdeales();
 }
@@ -4617,6 +4711,353 @@ async function guardarTensiometro(e) {
     }
 }
 
+const _CLIMA_CAL_STATE = {
+    '': { mesDate: null, selStart: null, selEnd: null, pickingEnd: false, dragging: false },
+    'dash': { mesDate: null, selStart: null, selEnd: null, pickingEnd: false, dragging: false }
+};
+
+function _resaltarRangoCalendarioClima(scope, iso1, iso2) {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const a = iso1 <= iso2 ? iso1 : iso2;
+    const b = iso1 <= iso2 ? iso2 : iso1;
+    const grid = document.getElementById(`clima-cal-grid${suf}`);
+    if (grid) {
+        grid.querySelectorAll('button[data-iso]').forEach(btn => {
+            const iso = btn.getAttribute('data-iso');
+            const isEdge = (iso === a || iso === b);
+            const inRange = (iso >= a && iso <= b);
+            btn.className = `btn btn-sm p-1 border-0 ${isEdge ? 'bg-primary text-white fw-bold' : (inRange ? 'bg-primary-subtle text-primary fw-semibold' : 'bg-light text-dark')}`;
+        });
+    }
+    const lblPrev = document.getElementById(`clima-slider-lbl${suf}`);
+    if (lblPrev) lblPrev.textContent = (a === b) ? a : `${a} → ${b}`;
+}
+
+function onMouseDownDiaCalendarioClima(isoDate, scope = '') {
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    if (!st.pickingEnd) {
+        st.selStart = isoDate;
+        st.selEnd = isoDate;
+        st.dragging = true;
+        _resaltarRangoCalendarioClima(scope, isoDate, isoDate);
+    }
+}
+
+function onHoverDiaCalendarioClima(isoDate, scope = '') {
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    if (st.pickingEnd || st.dragging) {
+        _resaltarRangoCalendarioClima(scope, st.selStart || isoDate, isoDate);
+    }
+}
+
+function onMouseUpDiaCalendarioClima(isoDate, scope = '') {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    if (st.dragging && st.selStart && isoDate !== st.selStart) {
+        st.dragging = false;
+        st.pickingEnd = false;
+        const a = st.selStart <= isoDate ? st.selStart : isoDate;
+        const b = st.selStart <= isoDate ? isoDate : st.selStart;
+        st.selStart = a;
+        st.selEnd = b;
+        const inpDesde = document.getElementById(`tens-clima-desde${suf}`);
+        const inpHasta = document.getElementById(`tens-clima-hasta${suf}`);
+        if (inpDesde) inpDesde.value = a;
+        if (inpHasta) inpHasta.value = b;
+        document.getElementById(`pop-clima-cal${suf}`)?.classList.add('d-none');
+        consultarClimaDiaTensiometros(scope);
+        return;
+    }
+    st.dragging = false;
+}
+
+function _fmtIsoLocal(dt) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function setRangoRapidoClima(modo, scope = '') {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const inpDesde = document.getElementById(`tens-clima-desde${suf}`);
+    const inpHasta = document.getElementById(`tens-clima-hasta${suf}`);
+    const base = new Date(HOY_LOCAL + 'T12:00:00');
+    let dIni = new Date(base);
+    const dFin = new Date(base);
+
+    if (modo === 'ayer_hoy') {
+        dIni.setDate(dIni.getDate() - 1);
+    } else if (modo === 'semana') {
+        const dow = (dIni.getDay() + 6) % 7;
+        dIni.setDate(dIni.getDate() - dow);
+    }
+    if (inpDesde) inpDesde.value = _fmtIsoLocal(dIni);
+    if (inpHasta) inpHasta.value = _fmtIsoLocal(dFin);
+    const pop = document.getElementById(`pop-clima-cal${suf}`);
+    if (pop) pop.classList.add('d-none');
+    consultarClimaDiaTensiometros(scope);
+}
+
+function toggleCalendarioClima(scope = '') {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const pop = document.getElementById(`pop-clima-cal${suf}`);
+    if (!pop) return;
+    const isHidden = pop.classList.contains('d-none');
+    if (!isHidden) {
+        pop.classList.add('d-none');
+        return;
+    }
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    const dDesde = document.getElementById(`tens-clima-desde${suf}`)?.value || HOY_LOCAL;
+    const dHasta = document.getElementById(`tens-clima-hasta${suf}`)?.value || dDesde;
+    st.selStart = dDesde;
+    st.selEnd = dHasta;
+    st.pickingEnd = false;
+    st.mesDate = new Date(dHasta + 'T12:00:00');
+    renderCalendarioClima(scope);
+    pop.classList.remove('d-none');
+}
+
+function moverMesCalendarioClima(delta, scope = '') {
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    if (!st.mesDate) st.mesDate = new Date(HOY_LOCAL + 'T12:00:00');
+    st.mesDate.setMonth(st.mesDate.getMonth() + delta);
+    renderCalendarioClima(scope);
+}
+
+function onClickDiaCalendarioClima(isoDate, scope = '', isDbl = false) {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    const inpDesde = document.getElementById(`tens-clima-desde${suf}`);
+    const inpHasta = document.getElementById(`tens-clima-hasta${suf}`);
+
+    if (isDbl) {
+        st.selStart = isoDate;
+        st.selEnd = isoDate;
+        st.pickingEnd = false;
+        if (inpDesde) inpDesde.value = isoDate;
+        if (inpHasta) inpHasta.value = isoDate;
+        document.getElementById(`pop-clima-cal${suf}`)?.classList.add('d-none');
+        consultarClimaDiaTensiometros(scope);
+        return;
+    }
+
+    if (!st.pickingEnd) {
+        st.selStart = isoDate;
+        st.selEnd = isoDate;
+        st.pickingEnd = true;
+        renderCalendarioClima(scope);
+    } else {
+        let a = st.selStart;
+        let b = isoDate;
+        if (b < a) { const tmp = a; a = b; b = tmp; }
+        st.selStart = a;
+        st.selEnd = b;
+        st.pickingEnd = false;
+        if (inpDesde) inpDesde.value = a;
+        if (inpHasta) inpHasta.value = b;
+        document.getElementById(`pop-clima-cal${suf}`)?.classList.add('d-none');
+        consultarClimaDiaTensiometros(scope);
+    }
+}
+
+function onSliderClimaInput(scope, tipo, val) {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    const ref = st.mesDate || new Date(HOY_LOCAL + 'T12:00:00');
+    const year = ref.getFullYear();
+    const month = ref.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const sIni = document.getElementById(`clima-slider-ini${suf}`);
+    const sFin = document.getElementById(`clima-slider-fin${suf}`);
+    if (!sIni || !sFin) return;
+
+    let d1 = parseInt(sIni.value, 10) || 1;
+    let d2 = parseInt(sFin.value, 10) || daysInMonth;
+    if (d1 > d2) {
+        if (tipo === 'ini') { d2 = d1; sFin.value = d2; }
+        else { d1 = d2; sIni.value = d1; }
+    }
+    const iso1 = `${year}-${String(month + 1).padStart(2, '0')}-${String(d1).padStart(2, '0')}`;
+    const iso2 = `${year}-${String(month + 1).padStart(2, '0')}-${String(d2).padStart(2, '0')}`;
+    st.selStart = iso1;
+    st.selEnd = iso2;
+    st.pickingEnd = false;
+
+    const inpDesde = document.getElementById(`tens-clima-desde${suf}`);
+    const inpHasta = document.getElementById(`tens-clima-hasta${suf}`);
+    if (inpDesde) inpDesde.value = iso1;
+    if (inpHasta) inpHasta.value = iso2;
+
+    const lblPrev = document.getElementById(`clima-slider-lbl${suf}`);
+    if (lblPrev) lblPrev.textContent = (iso1 === iso2) ? iso1 : `${iso1} → ${iso2}`;
+
+    // Resaltar celdas en vivo sin reconstruir los sliders
+    const grid = document.getElementById(`clima-cal-grid${suf}`);
+    if (grid) {
+        grid.querySelectorAll('button[data-iso]').forEach(b => {
+            const iso = b.getAttribute('data-iso');
+            const isEdge = (iso === iso1 || iso === iso2);
+            const inRange = (iso >= iso1 && iso <= iso2);
+            b.className = `btn btn-sm p-1 border-0 ${isEdge ? 'bg-primary text-white fw-bold' : (inRange ? 'bg-primary-subtle text-primary fw-semibold' : 'bg-light text-dark')}`;
+        });
+    }
+}
+
+function renderCalendarioClima(scope = '') {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const pop = document.getElementById(`pop-clima-cal${suf}`);
+    if (!pop) return;
+    const st = _CLIMA_CAL_STATE[scope] || _CLIMA_CAL_STATE[''];
+    const ref = st.mesDate || new Date(HOY_LOCAL + 'T12:00:00');
+    const year = ref.getFullYear();
+    const month = ref.getMonth();
+    const mesesEs = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const ymPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    let slIni = 1;
+    let slFin = daysInMonth;
+    if (st.selStart && st.selStart.startsWith(ymPrefix)) {
+        slIni = parseInt(st.selStart.slice(8, 10), 10) || 1;
+    }
+    if (st.selEnd && st.selEnd.startsWith(ymPrefix)) {
+        slFin = parseInt(st.selEnd.slice(8, 10), 10) || slIni;
+    }
+    if (slFin < slIni) slFin = slIni;
+
+    let cells = '';
+    for (let i = 0; i < startOffset; i++) {
+        cells += `<div></div>`;
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${ymPrefix}${String(d).padStart(2, '0')}`;
+        const inRange = st.selStart && st.selEnd && iso >= st.selStart && iso <= st.selEnd;
+        const isEdge = iso === st.selStart || iso === st.selEnd;
+        const cls = isEdge
+            ? 'bg-primary text-white fw-bold'
+            : (inRange ? 'bg-primary-subtle text-primary fw-semibold' : 'bg-light text-dark');
+        cells += `<button type="button" data-iso="${iso}" class="btn btn-sm p-1 border-0 ${cls}" style="font-size:0.75rem; border-radius:6px; user-select:none;"
+            onmousedown="onMouseDownDiaCalendarioClima('${iso}', '${scope}')"
+            onmouseenter="onHoverDiaCalendarioClima('${iso}', '${scope}')"
+            onmouseup="onMouseUpDiaCalendarioClima('${iso}', '${scope}')"
+            onclick="onClickDiaCalendarioClima('${iso}', '${scope}', false)"
+            ondblclick="onClickDiaCalendarioClima('${iso}', '${scope}', true)">${d}</button>`;
+    }
+
+    const hint = st.pickingEnd
+        ? '<span class="text-primary fw-bold">Clic en fecha final (o doble clic para 1 día)</span>'
+        : '<span class="text-muted">Desliza o haz clic: inicio → fin · Doble clic: 1 día</span>';
+    const lblRange = (st.selStart === st.selEnd) ? (st.selStart || HOY_LOCAL) : `${st.selStart} → ${st.selEnd}`;
+
+    pop.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="moverMesCalendarioClima(-1, '${scope}')">◀</button>
+            <strong class="small">${mesesEs[month]} ${year}</strong>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="moverMesCalendarioClima(1, '${scope}')">▶</button>
+        </div>
+        <div class="bg-light rounded p-2 mb-2 border">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small fw-bold text-dark" style="font-size:0.72rem;">Deslizante de Rango</span>
+                <span id="clima-slider-lbl${suf}" class="badge bg-dark" style="font-size:0.68rem;">${lblRange}</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-muted" style="font-size:0.68rem;">Ini</span>
+                <input type="range" id="clima-slider-ini${suf}" class="form-range flex-grow-1" min="1" max="${daysInMonth}" value="${slIni}"
+                    oninput="onSliderClimaInput('${scope}', 'ini', this.value)"
+                    onchange="consultarClimaDiaTensiometros('${scope}')">
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-muted" style="font-size:0.68rem;">Fin</span>
+                <input type="range" id="clima-slider-fin${suf}" class="form-range flex-grow-1" min="1" max="${daysInMonth}" value="${slFin}"
+                    oninput="onSliderClimaInput('${scope}', 'fin', this.value)"
+                    onchange="consultarClimaDiaTensiometros('${scope}')">
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; font-size:0.7rem;" class="text-muted fw-bold mb-1">
+            <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sá</div><div>Do</div>
+        </div>
+        <div id="clima-cal-grid${suf}" style="display:grid; grid-template-columns:repeat(7,1fr); gap:3px;">
+            ${cells}
+        </div>
+        <div class="mt-2 pt-1 border-top text-center" style="font-size:0.7rem;">${hint}</div>
+    `;
+}
+
+async function consultarClimaDiaTensiometros(scope = '') {
+    const suf = scope === 'dash' ? '-dash' : '';
+    const inpDesde = document.getElementById(`tens-clima-desde${suf}`);
+    const inpHasta = document.getElementById(`tens-clima-hasta${suf}`);
+    const lblRango = document.getElementById(`lbl-clima-rango${suf}`);
+    const tbody = document.getElementById(`tbody-tens-clima-dia${suf}`);
+    if (!tbody) return;
+    if (inpDesde && !inpDesde.value) inpDesde.value = HOY_LOCAL;
+    if (inpHasta && !inpHasta.value) inpHasta.value = inpDesde ? inpDesde.value : HOY_LOCAL;
+
+    const fDesde = inpDesde ? inpDesde.value : HOY_LOCAL;
+    const fHasta = inpHasta ? inpHasta.value : fDesde;
+    if (lblRango) {
+        lblRango.textContent = (fDesde === fHasta) ? fDesde : `${fDesde} → ${fHasta}`;
+    }
+
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Consultando datos en tiempo real...</td></tr>`;
+    try {
+        const resp = await fetch(`/suelo-riego/api/tensiometros/clima-dia?fecha_inicio=${encodeURIComponent(fDesde)}&fecha_fin=${encodeURIComponent(fHasta)}`);
+        const d = await resp.json();
+        if (!d.ok) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">${d.error || 'No se pudo consultar el rango.'}</td></tr>`;
+            return;
+        }
+        const dias = d.dias || [];
+        if (!dias.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Sin datos para el rango seleccionado.</td></tr>`;
+            return;
+        }
+        const filasHtml = dias.map(row => {
+            const etoTxt = row.eto_mm != null ? `${Number(row.eto_mm).toFixed(2)} mm` : '—';
+            const dpvTxt = row.dpv_kpa != null ? `${Number(row.dpv_kpa).toFixed(3)} kPa` : '—';
+            const tmaxTxt = row.temp_max != null ? `${Number(row.temp_max).toFixed(1)} °C` : '—';
+            const tminTxt = row.temp_min != null ? `${Number(row.temp_min).toFixed(1)} °C` : '—';
+            const liveBadge = row.en_vivo ? ' <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;">EN VIVO</span>' : '';
+            const lectTxt = row.n_lecturas ? `${row.n_lecturas} reg.${liveBadge}` : 'Sin lecturas';
+            return `
+                <tr>
+                    <td class="fw-bold">${row.dia_semana}</td>
+                    <td><span class="badge bg-dark">${row.fecha}</span></td>
+                    <td class="text-center fw-bold text-primary">${etoTxt}</td>
+                    <td class="text-center fw-bold text-info">${dpvTxt}</td>
+                    <td class="text-center fw-bold text-danger">${tmaxTxt}</td>
+                    <td class="text-center fw-bold text-primary">${tminTxt}</td>
+                    <td class="text-center text-muted small">${lectTxt}</td>
+                </tr>
+            `;
+        }).join('');
+
+        let resumenHtml = '';
+        if (dias.length > 1 && d.resumen) {
+            const r = d.resumen;
+            resumenHtml = `
+                <tr class="table-secondary fw-bold">
+                    <td colspan="2">Resumen (${r.total_dias} días)</td>
+                    <td class="text-center text-primary">${Number(r.eto_total_mm || 0).toFixed(2)} mm (Total)</td>
+                    <td class="text-center text-info">${r.dpv_prom_kpa != null ? Number(r.dpv_prom_kpa).toFixed(3) + ' kPa (Prom)' : '—'}</td>
+                    <td class="text-center text-danger">${r.temp_max_periodo != null ? Number(r.temp_max_periodo).toFixed(1) + ' °C (Máx)' : '—'}</td>
+                    <td class="text-center text-primary">${r.temp_min_periodo != null ? Number(r.temp_min_periodo).toFixed(1) + ' °C (Mín)' : '—'}</td>
+                    <td class="text-center small text-muted">—</td>
+                </tr>
+            `;
+        }
+        tbody.innerHTML = filasHtml + resumenHtml;
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">Error de red al consultar clima diario.</td></tr>`;
+    }
+}
+
 async function cargarTablaTensiometros() {
     const sem = document.getElementById('filtro-tens-semana')?.value || SEMANA_ACTUAL;
     const zona = document.getElementById('filtro-tens-zona')?.value || 'TODAS';
@@ -4694,7 +5135,9 @@ function cambiarModoDashboard(modo) {
     }
     const muestraWrap = document.getElementById('dash-muestra-wrap');
     if (muestraWrap) muestraWrap.classList.toggle('d-none', !esCond);
-    ['dash-bloque-wrap', 'dash-prof-wrap', 'dash-semana-wrap'].forEach(id => {
+    const bloqueWrap = document.getElementById('dash-bloque-wrap');
+    if (bloqueWrap) bloqueWrap.classList.remove('d-none');
+    ['dash-prof-wrap', 'dash-semana-wrap'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('d-none', esCond);
     });
@@ -4706,6 +5149,9 @@ function cambiarModoDashboard(modo) {
     if (dpvBadge) dpvBadge.classList.toggle('d-none', esCond);
     const granTog = document.getElementById('dash-gran-toggle');
     if (granTog) granTog.classList.toggle('d-none', esCond);
+    const cardClimaTens = document.getElementById('card-tens-clima-dia-dash');
+    if (cardClimaTens) cardClimaTens.classList.toggle('d-none', esCond);
+    if (!esCond) consultarClimaDiaTensiometros('dash');
     const cardMatCond = document.getElementById('card-cond-matriz-diaria');
     if (cardMatCond) cardMatCond.classList.toggle('d-none', !esCond);
     const cardZonaCond = document.getElementById('card-cond-por-zona');
@@ -4843,9 +5289,9 @@ function sincronizarFiltrosCascadaDashboard(origen = 'pm') {
         ? rels
         : rels.filter(r => pmSet.has((r.pm || '').toUpperCase()));
 
-    if (DASH_MODO === 'TENSIOMETROS' && selBlq) {
-        // Si el usuario cambió Cultivo o Modo, recalculamos Bloques válidos para ese Cultivo (y Zona si no viene de PM)
-        const baseParaBlq = (origen === 'zona' && zonaVal !== 'TODAS')
+    if (selBlq) {
+        // Si el usuario cambió Cultivo, Zona o Modo, recalculamos Bloques válidos
+        const baseParaBlq = (zonaVal !== 'TODAS')
             ? porPm.filter(r => (r.zona || '') === zonaVal)
             : porPm;
         const blqsValidos = _ordenNaturalBloques(Array.from(new Set(baseParaBlq.map(r => r.bloque).filter(Boolean))));
@@ -4860,12 +5306,12 @@ function sincronizarFiltrosCascadaDashboard(origen = 'pm') {
 
     // 2. Zonas válidas según Cultivo y Bloque seleccionado
     let baseParaZona = porPm;
-    if (DASH_MODO === 'TENSIOMETROS' && blqVal !== 'TODOS') {
+    if (blqVal !== 'TODOS') {
         baseParaZona = baseParaZona.filter(r => (r.bloque || '').toUpperCase() === blqVal.toUpperCase());
     }
     const zonasValidas = Array.from(new Set(baseParaZona.map(r => r.zona).filter(Boolean))).sort();
 
-    if (DASH_MODO === 'TENSIOMETROS' && blqVal !== 'TODOS' && zonasValidas.length === 1) {
+    if (blqVal !== 'TODOS' && zonasValidas.length === 1) {
         // Si eligió un bloque puntual, mostrar únicamente la zona real de ese bloque (cero confusiones)
         selZona.innerHTML = `<option value="${zonasValidas[0]}">${zonasValidas[0]}</option>`;
         selZona.value = zonasValidas[0];
@@ -4879,6 +5325,28 @@ function sincronizarFiltrosCascadaDashboard(origen = 'pm') {
             selZona.value = 'TODAS';
         }
     }
+}
+
+function limpiarFiltrosDashboard() {
+    DASH_MULTI_SEL.pm = [];
+    DASH_MULTI_SEL.muestra = ['SONDA'];
+    DASH_MULTI_SEL.prof = [];
+    DASH_MULTI_SEL.semana = [];
+    const selZona = document.getElementById('dash-zona');
+    if (selZona) selZona.value = 'TODAS';
+    const selBlq = document.getElementById('dash-bloque');
+    if (selBlq) selBlq.value = 'TODOS';
+    const emin = document.getElementById('dash-edad-min');
+    const emax = document.getElementById('dash-edad-max');
+    if (emin) emin.value = '';
+    if (emax) emax.value = '';
+    document.querySelectorAll('.edad-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+    const selUlt = document.getElementById('dash-ultimas');
+    if (selUlt) selUlt.value = (DASH_MODO === 'CONDUCTIVIDADES') ? '16' : '26';
+    asegurarPmPorDefectoDashboard();
+    actualizarBotonesMultiDash();
+    sincronizarFiltrosCascadaDashboard('modo');
+    cargarDashboard();
 }
 
 function onFiltroCascadaDashboard(origen) {
@@ -5529,7 +5997,15 @@ function limpiarFiltroMultiDash(tipo) {
     cargarDashboard();
 }
 
+let _DASH_ABORT_CTRL = null;
+
 async function cargarDashboard() {
+    if (_DASH_ABORT_CTRL) {
+        try { _DASH_ABORT_CTRL.abort(); } catch (_) {}
+    }
+    _DASH_ABORT_CTRL = new AbortController();
+    const dashSignal = _DASH_ABORT_CTRL.signal;
+
     const pm = obtenerPmCsvDashboard();
     const muestrasSel = DASH_MULTI_SEL.muestra || [];
     const tm = muestrasSel.length ? muestrasSel.join(',') : 'TODOS';
@@ -5551,8 +6027,8 @@ async function cargarDashboard() {
         zona: zona,
         ultimas_semanas: ultimas,
     });
+    if (blq && blq !== 'TODOS') params.set('codigo_bloque', blq);
     if (DASH_MODO === 'TENSIOMETROS') {
-        if (blq && blq !== 'TODOS') params.set('codigo_bloque', blq);
         if (prof !== '') params.set('profundidad_cm', prof);
         if (semF !== '') params.set('semana', semF);
         params.set('granularidad', DASH_TENS_GRAN);
@@ -5564,8 +6040,14 @@ async function cargarDashboard() {
     if (emin !== '') params.set('edad_min', emin);
     if (emax !== '') params.set('edad_max', emax);
 
-    const resp = await fetch(`/suelo-riego/api/dashboard?${params.toString()}`);
-    const data = await resp.json();
+    let data;
+    try {
+        const resp = await fetch(`/suelo-riego/api/dashboard?${params.toString()}`, { signal: dashSignal });
+        data = await resp.json();
+    } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        throw e;
+    }
     if (!data.ok) return;
     DASH_LAST_DATA = data;
 
@@ -5802,12 +6284,14 @@ async function cargarGoterosVsBaldeTecnicos(semanaForzada = null) {
     const selSem = document.getElementById('got-tec-semana');
     const semEnviar = semanaForzada !== null ? semanaForzada : (selSem?.value || '');
     const zona = document.getElementById('dash-zona')?.value || 'TODAS';
+    const blq = document.getElementById('dash-bloque')?.value || 'TODOS';
     const ultimas = document.getElementById('dash-ultimas')?.value || '16';
 
     const params = new URLSearchParams({
         alcance: GOT_TEC_ALCANCE,
         pase: GOT_TEC_PASE,
         zona: zona,
+        codigo_bloque: blq,
         producto_maestro: 'TODOS',
         ultimas_semanas: ultimas,
     });
@@ -9668,13 +10152,30 @@ function renderBloquesTecnicoBalde() {
         const pasesBal = (b.pases_balde || []).length ? ` (${b.pases_balde.map(p => p + 'm').join('+')})` : '';
         const badgeBalde = b.tiene_balde ? ` <span class="badge bg-success-subtle text-success" style="font-size:0.65rem;">✓ Balde${pasesBal}</span>` : '';
         return `
-            <label class="border rounded px-2 py-1 d-inline-flex align-items-center gap-1 small fw-bold bg-light" style="cursor:pointer;">
-                <input type="checkbox" class="form-check-input m-0 balde-blq-chk" value="${b.codigo_bloque}" ${checked} onchange="actualizarBotonGuardarBalde()">
-                <span>Blq ${b.codigo_bloque}</span>
-                <span class="text-muted fw-normal" style="font-size:0.72rem;">${b.producto_maestro || ''}</span>${pasesGot}${badgeBalde}
-            </label>
+            <div class="border rounded px-2 py-1 d-inline-flex align-items-center gap-1 small fw-bold bg-light balde-blq-chip" data-bloque="${b.codigo_bloque}">
+                <label class="d-inline-flex align-items-center gap-1 m-0" style="cursor:pointer;">
+                    <input type="checkbox" class="form-check-input m-0 balde-blq-chk" value="${b.codigo_bloque}" ${checked} onchange="actualizarBotonGuardarBalde()">
+                    <span>Blq ${b.codigo_bloque}</span>
+                    <span class="text-muted fw-normal" style="font-size:0.72rem;">${b.producto_maestro || ''}</span>${pasesGot}${badgeBalde}
+                </label>
+                <button type="button" class="btn btn-link text-danger p-0 ms-1 fw-bold" style="font-size:0.85rem; line-height:1; text-decoration:none;" title="Quitar bloque ${b.codigo_bloque} de este listado" onclick="quitarBloqueBalde(this)">&times;</button>
+            </div>
         `;
     }).join('');
+    actualizarBotonGuardarBalde();
+}
+
+function quitarBloqueBalde(btnEl) {
+    const chip = btnEl.closest('.balde-blq-chip');
+    if (chip) chip.remove();
+    actualizarBotonGuardarBalde();
+}
+
+function quitarBloquesDesmarcadosBalde() {
+    document.querySelectorAll('.balde-blq-chip').forEach(chip => {
+        const chk = chip.querySelector('.balde-blq-chk');
+        if (chk && !chk.checked) chip.remove();
+    });
     actualizarBotonGuardarBalde();
 }
 

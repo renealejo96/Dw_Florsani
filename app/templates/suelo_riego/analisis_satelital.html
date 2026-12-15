@@ -47,19 +47,19 @@
     <div class="sat-erp-bar">
         <div class="d-flex align-items-center flex-wrap gap-2">
             <span class="badge bg-success">Suelo &amp; Riego</span>
-            <strong style="font-size: 0.96rem;">🛰️ Análisis Satelital · PyGan AgroSat (Sentinel-2 + Random Forest)</strong>
+            <strong style="font-size: 0.96rem;">Análisis Satelital · Sentinel-2</strong>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
             {% if puede_conductividades %}
-            <a href="{{ url_for('suelo_riego.conductividades') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">⚡ Conductividades</a>
+            <a href="{{ url_for('suelo_riego.conductividades') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">Conductividades</a>
             {% endif %}
             {% if puede_tensiometros %}
-            <a href="{{ url_for('suelo_riego.tensiometros') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">💧 Tensiometría</a>
+            <a href="{{ url_for('suelo_riego.tensiometros') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">Tensiometría</a>
             {% endif %}
-            <a href="{{ url_for('suelo_riego.riegos') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">💦 Riegos (mm)</a>
-            <a href="{{ url_for('suelo_riego.dashboard') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">📈 Dashboard</a>
-            <a href="{{ url_for('suelo_riego.bitacora') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">📚 Bitácora</a>
-            <button type="button" class="btn btn-sm btn-success fw-bold py-0 px-2" id="btn-sat-fs" onclick="toggleSatFullscreen()">⛶ Pantalla Completa</button>
+            <a href="{{ url_for('suelo_riego.riegos') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">Riegos (mm)</a>
+            <a href="{{ url_for('suelo_riego.dashboard') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">Dashboard</a>
+            <a href="{{ url_for('suelo_riego.bitacora') }}" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold">Bitácora</a>
+            <button type="button" class="btn btn-sm btn-success fw-bold py-0 px-2" id="btn-sat-fs" onclick="toggleSatFullscreen()">Pantalla Completa</button>
             <a href="{{ url_for('suelo_riego.analisis_satelital_visor') }}" target="_blank" class="btn btn-sm btn-outline-info py-0 px-2 fw-semibold" title="Abrir en pestaña independiente">↗ Nueva Pestaña</a>
         </div>
     </div>
