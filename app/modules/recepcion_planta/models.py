@@ -154,6 +154,8 @@ class RecepcionGuia(db.Model):
         ('EN_CONTEO', 'En Conteo (Paso 2)'),
         ('VALIDADO_DESCARGUE', 'Descargue Validado (Listo para Calidad)'),
         ('COMPLETADA', 'Calificación Completada'),
+        ('CERRADA', 'Calificación Cerrada'),
+        ('NO_CALIFICO', 'No Calificó (Envío de Complemento)'),
     ]
 
     id = db.Column(db.Integer, primary_key=True)

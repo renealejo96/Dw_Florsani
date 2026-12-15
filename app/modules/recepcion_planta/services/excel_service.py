@@ -96,8 +96,11 @@ def generar_excel_recepciones(pk=None, ids_param: str = '', semana_param: str = 
     parametros_todos = obtener_parametros_activos()
     wb = openpyxl.Workbook()
 
-    ws1 = wb.active
-    ws1.title = 'Informe Semanal Consolidado'
+    ws0 = wb.active
+    ws0.title = 'Calificación por Variedad'
+    ws0.views.sheetView[0].showGridLines = True
+
+    ws1 = wb.create_sheet('Informe Semanal Consolidado')
     ws1.views.sheetView[0].showGridLines = True
 
     ws2 = wb.create_sheet('Detalle Técnico Parámetros')
@@ -168,7 +171,224 @@ def generar_excel_recepciones(pk=None, ids_param: str = '', semana_param: str = 
     fecha_hoy_fmt = fecha_actual_local().strftime('%d/%m/%Y')
 
     # =========================================================================
-    # HOJA 1: INFORME SEMANAL CONSOLIDADO
+    # HOJA 1 (PRINCIPAL): MATRIZ CLÁSICA DE CALIFICACIÓN POR PRODUCTO Y VARIEDAD
+    # Columnas: Producto Maestro | Variedad | Plantas Afectadas | [Cada Novedad 1..3] |
+    #           Suma Novedades | % Calidad | Calificación (/3.00) | Observaciones
+    # =========================================================================
+    guias_calificadas = [g for g in guias if g.estado_flujo != 'NO_CALIFICO']
+    n_params = len(parametros_todos)
+    total_cols_ws0 = 3 + n_params + 4
+    last_col_ws0 = get_column_letter(total_cols_ws0)
+
+    ws0.merge_cells(f'A1:{last_col_ws0}1')
+    ct0 = ws0.cell(row=1, column=1, value='MATRIZ DE CALIFICACIÓN DE CALIDAD DE PLANTA POR PRODUCTO MAESTRO Y VARIEDAD')
+    ct0.fill = fill_header_dark
+    ct0.font = font_title
+    ct0.alignment = Alignment(horizontal='center', vertical='center')
+    ws0.row_dimensions[1].height = 26
+
+    ws0.merge_cells(f'A2:{last_col_ws0}2')
+    cs0 = ws0.cell(
+        row=2,
+        column=1,
+        value=f'Semana: {semana_label}  |  Emisión: {fecha_hoy_fmt}  |  Escala por Novedad: 3 = Óptimo · 2 = Regular · 1 = Grave',
+    )
+    cs0.fill = fill_header_dark
+    cs0.font = font_sub
+    cs0.alignment = Alignment(horizontal='center', vertical='center')
+    ws0.row_dimensions[2].height = 19
+
+    hdrs_ws0 = ['Producto Maestro', 'Variedad', 'Plantas Afectadas']
+    for p_def in parametros_todos:
+        hdrs_ws0.append(p_def['nombre_corto'])
+    hdrs_ws0.extend(['Suma Novedades', '% Calidad', 'Calificación (/3.00)', 'Observaciones'])
+
+    for col_i, h_txt in enumerate(hdrs_ws0, 1):
+        ch = ws0.cell(row=4, column=col_i, value=h_txt)
+        ch.fill = fill_header_table
+        ch.font = font_header_table
+        ch.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        ch.border = thin_border
+    ws0.row_dimensions[4].height = 30
+
+    # Agrupar variedades evaluadas por Producto Maestro (ordenadas por PM y orden de aparición / variedad)
+    por_pm_ws0: dict[str, list[tuple]] = {}
+    for g in guias_calificadas:
+        pm_nom = (g.producto_maestro or 'GENERAL').strip().upper()
+        for v in g.variedades:
+            por_pm_ws0.setdefault(pm_nom, []).append((g, v))
+
+    fill_pm_sub = PatternFill(start_color='ECFDF5', end_color='ECFDF5', fill_type='solid')
+    font_pm_cell = Font(color='0F172A', bold=True, size=10)
+    row_w0 = 5
+
+    if not por_pm_ws0:
+        ws0.cell(row=row_w0, column=1, value='No hay variedades calificadas en el alcance seleccionado.').font = Font(italic=True, color='64748B')
+    else:
+        for pm_nom in sorted(por_pm_ws0.keys()):
+            items_pm = por_pm_ws0[pm_nom]
+            start_pm_row = row_w0
+            sum_af_pm = 0
+            sum_pct_pond_pm = 0.0
+            sum_cal_pond_pm = 0.0
+            peso_tot_pm = 0
+
+            for g, v in items_pm:
+                mapa_p = {p.codigo_parametro: p for p in v.parametros}
+                total_afectadas_var = 0
+                puntajes_cols = []
+                obs_partes = []
+                muestra_base = int(v.total_plantas_a_revisar or v.plantas_recibidas or 0)
+
+                for p_def in parametros_todos:
+                    obj_p = mapa_p.get(p_def['codigo'])
+                    pts = int(obj_p.puntaje) if (obj_p and obj_p.puntaje is not None) else 3
+                    af_n = int(obj_p.plantas_afectadas or 0) if obj_p else 0
+                    total_afectadas_var += af_n
+                    puntajes_cols.append(pts)
+
+                    if obj_p:
+                        pct_af = float(obj_p.porcentaje_afectacion or 0.0)
+                        if pct_af <= 0 and af_n > 0 and muestra_base > 0:
+                            pct_af = round((af_n / muestra_base) * 100.0, 1)
+                        obs_clean = (obj_p.observacion or '').strip()
+                        if obs_clean:
+                            if '%' in obs_clean or pct_af <= 0:
+                                obs_partes.append(f"{p_def['nombre_corto']}: {obs_clean}")
+                            else:
+                                obs_partes.append(f"{p_def['nombre_corto']} {pct_af:.1f}% ({obs_clean})")
+                        elif pts < 3 or af_n > 0:
+                            if pct_af > 0:
+                                obs_partes.append(f"{p_def['nombre_corto']} {pct_af:.1f}%")
+                            else:
+                                obs_partes.append(f"{p_def['nombre_corto']} ({pts}/3)")
+
+                suma_pts = sum(puntajes_cols)
+                max_pts = max(1, n_params * 3)
+                pct_var = round((suma_pts / max_pts) * 100.0, 1)
+                calif_var = round((suma_pts / max(1, n_params)), 2)
+                obs_str = ' | '.join(obs_partes) if obs_partes else ''
+
+                sum_af_pm += total_afectadas_var
+                peso_v = max(1, int(v.plantas_recibidas or 1))
+                sum_pct_pond_pm += pct_var * peso_v
+                sum_cal_pond_pm += calif_var * peso_v
+                peso_tot_pm += peso_v
+
+                fila_vals = [pm_nom, v.variedad, total_afectadas_var] + puntajes_cols + [
+                    suma_pts,
+                    round(pct_var / 100.0, 4),
+                    calif_var,
+                    obs_str,
+                ]
+                for c_idx, val in enumerate(fila_vals, 1):
+                    cell = ws0.cell(row=row_w0, column=c_idx, value=val)
+                    cell.border = thin_border
+                    if c_idx == 1:
+                        cell.font = font_pm_cell
+                        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+                    elif c_idx == 2:
+                        cell.font = Font(color='0F172A', bold=True, size=9.5)
+                        cell.alignment = Alignment(horizontal='left', vertical='center')
+                    elif c_idx == 3:
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                        if total_afectadas_var > 0:
+                            cell.font = font_warn_diff
+                    elif 4 <= c_idx <= 3 + n_params:
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                        if val == 2:
+                            cell.fill = fill_regular
+                            cell.font = font_regular
+                        elif val == 1:
+                            cell.fill = fill_grave
+                            cell.font = font_grave
+                        else:
+                            cell.font = Font(color='334155', size=9.5)
+                    elif c_idx == 4 + n_params:  # Suma Novedades
+                        cell.font = Font(color='0F172A', bold=True, size=9.5)
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                    elif c_idx == 5 + n_params:  # % Calidad
+                        cell.number_format = '0.0%'
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                        if pct_var >= 86.7:
+                            cell.fill = fill_optimo
+                            cell.font = font_optimo
+                        elif pct_var >= 61.7:
+                            cell.fill = fill_regular
+                            cell.font = font_regular
+                        else:
+                            cell.fill = fill_grave
+                            cell.font = font_grave
+                    elif c_idx == 6 + n_params:  # Calificación (/3.00)
+                        cell.number_format = '0.00'
+                        cell.font = Font(color='0F172A', bold=True, size=9.5)
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                    else:  # Observaciones
+                        cell.font = Font(color='334155', size=9)
+                        cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
+
+                ws0.row_dimensions[row_w0].height = 21
+                row_w0 += 1
+
+            end_pm_row = row_w0 - 1
+            if end_pm_row > start_pm_row:
+                ws0.merge_cells(start_row=start_pm_row, start_column=1, end_row=end_pm_row, end_column=1)
+
+            # Fila Resumen / Promedio por Producto Maestro
+            pct_pm_avg = (sum_pct_pond_pm / peso_tot_pm) if peso_tot_pm > 0 else 100.0
+            cal_pm_avg = (sum_cal_pond_pm / peso_tot_pm) if peso_tot_pm > 0 else 3.0
+            ws0.cell(row=row_w0, column=1, value=f'TOTAL / PROM. {pm_nom}').font = font_totals
+            ws0.cell(row=row_w0, column=2, value=f'{len(items_pm)} variedad(es)').font = font_totals
+            c_af_tot = ws0.cell(row=row_w0, column=3, value=sum_af_pm)
+            c_af_tot.font = font_totals
+            c_af_tot.alignment = Alignment(horizontal='center', vertical='center')
+
+            for idx_p in range(n_params):
+                col_p = 4 + idx_p
+                col_l = get_column_letter(col_p)
+                cp_avg = ws0.cell(row=row_w0, column=col_p, value=f'=AVERAGE({col_l}{start_pm_row}:{col_l}{end_pm_row})')
+                cp_avg.number_format = '0.0'
+                cp_avg.font = font_totals
+                cp_avg.alignment = Alignment(horizontal='center', vertical='center')
+
+            col_sum_l = get_column_letter(4 + n_params)
+            cs_avg = ws0.cell(row=row_w0, column=4 + n_params, value=f'=AVERAGE({col_sum_l}{start_pm_row}:{col_sum_l}{end_pm_row})')
+            cs_avg.number_format = '0.0'
+            cs_avg.font = font_totals
+            cs_avg.alignment = Alignment(horizontal='center', vertical='center')
+
+            cpct_pm = ws0.cell(row=row_w0, column=5 + n_params, value=round(pct_pm_avg / 100.0, 4))
+            cpct_pm.number_format = '0.0%'
+            cpct_pm.font = font_totals
+            cpct_pm.alignment = Alignment(horizontal='center', vertical='center')
+
+            ccal_pm = ws0.cell(row=row_w0, column=6 + n_params, value=round(cal_pm_avg, 2))
+            ccal_pm.number_format = '0.00'
+            ccal_pm.font = font_totals
+            ccal_pm.alignment = Alignment(horizontal='center', vertical='center')
+
+            ws0.cell(row=row_w0, column=7 + n_params, value='')
+
+            for c_i in range(1, total_cols_ws0 + 1):
+                ct_cell = ws0.cell(row=row_w0, column=c_i)
+                ct_cell.fill = fill_pm_sub
+                ct_cell.border = totals_border
+            ws0.row_dimensions[row_w0].height = 22
+            row_w0 += 1
+
+    ws0.column_dimensions['A'].width = 20
+    ws0.column_dimensions['B'].width = 25
+    ws0.column_dimensions['C'].width = 16
+    for idx_p in range(n_params):
+        ws0.column_dimensions[get_column_letter(4 + idx_p)].width = 13
+    ws0.column_dimensions[get_column_letter(4 + n_params)].width = 15
+    ws0.column_dimensions[get_column_letter(5 + n_params)].width = 13
+    ws0.column_dimensions[get_column_letter(6 + n_params)].width = 16
+    ws0.column_dimensions[get_column_letter(7 + n_params)].width = 48
+    ws0.freeze_panes = 'D5'
+
+    # =========================================================================
+    # HOJA 2: INFORME SEMANAL CONSOLIDADO
     # =========================================================================
     ws1.merge_cells('A1:X1')
     c_title = ws1.cell(row=1, column=1, value='INFORME GENERAL SEMANAL DE RECEPCIÓN Y CONTROL DE CALIDAD DE PLANTA')
@@ -264,8 +484,13 @@ def generar_excel_recepciones(pk=None, ids_param: str = '', semana_param: str = 
                     elif obj_p.puntaje < 3:
                         resumen_obs_calidad.append(f"{p_def['nombre_corto']} ({obj_p.puntaje}/3 {etiq})")
 
-            obs_calidad_texto = ' | '.join(resumen_obs_calidad) if resumen_obs_calidad else 'Conforme (100% Óptimo)'
-            estado_legible = 'ÓPTIMO' if v.estado_calidad == 'MUY_BUENO' else ('REGULAR' if v.estado_calidad == 'REGULAR' else 'GRAVE')
+            es_no_calif = (g.estado_flujo == 'NO_CALIFICO')
+            if es_no_calif:
+                obs_calidad_texto = 'No calificó (Envío de complemento)'
+                estado_legible = 'NO CALIFICÓ'
+            else:
+                obs_calidad_texto = ' | '.join(resumen_obs_calidad) if resumen_obs_calidad else 'Conforme (100% Óptimo)'
+                estado_legible = 'ÓPTIMO' if v.estado_calidad == 'MUY_BUENO' else ('REGULAR' if v.estado_calidad == 'REGULAR' else 'GRAVE')
 
             plantas_fac = v.plantas_factura or v.plantas_recibidas
             plantas_rec = v.plantas_recibidas
@@ -282,7 +507,7 @@ def generar_excel_recepciones(pk=None, ids_param: str = '', semana_param: str = 
             tot_cont_rec += cont_rec
             tot_cont_dif += dif_cont
 
-            if v.porcentaje_calidad > 0 and plantas_rec > 0:
+            if not es_no_calif and v.porcentaje_calidad > 0 and plantas_rec > 0:
                 suma_ponderada_calidad += (v.porcentaje_calidad * plantas_rec)
                 suma_plantas_calidad += plantas_rec
 

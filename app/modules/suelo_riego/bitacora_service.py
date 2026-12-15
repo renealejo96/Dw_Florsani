@@ -622,7 +622,7 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
         headers = [
             'ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)',
             'Muestra', 'Tipo Gotero', 'Pase (min)',
-            'Aforo (L/h)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
+            'Aforo (mL)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
             'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
             'pH', 'pH Inicio', 'pH Medio', 'pH Final',
             'NHO2', 'NHO3', 'Estado CE', 'Origen', 'Responsable', 'Observaciones',

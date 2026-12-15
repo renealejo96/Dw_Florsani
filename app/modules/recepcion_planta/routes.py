@@ -1394,6 +1394,76 @@ def api_finalizar_calificacion_factura():
     })
 
 
+@recepcion_planta_bp.route('/api/facturas/no-califico/', methods=['POST'], strict_slashes=False)
+@login_required
+@permission_required('calidad_planta')
+def api_marcar_no_califico():
+    """
+    Marca (o revierte) un envío/guía de complemento como 'NO_CALIFICO' cuando un producto
+    ya fue auditado en un envío previo y al día siguiente solo llega el complemento.
+    No cuenta como pendiente ni altera el % de calidad semanal.
+    """
+    data = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    accion = (data.get('accion') or 'MARCAR').strip().upper()
+    motivo = (data.get('motivo') or 'Envío de complemento — no requirió calificación de calidad').strip()
+    if not ids:
+        return jsonify({'ok': False, 'error': 'No se indicaron registros para actualizar.'}), 400
+
+    guias = (
+        RecepcionGuia.query
+        .options(
+            selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros),
+            selectinload(RecepcionGuia.fotos),
+        )
+        .filter(RecepcionGuia.id.in_(ids))
+        .all()
+    )
+    if not guias:
+        return jsonify({'ok': False, 'error': 'No se encontraron las guías seleccionadas.'}), 404
+
+    user_cur = _get_current_user()
+    es_adm = verificar_es_admin(user_cur)
+    _asegurar_tabla_semanas_cerradas()
+    sems_cerradas = set(_obtener_semanas_cerradas())
+    for g in guias:
+        if g.semana in sems_cerradas and not es_adm:
+            return jsonify({'ok': False, 'error': f'La Semana {g.semana} ya fue cerrada por Administración.'}), 403
+        if g.estado_flujo == 'CERRADA' and not es_adm:
+            return jsonify({'ok': False, 'error': f'El producto {g.producto_maestro} ya está cerrado.'}), 403
+
+    resp_nom = obtener_nombre_responsable(user_cur)
+    if accion == 'REVERTIR':
+        for g in guias:
+            if g.estado_flujo == 'NO_CALIFICO':
+                g.estado_flujo = 'VALIDADO_DESCARGUE'
+        msg = f"↩️ {guias[0].producto_maestro} devuelto a pendiente de calificación."
+        audit_act = 'REVERTIR_NO_CALIFICO'
+    else:
+        for g in guias:
+            g.estado_flujo = 'NO_CALIFICO'
+            nota_comp = f"[NO CALIFICÓ · {resp_nom}]: {motivo}"
+            if nota_comp not in (g.observaciones_generales or ''):
+                g.observaciones_generales = (f"{g.observaciones_generales}\n{nota_comp}".strip() if g.observaciones_generales else nota_comp)
+        msg = f"⏭️ {guias[0].producto_maestro} marcado como 'No calificó' (envío de complemento)."
+        audit_act = 'MARCAR_NO_CALIFICO'
+
+    db.session.commit()
+    record_audit(
+        'RECEPCION_PLANTA',
+        audit_act,
+        'RecepcionGuia',
+        guias[0].id,
+        user=session.get('username', 'calidad'),
+        details={'ids': ids, 'producto': guias[0].producto_maestro, 'accion': accion},
+    )
+    return jsonify({
+        'ok': True,
+        'mensaje': msg,
+        'recepciones': [serializar_recepcion(g) for g in guias],
+    })
+
+
 @recepcion_planta_bp.route('/api/semanas/reabrir/', methods=['POST'], strict_slashes=False)
 @login_required
 @permission_required('recepcion_planta', 'calidad_planta')

@@ -7921,6 +7921,8 @@
                     g.estado_flujo = "EN_CONTEO";
                 } else if (r.estado_flujo === "VALIDADO_DESCARGUE" && g.estado_flujo !== "EN_CONTEO") {
                     g.estado_flujo = "VALIDADO_DESCARGUE";
+                } else if (r.estado_flujo === "NO_CALIFICO" && g.recepciones.every(rx => rx.estado_flujo === "NO_CALIFICO")) {
+                    g.estado_flujo = "NO_CALIFICO";
                 }
             });
             return mapa;
@@ -8095,6 +8097,8 @@
                             badgeEstado = `<span class="badge-status badge-regular" style="font-size: 10.5px; font-weight: 800;">📦 Pendiente Conteo Furgón</span>`;
                         } else if (f.estado_flujo === "VALIDADO_DESCARGUE") {
                             badgeEstado = `<span class="badge-status" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 10.5px; font-weight: 800;">📤 Validado en Descargue</span>`;
+                        } else if (f.estado_flujo === "NO_CALIFICO") {
+                            badgeEstado = `<span class="badge-status" style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-size: 10.5px; font-weight: 800;">⏭️ No calificó (Complemento)</span>`;
                         } else {
                             badgeEstado = `<span class="badge-status badge-muy-bueno" style="font-size: 10.5px; font-weight: 800;">✅ Auditado por Calidad</span>`;
                         }
@@ -8207,7 +8211,7 @@
             }
 
             sel.innerHTML = `<option value="">— Selecciona una factura para contar (${facturas.length} en Sem ${semanaFiltroDescargue}) —</option>` + facturas.map(f => {
-                const estadoTxt = f.estado_flujo === "EN_CONTEO" ? "⏳ Pendiente Conteo" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "📤 Validado (En Calidad)" : "✅ Calificado");
+                const estadoTxt = f.estado_flujo === "EN_CONTEO" ? "⏳ Pendiente Conteo" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "📤 Validado (En Calidad)" : (f.estado_flujo === "NO_CALIFICO" ? "⏭️ No calificó" : "✅ Calificado"));
                 const selAttr = f.clave === facSeleccionada ? "selected" : "";
                 const pmsStr = Array.from(f.pms).join(", ") || "General";
                 return `<option value="${f.clave}" ${selAttr}>📄 Fac #${f.numero_factura} [Sem ${f.semana}] (${pmsStr}) · ${f.total_plantas.toLocaleString()} pl [${estadoTxt}]</option>`;
@@ -8221,8 +8225,8 @@
 
             pillsCont.innerHTML = facturas.map(f => {
                 const esSel = f.clave === facSeleccionada;
-                const dotColor = f.estado_flujo === "EN_CONTEO" ? "#F59E0B" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "#38BDF8" : "#22C55E");
-                const estLabel = f.estado_flujo === "EN_CONTEO" ? "Pendiente" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "Validado" : "Calificado");
+                const dotColor = f.estado_flujo === "EN_CONTEO" ? "#F59E0B" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "#38BDF8" : (f.estado_flujo === "NO_CALIFICO" ? "#94A3B8" : "#22C55E"));
+                const estLabel = f.estado_flujo === "EN_CONTEO" ? "Pendiente" : (f.estado_flujo === "VALIDADO_DESCARGUE" ? "Validado" : (f.estado_flujo === "NO_CALIFICO" ? "No calificó" : "Calificado"));
                 const clEsc = f.clave.replace(/'/g, "\\'");
                 return `
                     <button type="button" class="btn-action pill-fac-btn" data-factura="${f.clave}"
@@ -8468,7 +8472,7 @@
             // Construir lista de semanas disponibles (siempre incluye la semana actual)
             const setSems = new Set([SEMANA_ACTUAL_SISTEMA]);
             (historialRecepciones || []).forEach(r => {
-                if ((r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo)) && r.semana) {
+                if ((r.estado_flujo === "VALIDADO_DESCARGUE" || r.estado_flujo === "NO_CALIFICO" || esEstadoCalificado(r.estado_flujo)) && r.semana) {
                     setSems.add(String(r.semana).trim());
                 }
             });
@@ -8483,7 +8487,7 @@
                 selSemCal.innerHTML = semanasOrd.map(s => {
                     const cntSem = (historialRecepciones || []).filter(r =>
                         String(r.semana || "").trim() === s &&
-                        (r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo))
+                        (r.estado_flujo === "VALIDADO_DESCARGUE" || r.estado_flujo === "NO_CALIFICO" || esEstadoCalificado(r.estado_flujo))
                     ).length;
                     const suf = s === SEMANA_ACTUAL_SISTEMA ? " (Actual)" : " (🔒 Lectura)";
                     return `<option value="${s}" ${s === semActual ? 'selected' : ''}>Sem ${s}${suf} · ${cntSem}</option>`;
@@ -8495,7 +8499,7 @@
             const recepcionesSemana = (historialRecepciones || []).filter(r => {
                 const semR = String(r.semana || "").trim();
                 const coincideSem = semR === semActual;
-                const esValido = r.estado_flujo === "VALIDADO_DESCARGUE" || esEstadoCalificado(r.estado_flujo);
+                const esValido = r.estado_flujo === "VALIDADO_DESCARGUE" || r.estado_flujo === "NO_CALIFICO" || esEstadoCalificado(r.estado_flujo);
                 return coincideSem && esValido;
             });
 
@@ -8537,7 +8541,9 @@
                 const pmKey = String(r.producto_maestro || "GENERAL").trim().toUpperCase();
                 const fechaIsoKey = String(r.fecha_iso || r.fecha_recepcion || "").trim();
                 const fechaLbl = String(r.fecha_recepcion || fechaIsoKey || "").trim();
-                const estadoBucket = (r.estado_flujo === "CERRADA") ? "CERRADA" : "ABIERTA";
+                const estadoBucket = (r.estado_flujo === "CERRADA")
+                    ? "CERRADA"
+                    : ((r.estado_flujo === "NO_CALIFICO") ? "NO_CALIFICO" : "ABIERTA");
                 const grpKey = `${pmKey}|||${fechaIsoKey}|||${estadoBucket}`;
                 if (!gruposCountPorPM[pmKey]) gruposCountPorPM[pmKey] = new Set();
                 gruposCountPorPM[pmKey].add(grpKey);
@@ -8581,6 +8587,7 @@
                 const tienePend = g.recepciones.some(r => r.estado_flujo === "VALIDADO_DESCARGUE");
                 const todasCerradas = g.recepciones.length > 0 && g.recepciones.every(r => r.estado_flujo === "CERRADA");
                 const todasCalif = g.recepciones.length > 0 && g.recepciones.every(r => esEstadoCalificado(r.estado_flujo));
+                const todasNoCalif = g.recepciones.length > 0 && g.recepciones.every(r => r.estado_flujo === "NO_CALIFICO");
                 const pctProm = g.plantas > 0 ? (g.sumaPond / g.plantas) : 100.0;
                 const totalVariedades = g.variedadesUnicas.size;
                 const variedadesRevisadas = Object.values(g.variedadesRevisadasMap).filter(Boolean).length;
@@ -8592,6 +8599,7 @@
                     tienePend,
                     todasCerradas,
                     todasCalif,
+                    todasNoCalif,
                     pctProm,
                     multiEnvioMismoPM,
                     facturasArr: Array.from(g.facturas),
@@ -8600,6 +8608,7 @@
 
             const pmsPendientesCount = listaGruposPM.filter(g => g.tienePend).length;
             const pmsCalificadosCount = listaGruposPM.filter(g => g.todasCalif).length;
+            const pmsNoCalifCount = listaGruposPM.filter(g => g.todasNoCalif).length;
 
             if (badge) {
                 badge.innerHTML = `
@@ -8609,6 +8618,11 @@
                     <span style="background: #065F46; color: #34D399; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; border: 1px solid #059669; margin-left: 5px;">
                         ✅ ${pmsCalificadosCount} calificado${pmsCalificadosCount !== 1 ? 's' : ''}
                     </span>
+                    ${pmsNoCalifCount > 0 ? `
+                    <span style="background: #334155; color: #CBD5E1; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; border: 1px solid #64748B; margin-left: 5px;">
+                        ⏭️ ${pmsNoCalifCount} no calificó
+                    </span>
+                    ` : ''}
                 `;
             }
 
@@ -8661,6 +8675,12 @@
                         style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${filtroBannerEstado === 'CALIFICADAS' ? '#10B981' : '#475569'}; background: ${filtroBannerEstado === 'CALIFICADAS' ? '#065F46' : '#1E293B'}; color: #FFFFFF; cursor: pointer;">
                         ✅ Calificados (${pmsCalificadosCount})
                     </button>
+                    ${pmsNoCalifCount > 0 ? `
+                    <button type="button" onclick="cambiarFiltroBannerEstado('NO_CALIFICO')"
+                        style="height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 700; border-radius: 6px; border: 1px solid ${filtroBannerEstado === 'NO_CALIFICO' ? '#94A3B8' : '#475569'}; background: ${filtroBannerEstado === 'NO_CALIFICO' ? '#334155' : '#1E293B'}; color: #E2E8F0; cursor: pointer;">
+                        ⏭️ No calificó (${pmsNoCalifCount})
+                    </button>
+                    ` : ''}
                     ${mostrarCerrarSemanaAdmin ? `
                         <button type="button" onclick="finalizarCalificacionSemana('${semActual}')"
                             style="height: 28px; padding: 0 11px; font-size: 11.5px; font-weight: 900; border-radius: 6px; border: 1.5px solid #FEF08A; background: #FACC15; color: #0F172A; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 8px rgba(250,204,21,0.35);"
@@ -8706,6 +8726,7 @@
             let gruposMostrar = listaGruposPM;
             if (filtroBannerEstado === 'PENDIENTES') gruposMostrar = listaGruposPM.filter(g => g.tienePend);
             else if (filtroBannerEstado === 'CALIFICADAS') gruposMostrar = listaGruposPM.filter(g => g.todasCalif);
+            else if (filtroBannerEstado === 'NO_CALIFICO') gruposMostrar = listaGruposPM.filter(g => g.todasNoCalif);
 
             gruposMostrar.sort((a, b) => {
                 if (a.tienePend && !b.tienePend) return -1;
@@ -8733,11 +8754,16 @@
                 );
                 const esCalificada = g.todasCalif;
                 const esCerrada = g.todasCerradas;
+                const esNoCalifico = Boolean(g.todasNoCalif);
+                const semanaCerradaAdm = SEMANAS_CERRADAS_SET.has(semActual);
                 const puedeCerrarProd = Boolean(esCalificada && !esCerrada && !esSemAnterior);
+                const puedeMarcarNoCalif = Boolean(g.tienePend && !esSemAnterior && !semanaCerradaAdm);
+                const puedeRevertirNoCalif = Boolean(esNoCalifico && !esSemAnterior && !semanaCerradaAdm);
                 const pct = g.pctProm.toFixed(1);
                 const pmEsc = g.pm.replace(/'/g, "\\'");
                 const semEsc = String(semActual).replace(/'/g, "\\'");
                 const fechaEsc = String(g.fechaIso || "").replace(/'/g, "\\'");
+                const fechaLblEsc = String(g.fechaLbl || "").replace(/'/g, "\\'");
                 const estadoBucketEsc = String(g.estadoBucket || "");
                 const idsGrupoStr = g.recepciones.map(rx => Number(rx.id)).filter(Boolean).join(",");
                 const facsTxt = g.facturasArr.length > 0
@@ -8746,26 +8772,29 @@
 
                 const cardBg = esActiva
                     ? 'linear-gradient(135deg, #FFFFFF 0%, #FEF9C3 100%)'
-                    : (esCalificada ? '#142620' : '#1E293B');
+                    : (esNoCalifico ? '#1A2232' : (esCalificada ? '#142620' : '#1E293B'));
                 const cardBorder = esActiva
                     ? '3px solid #F59E0B'
-                    : (g.tieneNovedades ? '1.5px solid #D97706' : (esCalificada ? '1.5px solid #16A34A' : '1.5px solid #475569'));
+                    : (esNoCalifico ? '1.5px dashed #64748B' : (g.tieneNovedades ? '1.5px solid #D97706' : (esCalificada ? '1.5px solid #16A34A' : '1.5px solid #475569')));
                 const cardShadow = esActiva
                     ? '0 0 0 3px rgba(245, 158, 11, 0.35), 0 8px 18px rgba(0, 0, 0, 0.38)'
                     : '0 2px 6px rgba(0, 0, 0, 0.25)';
-                const titleColor = esActiva ? '#0F172A' : '#F1F5F9';
+                const titleColor = esActiva ? '#0F172A' : (esNoCalifico ? '#CBD5E1' : '#F1F5F9');
                 const subColor = esActiva ? '#334155' : '#94A3B8';
-                const facColor = esActiva ? '#B45309' : (esCalificada ? '#86EFAC' : '#38BDF8');
+                const facColor = esActiva ? '#B45309' : (esNoCalifico ? '#94A3B8' : (esCalificada ? '#86EFAC' : '#38BDF8'));
 
                 const badgePendTxt = g.variedadesRevisadas > 0
                     ? `⏳ ${g.variedadesRevisadas}/${g.totalVariedades} rev.`
                     : (esSemAnterior ? '🔒 Lectura' : '⏳ Pendiente');
 
+                const onClickCard = esNoCalifico
+                    ? ''
+                    : `onclick="cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false, '${fechaEsc}', '${estadoBucketEsc}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false, '${fechaEsc}', '${estadoBucketEsc}');}"`;
+
                 return `
                     <div role="button" tabindex="0" class="pm-slicer-card"
-                        onclick="cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false, '${fechaEsc}', '${estadoBucketEsc}')"
-                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cargarProductoMaestroParaCalificar('${pmEsc}', '${semEsc}', false, '${fechaEsc}', '${estadoBucketEsc}');}"
-                        style="background: ${cardBg}; border: ${cardBorder}; border-radius: 12px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1 1 255px; min-width: 240px; box-shadow: ${cardShadow}; opacity: ${esActiva ? '1' : '0.95'};">
+                        ${onClickCard}
+                        style="background: ${cardBg}; border: ${cardBorder}; border-radius: 12px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1 1 255px; min-width: 240px; box-shadow: ${cardShadow}; opacity: ${esNoCalifico ? '0.86' : (esActiva ? '1' : '0.95')}; cursor: ${esNoCalifico ? 'default' : 'pointer'};">
                         <div style="flex: 1; min-width: 0;">
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <span style="font-size: 14.5px; font-weight: 800; color: ${titleColor};">
@@ -8781,7 +8810,11 @@
                                         ● SELECCIONADO
                                     </span>
                                 ` : ''}
-                                ${esCalificada ? `
+                                ${esNoCalifico ? `
+                                    <span style="background: #475569; color: #F1F5F9; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px;">
+                                        ⏭️ No calificó (Complemento)
+                                    </span>
+                                ` : (esCalificada ? `
                                     <span style="background: ${esActiva ? '#15803D' : '#16A34A'}; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px;">
                                         ${esCerrada || esSemAnterior ? '🔒 Cerrado' : '✅ Guardado'} · ${pct}%
                                     </span>
@@ -8789,7 +8822,7 @@
                                     <span style="background: ${esActiva ? '#0369A1' : '#0284C7'}; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px;">
                                         ${badgePendTxt}
                                     </span>
-                                `}
+                                `)}
                             </div>
                             <div style="font-size: 11.5px; color: ${subColor}; margin-top: 4px;">
                                 <strong style="color: ${titleColor};">${g.plantas.toLocaleString()} pl</strong> · ${g.totalVariedades} var(s)
@@ -8811,10 +8844,59 @@
                                 title="Ver reporte ejecutivo PDF de ${g.pm}${g.fechaLbl ? ' (' + g.fechaLbl + ')' : ''}">
                                 📄 PDF
                             </button>
-                        ` : '')}
+                        ` : (puedeMarcarNoCalif ? `
+                            <button type="button" class="btn-action"
+                                style="background: #334155; color: #E2E8F0; border: 1px solid #64748B; font-size: 10.5px; font-weight: 800; height: 30px; padding: 0 9px; border-radius: 7px; white-space: nowrap; flex-shrink: 0;"
+                                onclick="event.stopPropagation(); marcarProductoNoCalifico([${idsGrupoStr}], '${pmEsc}', '${fechaLblEsc}', 'MARCAR')"
+                                title="Marcar este envío como 'No calificó' (ej. guía de complemento del día siguiente que no requiere auditoría)">
+                                ⏭️ No calificó
+                            </button>
+                        ` : (puedeRevertirNoCalif ? `
+                            <button type="button" class="btn-action"
+                                style="background: #0C4A6E; color: #E0F2FE; border: 1px solid #38BDF8; font-size: 10.5px; font-weight: 800; height: 30px; padding: 0 9px; border-radius: 7px; white-space: nowrap; flex-shrink: 0;"
+                                onclick="event.stopPropagation(); marcarProductoNoCalifico([${idsGrupoStr}], '${pmEsc}', '${fechaLblEsc}', 'REVERTIR')"
+                                title="Devolver a pendiente para calificar este envío">
+                                ↩️ Calificar
+                            </button>
+                        ` : '')))}
                     </div>
                 `;
             }).join("");
+        }
+
+        async function marcarProductoNoCalifico(idsArr, pmNombre, fechaLbl, accion = 'MARCAR') {
+            if (!Array.isArray(idsArr) || !idsArr.length) return;
+            const esRevertir = accion === 'REVERTIR';
+            const msg = esRevertir
+                ? `¿Devolver ${pmNombre}${fechaLbl ? ' (' + fechaLbl + ')' : ''} a estado Pendiente para poder calificarlo?`
+                : `¿Marcar ${pmNombre}${fechaLbl ? ' (' + fechaLbl + ')' : ''} como "No calificó" (envío de complemento)?\n\n• Quedará registrado con la etiqueta "⏭️ No calificó".\n• No contará como pendiente ni alterará el % de calidad semanal.`;
+            if (!confirm(msg)) return;
+            try {
+                const resp = await fetch('/recepcion-planta/api/facturas/no-califico/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                    body: JSON.stringify({ ids: idsArr, accion }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    mostrarToast(data.error || 'No se pudo actualizar el estado.', true);
+                    return;
+                }
+                const mapAct = {};
+                (data.recepciones || []).forEach(r => { mapAct[Number(r.id)] = r; });
+                historialRecepciones = (historialRecepciones || []).map(r => mapAct[Number(r.id)] || r);
+                if (!esRevertir && recepcionIdActual && idsArr.includes(Number(recepcionIdActual))) {
+                    deseleccionarGuiaParaAuditar();
+                }
+                renderizarListaFacturasCargadas();
+                renderizarSelectorFacturasDescargue(false);
+                renderizarBannerGuiasPendientesCalidad();
+                renderizarGraficaYTablaReportes();
+                actualizarBadgesNavegacion();
+                mostrarToast(data.mensaje || 'Estado actualizado.');
+            } catch (e) {
+                mostrarToast('⚠️ Error de conexión al actualizar estado.', true);
+            }
         }
 
         let fechaEnvioActivaPM = "";

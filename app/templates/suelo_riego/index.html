@@ -180,6 +180,27 @@
         color: #1E3A8A !important;
         border-color: #60A5FA !important;
     }
+    .prom-readonly-input.st-aforo-ok,
+    .sonda-lote-inp.st-aforo-ok {
+        background-color: #DCFCE7 !important;
+        border: 2px solid #16A34A !important;
+        color: #166534 !important;
+        font-weight: 800 !important;
+    }
+    .prom-readonly-input.st-aforo-warn,
+    .sonda-lote-inp.st-aforo-warn {
+        background-color: #FEF9C3 !important;
+        border: 2px solid #CA8A04 !important;
+        color: #854D0E !important;
+        font-weight: 800 !important;
+    }
+    .prom-readonly-input.st-aforo-bad,
+    .sonda-lote-inp.st-aforo-bad {
+        background-color: #FEE2E2 !important;
+        border: 2px solid #DC2626 !important;
+        color: #991B1B !important;
+        font-weight: 800 !important;
+    }
 
     /* Tabla PC de Carga Rápida por Lote para Sonda (estilo Excel / Estimados) */
     .sonda-lote-table th {
@@ -1424,10 +1445,10 @@
                                         <th style="min-width:130px;">Cultivo / Téc.</th>
                                         <th style="min-width:112px;">🔧 Gotero</th>
                                         <th class="text-center" style="min-width:84px;">⏱️ Pase</th>
-                                        <th class="text-center" style="min-width:78px;">Af. Ini</th>
-                                        <th class="text-center" style="min-width:78px;">Af. Med</th>
-                                        <th class="text-center" style="min-width:78px;">Af. Fin</th>
-                                        <th class="text-center" style="min-width:84px;background:#0369A1;">💧 Af. Prom</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Ini (mL)</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Med (mL)</th>
+                                        <th class="text-center" style="min-width:78px;">Af. Fin (mL)</th>
+                                        <th class="text-center" style="min-width:86px;background:#0369A1;">💧 Af. Prom (mL)</th>
                                         <th class="text-center" style="min-width:80px;">CE Ini</th>
                                         <th class="text-center" style="min-width:80px;">CE Med</th>
                                         <th class="text-center" style="min-width:80px;">CE Fin</th>
@@ -1465,25 +1486,31 @@
                             <div class="row g-2 align-items-end mb-3">
                                 <div class="col-6 col-md-2">
                                     <label class="form-label small fw-bold mb-1">📅 Fecha Balde *</label>
-                                    <input type="date" id="balde-fecha" class="form-control form-control-sm fw-bold" value="{{ fecha_hoy }}" onchange="cargarBloquesGoterosPorTecnico(true)">
+                                    <input type="date" id="balde-fecha" class="form-control form-control-sm fw-bold" value="{{ fecha_hoy }}" onchange="cargarBloquesGoterosPorTecnico('fecha_balde')">
                                 </div>
                                 <div class="col-6 col-md-2">
                                     <label class="form-label small fw-bold mb-1">📆 Sem. Goteros</label>
-                                    <select id="balde-semana-goteros" class="form-select form-select-sm fw-bold" onchange="cargarBloquesGoterosPorTecnico(false)">
+                                    <select id="balde-semana-goteros" class="form-select form-select-sm fw-bold" onchange="cargarBloquesGoterosPorTecnico('semana')">
                                         <option value="{{ semana_actual }}">Sem {{ semana_actual }}</option>
                                     </select>
                                 </div>
-                                <div class="col-12 col-md-5">
-                                    <label class="form-label small fw-bold mb-1">🏠 Técnico de Riego / Cuarto de Bombeo *</label>
-                                    <select id="balde-tecnico-select" class="form-select form-select-sm fw-bold border-primary" onchange="renderBloquesTecnicoBalde()">
-                                        <option value="">— Seleccionar Técnico / Cuarto de Bombeo —</option>
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label small fw-bold text-primary mb-1">💧 Fecha de Goteros a cruzar *</label>
+                                    <select id="balde-fecha-goteros" class="form-select form-select-sm fw-bold border-primary" onchange="onCambioFechaGoterosBalde(this.value)">
+                                        <option value="">Cargando fechas...</option>
                                     </select>
                                 </div>
                                 <div class="col-12 col-md-3">
+                                    <label class="form-label small fw-bold mb-1">🏠 Técnico / Cuarto de Bombeo *</label>
+                                    <select id="balde-tecnico-select" class="form-select form-select-sm fw-bold border-primary" onchange="renderBloquesTecnicoBalde()">
+                                        <option value="">— Seleccionar Técnico / Cuarto —</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-2">
                                     <div class="form-check mt-2">
                                         <input class="form-check-input" type="checkbox" id="balde-mostrar-todos" onchange="poblarSelectTecnicosBalde(); renderBloquesTecnicoBalde();">
                                         <label class="form-check-label small fw-semibold text-secondary" for="balde-mostrar-todos">
-                                            Ver todos los técnicos / bloques
+                                            Ver sin Goteros
                                         </label>
                                     </div>
                                 </div>
@@ -1700,26 +1727,29 @@
                             <div class="row g-3 align-items-end">
                                 <div class="col-12 col-md-6">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <label class="form-label small fw-bold text-primary text-uppercase mb-0">💧 Aforo (Inicio · Medio · Final)</label>
+                                        <label class="form-label small fw-bold text-primary text-uppercase mb-0">💧 Aforo mL (Inicio · Medio · Final)</label>
                                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="cond-aforo-prom-badge">Prom. 3 pts</span>
                                     </div>
                                     <div class="tri-pts-grid" id="cond-aforo-3pts-wrap">
                                         <div class="tri-pt-item">
                                             <label for="cond-aforo-inicio">Inicio</label>
-                                            <input type="number" step="0.01" min="0" id="cond-aforo-inicio" class="form-control form-control-sm" title="Aforo al inicio de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                            <input type="number" step="0.1" min="0" id="cond-aforo-inicio" class="form-control form-control-sm" title="Aforo al inicio de la cama (mL)" oninput="recalcularPromedioGoteros('aforo')">
                                         </div>
                                         <div class="tri-pt-item">
                                             <label for="cond-aforo-medio">Medio</label>
-                                            <input type="number" step="0.01" min="0" id="cond-aforo-medio" class="form-control form-control-sm" title="Aforo en el medio de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                            <input type="number" step="0.1" min="0" id="cond-aforo-medio" class="form-control form-control-sm" title="Aforo en el medio de la cama (mL)" oninput="recalcularPromedioGoteros('aforo')">
                                         </div>
                                         <div class="tri-pt-item">
                                             <label for="cond-aforo-final">Final</label>
-                                            <input type="number" step="0.01" min="0" id="cond-aforo-final" class="form-control form-control-sm" title="Aforo al final de la cama (L/h)" oninput="recalcularPromedioGoteros('aforo')">
+                                            <input type="number" step="0.1" min="0" id="cond-aforo-final" class="form-control form-control-sm" title="Aforo al final de la cama (mL)" oninput="recalcularPromedioGoteros('aforo')">
                                         </div>
                                     </div>
                                     <div class="input-group mt-2">
-                                        <input type="number" step="0.01" min="0" id="cond-aforo" class="form-control form-control-lg fw-bold prom-readonly-input" readonly title="Promedio automático de Aforo (Inicio · Medio · Final) en L/h">
-                                        <span class="input-group-text fw-bold small">L/h (Prom.)</span>
+                                        <input type="number" step="0.1" min="0" id="cond-aforo" class="form-control form-control-lg fw-bold prom-readonly-input" readonly title="Promedio automático de Aforo (Inicio · Medio · Final) en mL">
+                                        <span class="input-group-text fw-bold small">mL (Prom.)</span>
+                                    </div>
+                                    <div class="small mt-1" id="cond-aforo-meta-hint" style="font-size:0.72rem; color:#475569;">
+                                        Meta teórica: <strong>Katifh</strong> (2.3 L/h) 10m = 383 mL · 7m = 268 mL &nbsp;|&nbsp; <strong>Hidrogold / Drimed</strong> (1.1 L/h) 10m = 183 mL · 7m = 128 mL
                                     </div>
                                 </div>
                                 <div class="col-12 col-md-6">
@@ -2558,6 +2588,75 @@
             </div>
         </div>
 
+        <!-- Gráfica y Diagnóstico de Aforos Real vs Teórico (mL) por Técnico/Cuarto de Bombeo y Manguera (Solo cuando Goteros está activo) -->
+        <div class="sr-card mb-3 d-none" id="card-cond-aforos-goteros">
+            <div class="sr-card-header bg-light flex-wrap gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold mb-0">💧 Control de Aforos por Técnico (Cuarto de Bombeo) y Manguera · Real vs Teórico (mL)</h6>
+                        <span class="badge bg-info-subtle text-dark border" id="aforo-got-alcance-badge">Sem —</span>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Meta teórica: <strong>Katifh</strong> (2.3 L/h: <strong>383 mL</strong>/10m · <strong>268 mL</strong>/7m) · <strong>Hidrogold / Drimed</strong> (1.1 L/h: <strong>183 mL</strong>/10m · <strong>128 mL</strong>/7m) · Semáforo: <span class="text-success fw-bold">🟢 ±10%</span> · <span class="text-warning fw-bold">🟡 10–20%</span> · <span class="text-danger fw-bold">🔴 &gt;20%</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Pase aforo">
+                        <button type="button" class="btn btn-primary fw-semibold" id="btn-af-pase-todos" onclick="cambiarPaseAforoGot('TODOS')">📊 Todos (% Meta)</button>
+                        <button type="button" class="btn btn-outline-info fw-semibold" id="btn-af-pase-10" onclick="cambiarPaseAforoGot('10')">⏱️ 10 min (mL)</button>
+                        <button type="button" class="btn btn-outline-success fw-semibold" id="btn-af-pase-7" onclick="cambiarPaseAforoGot('7')">⏱️ 7 min (mL)</button>
+                    </div>
+                    <select id="aforo-got-manguera-sel" class="form-select form-select-sm fw-bold" style="width:auto; min-width:128px;" onchange="cargarAforosGoterosDashboard()" title="Filtrar por tipo de manguera">
+                        <option value="TODOS">🔧 Todas mangueras</option>
+                        <option value="KATIFH">Katifh (2.3 L/h)</option>
+                        <option value="HIDROGOLD">Hidrogold (1.1 L/h)</option>
+                        <option value="DRIMED">Drimed (1.1 L/h)</option>
+                    </select>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-dark fw-semibold" id="btn-af-alc-sem" onclick="cambiarAlcanceAforoGot('semana')">📅 Semana</button>
+                        <button type="button" class="btn btn-outline-dark fw-semibold" id="btn-af-alc-per" onclick="cambiarAlcanceAforoGot('periodo')">📆 Período</button>
+                    </div>
+                    <div class="d-flex align-items-center gap-1" id="aforo-got-sem-nav">
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaAforoGot(-1)" title="Semana anterior">◀</button>
+                        <select id="aforo-got-semana" class="form-select form-select-sm fw-bold" style="width:auto; min-width:110px;" onchange="cargarAforosGoterosDashboard(this.value)">
+                            <option value="">Sem —</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-2" onclick="moverSemanaAforoGot(1)" title="Semana siguiente">▶</button>
+                    </div>
+                </div>
+            </div>
+            <div class="sr-card-body p-2 p-md-3">
+                <div id="aforo-got-empty" class="text-center py-4 text-muted small d-none">
+                    Sin lecturas de Aforo (mL) registradas en Goteros para este filtro/semana.
+                </div>
+                <div class="row g-3" id="aforo-got-charts-row">
+                    <div class="col-12 col-lg-7">
+                        <div class="p-2 border rounded bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+                                <span class="small fw-bold text-dark" id="aforo-tec-chart-titulo">🏠 Aforo por Técnico / Cuarto de Bombeo y Manguera</span>
+                                <span class="badge bg-light text-dark border" id="aforo-tec-chart-sub" style="font-size:0.7rem;">Barra = Real · Bigote |━━━| = Meta Teórica</span>
+                            </div>
+                            <div style="position:relative; height:310px;">
+                                <canvas id="chart-aforo-got-tec"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-5">
+                        <div class="p-2 border rounded bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+                                <span class="small fw-bold text-dark">🔧 Real vs Teórico por Manguera (mL)</span>
+                                <span class="badge bg-light text-dark border" style="font-size:0.7rem;">Color según desvío vs meta</span>
+                            </div>
+                            <div style="position:relative; height:310px;">
+                                <canvas id="chart-aforo-got-mang"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="aforo-got-diag-wrap" class="mt-3"></div>
+            </div>
+        </div>
+
         <!-- Enlace limpio a Bitácora Histórica (mantiene el Dashboard libre de contaminación visual) -->
         <div class="sr-card py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="small text-muted">
@@ -3030,28 +3129,135 @@ function calcularEdadVivaParaSemana(pref, itemInfo) {
     return itemInfo.edad_semanas ?? itemInfo.edad_semanas_sugerida ?? null;
 }
 
+async function sincronizarCatalogoConFecha(fechaStr, pref = 'cond') {
+    if (!fechaStr) return;
+    try {
+        const resp = await fetch(`/suelo-riego/api/catalogo?fecha=${encodeURIComponent(fechaStr)}`);
+        const data = await resp.json();
+        if (!data.ok) return;
+
+        SEMANA_FORM[pref] = data.semana_actual || SEMANA_FORM[pref];
+        SEMANA_ABS_FORM[pref] = data.semana_abs ?? SEMANA_ABS_FORM[pref];
+        const pill = document.getElementById(`${pref}-semana-pill`);
+        if (pill && data.semana_actual) pill.textContent = `Sem ${data.semana_actual}`;
+
+        if (Array.isArray(data.bloques)) {
+            CATALOGO_BLOQUES = data.bloques;
+            BLOQUES_MAP = {};
+            CATALOGO_BLOQUES.forEach(b => {
+                BLOQUES_MAP[(b.codigo_bloque || '').toUpperCase()] = b;
+            });
+            CAMAS_BLOQUE_CACHE = {};
+        }
+
+        // Si en el formulario individual ya hay un bloque seleccionado, refrescar su cultivo/variedad/edad con corte a esta semana
+        const codSel = (document.getElementById(`${pref}-bloque`)?.value || '').trim().toUpperCase();
+        if (codSel && BLOQUES_MAP[codSel]) {
+            const bInfo = BLOQUES_MAP[codSel];
+            const varActual = (document.getElementById(`${pref}-variedad`)?.value || '').trim().toUpperCase();
+            const vMatch = (bInfo.variedades || []).find(v => (v.variedad || '').toUpperCase() === varActual) || (bInfo.variedades || [])[0] || bInfo;
+            FUENTE_EDAD_ACTIVA[pref] = vMatch;
+            if (bInfo.producto_maestro) document.getElementById(`${pref}-pm`).value = bInfo.producto_maestro;
+            if (vMatch && vMatch.variedad) poblarDropdownVariedades(pref, bInfo.variedades || [], vMatch.variedad, 'Por mayor # plantas en bloque/cama');
+            const nuevaEdad = calcularEdadVivaParaSemana(pref, vMatch);
+            document.getElementById(`${pref}-edad`).value = nuevaEdad != null ? nuevaEdad : '';
+            actualizarSubtextoEdad(pref, vMatch);
+            sincronizarTarjetasDesdeInputs(pref);
+            if (pref === 'cond') actualizarIndicadoresIdealForm();
+        }
+        renderizarSelectBloques(pref);
+
+        // Si es Conductividades, refrescar también cualquier fila con bloque en las tablas PC de Sonda y Goteros
+        if (pref === 'cond' && typeof onBloqueLoteChange === 'function') {
+            document.querySelectorAll('#tbody-sonda-lote [data-col="bloque"], #tbody-goteros-lote [data-col="bloque"]').forEach(inp => {
+                if ((inp.value || '').trim()) onBloqueLoteChange(inp);
+            });
+        }
+    } catch (e) {}
+}
+
 async function actualizarSemanaDesdeFecha(pref) {
     const f = document.getElementById(`${pref}-fecha`)?.value;
     if (!f) return;
-    try {
-        const resp = await fetch(`/suelo-riego/api/semana-por-fecha?fecha=${encodeURIComponent(f)}`);
-        const data = await resp.json();
-        if (data.ok) {
-            SEMANA_FORM[pref] = data.semana;
-            SEMANA_ABS_FORM[pref] = data.semana_abs ?? null;
-            const pill = document.getElementById(`${pref}-semana-pill`);
-            if (pill) pill.textContent = `Sem ${data.semana}`;
-            const fuente = FUENTE_EDAD_ACTIVA[pref];
-            if (fuente) {
-                const nuevaEdad = calcularEdadVivaParaSemana(pref, fuente);
-                if (nuevaEdad != null) document.getElementById(`${pref}-edad`).value = nuevaEdad;
-                actualizarSubtextoEdad(pref, fuente);
-                sincronizarTarjetasDesdeInputs(pref);
-                if (pref === 'cond') actualizarIndicadoresIdealForm();
-            }
-            renderizarSelectBloques(pref);
+    await sincronizarCatalogoConFecha(f, pref);
+}
+
+const METAS_AFORO_ML = {
+    KATIFH:    { 7: 268, 10: 383, lh: 2.3, label: 'Katifh' },
+    HIDROGOLD: { 7: 128, 10: 183, lh: 1.1, label: 'Hidrogold' },
+    DRIMED:    { 7: 128, 10: 183, lh: 1.1, label: 'Drimed' },
+};
+
+function evaluarAforoGotero(aforoVal, tipoGotero, tiempoMin) {
+    const val = parseFloat(String(aforoVal ?? '').replace(',', '.'));
+    if (isNaN(val) || val <= 0) return null;
+    const tKey = String(tipoGotero || '').trim().toUpperCase();
+    const minN = parseInt(tiempoMin, 10);
+    const cfg = METAS_AFORO_ML[tKey];
+    if (!cfg) return { estado: 'FALTA_TIPO', val, msg: 'Elige tipo de gotero' };
+    if (minN !== 7 && minN !== 10) return { estado: 'FALTA_PASE', val, cfg, msg: 'Elige pase 7m / 10m' };
+    const meta = cfg[minN];
+    const diff = val - meta;
+    const pctDesv = (Math.abs(diff) / meta) * 100;
+    const pctCumpl = (val / meta) * 100;
+    let estado = 'OK';
+    let cls = 'st-aforo-ok';
+    let icono = '🟢';
+    if (pctDesv > 20) {
+        estado = 'BAD';
+        cls = 'st-aforo-bad';
+        icono = '🔴';
+    } else if (pctDesv > 10) {
+        estado = 'WARN';
+        cls = 'st-aforo-warn';
+        icono = '🟡';
+    }
+    const signo = diff >= 0 ? '+' : '';
+    return {
+        estado, cls, icono, val, meta, diff, pctDesv, pctCumpl,
+        label: cfg.label, minN,
+        resumen: `${icono} Meta ${meta} mL (${signo}${diff.toFixed(0)} mL · ${pctCumpl.toFixed(0)}%)`,
+    };
+}
+
+function actualizarSemaforoAforoForm() {
+    const inp = document.getElementById('cond-aforo');
+    const badge = document.getElementById('cond-aforo-prom-badge');
+    const hint = document.getElementById('cond-aforo-meta-hint');
+    if (!inp) return;
+    inp.classList.remove('st-aforo-ok', 'st-aforo-warn', 'st-aforo-bad');
+    const tipo = document.getElementById('cond-tipo-gotero')?.value || '';
+    const mins = document.getElementById('cond-tiempo-riego')?.value || '';
+    const ev = evaluarAforoGotero(inp.value, tipo, mins);
+
+    if (hint) {
+        const cfg = METAS_AFORO_ML[String(tipo).toUpperCase()];
+        const mInt = parseInt(mins, 10);
+        if (cfg && (mInt === 7 || mInt === 10)) {
+            const meta = cfg[mInt];
+            const minOk = Math.round(meta * 0.90);
+            const maxOk = Math.round(meta * 1.10);
+            hint.innerHTML = `🎯 Meta <strong>${cfg.label} (${mInt} min)</strong>: <strong>${meta} mL</strong> · <span class="text-success fw-bold">Verde: ${minOk}–${maxOk} mL (±10%)</span> · <span class="text-danger fw-bold">Rojo: &gt;20% desvío</span>`;
+        } else {
+            hint.innerHTML = 'Meta teórica: <strong>Katifh</strong> (2.3 L/h) 10m = 383 mL · 7m = 268 mL &nbsp;|&nbsp; <strong>Hidrogold / Drimed</strong> (1.1 L/h) 10m = 183 mL · 7m = 128 mL';
         }
-    } catch (e) {}
+    }
+
+    if (!ev) return;
+    if (ev.cls) {
+        inp.classList.add(ev.cls);
+        if (badge) {
+            badge.className = 'badge border ' + (
+                ev.estado === 'OK' ? 'bg-success-subtle text-success border-success' :
+                ev.estado === 'WARN' ? 'bg-warning-subtle text-dark border-warning' :
+                'bg-danger-subtle text-danger border-danger'
+            );
+            badge.textContent = ev.resumen;
+        }
+    } else if (badge) {
+        badge.className = 'badge bg-info-subtle text-dark border border-info-subtle';
+        badge.textContent = `ℹ️ ${ev.msg}`;
+    }
 }
 
 function seleccionarTipoGotero(val) {
@@ -3061,6 +3267,7 @@ function seleccionarTipoGotero(val) {
     document.querySelectorAll('#cond-gotero-tipo-selector .gotero-tipo-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.val === next);
     });
+    actualizarSemaforoAforoForm();
 }
 
 function seleccionarTiempoGotero(mins) {
@@ -3074,6 +3281,7 @@ function seleccionarTiempoGotero(mins) {
         b.classList.toggle('active-7', t === 7 && next === '7');
         b.classList.toggle('active-10', t === 10 && next === '10');
     });
+    actualizarSemaforoAforoForm();
 }
 
 function recalcularPromedioGoteros(param, preservarSiVacio = false) {
@@ -3090,14 +3298,26 @@ function recalcularPromedioGoteros(param, preservarSiVacio = false) {
     const badgeEl = document.getElementById(`cond-${param}-prom-badge`);
     if (vals.length > 0) {
         const prom = vals.reduce((a, b) => a + b, 0) / vals.length;
-        if (outEl) outEl.value = prom.toFixed(2);
-        if (badgeEl) badgeEl.textContent = `Prom. ${vals.length}/3`;
+        if (outEl) outEl.value = param === 'aforo' ? prom.toFixed(1) : prom.toFixed(2);
+        if (badgeEl) {
+            badgeEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            badgeEl.textContent = `Prom. ${vals.length}/3`;
+        }
     } else if (preservarSiVacio && outEl && outEl.value !== '') {
         // Preserva promedios ingresados directamente antes de existir los 3 puntos (Inicio/Medio/Final)
-        if (badgeEl) badgeEl.textContent = 'Dato directo';
+        if (badgeEl) {
+            badgeEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            badgeEl.textContent = 'Dato directo';
+        }
     } else {
         if (outEl) outEl.value = '';
-        if (badgeEl) badgeEl.textContent = 'Prom. 3 pts';
+        if (badgeEl) {
+            badgeEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            badgeEl.textContent = 'Prom. 3 pts';
+        }
+    }
+    if (param === 'aforo') {
+        actualizarSemaforoAforoForm();
     }
     actualizarIndicadoresIdealForm();
 }
@@ -3786,7 +4006,11 @@ function limpiarFormConductividad() {
     const afBadge = document.getElementById('cond-aforo-prom-badge');
     if (ceBadge) ceBadge.textContent = 'Prom. 3 pts';
     if (phBadge) phBadge.textContent = 'Prom. 3 pts';
-    if (afBadge) afBadge.textContent = 'Prom. 3 pts';
+    if (afBadge) {
+        afBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+        afBadge.textContent = 'Prom. 3 pts';
+    }
+    actualizarSemaforoAforoForm();
     cerrarComboBloque('cond');
     const selCamaC = document.getElementById('cond-punto');
     if (selCamaC) selCamaC.innerHTML = '<option value="">— Sin cama específica —</option>';
@@ -3907,7 +4131,7 @@ async function cargarTablaConductividades() {
                     ${etiquetaMuestra(r.tipo_muestra)}
                     ${r.tiempo_riego_min ? `<span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size:0.68rem;">⏱️ ${r.tiempo_riego_min} min</span>` : ''}
                     ${r.punto_muestreo ? `<div class="text-muted" style="font-size:0.72rem;">${r.punto_muestreo}</div>` : ''}
-                    ${r.aforo != null ? `<div class="text-primary fw-semibold" style="font-size:0.72rem;">💧 ${Number(r.aforo).toFixed(2)} L/h${(r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null) ? ` <span class="text-muted">(${r.aforo_inicio ?? '—'}·${r.aforo_medio ?? '—'}·${r.aforo_final ?? '—'})</span>` : ''}</div>` : ''}
+                    ${r.aforo != null ? `<div class="text-primary fw-semibold" style="font-size:0.72rem;">💧 ${Number(r.aforo).toFixed(1)} mL${(r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null) ? ` <span class="text-muted">(${r.aforo_inicio ?? '—'}·${r.aforo_medio ?? '—'}·${r.aforo_final ?? '—'})</span>` : ''}</div>` : ''}
                 </td>
                 <td class="text-center">${badgeParamHTML(r.ce, r.estado_ideal?.ce)}</td>
                 <td class="text-center">${badgeParamHTML(r.ph, r.estado_ideal?.ph)}</td>
@@ -4488,6 +4712,8 @@ function cambiarModoDashboard(modo) {
     if (cardZonaCond) cardZonaCond.classList.toggle('d-none', !esCond);
     const cardGotTec = document.getElementById('card-cond-goteros-tecnico');
     if (cardGotTec && !esCond) cardGotTec.classList.add('d-none');
+    const cardAforoGot = document.getElementById('card-cond-aforos-goteros');
+    if (cardAforoGot && !esCond) cardAforoGot.classList.add('d-none');
 
     // Mantener selección múltiple válida para el modo activo (por defecto GYPSOPHILA)
     asegurarPmPorDefectoDashboard();
@@ -5404,8 +5630,11 @@ async function cargarDashboard() {
         const mostrarGotTec = (muestrasSel.includes('GOTEROS'));
         const cardGotTec = document.getElementById('card-cond-goteros-tecnico');
         if (cardGotTec) cardGotTec.classList.toggle('d-none', !mostrarGotTec);
+        const cardAforoGot = document.getElementById('card-cond-aforos-goteros');
+        if (cardAforoGot) cardAforoGot.classList.toggle('d-none', !mostrarGotTec);
         if (mostrarGotTec) {
             cargarGoterosVsBaldeTecnicos();
+            cargarAforosGoterosDashboard();
         }
     }
 }
@@ -5676,7 +5905,7 @@ function renderizarTablaDiagnosticoGoteros(tecs) {
             diagBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle">✅ Óptimo (Cuarto y Campo)</span>';
         }
 
-        const afTxt = t.gotero_aforo != null ? `<div style="font-size:0.68rem; color:#0369A1;">Aforo: ${Number(t.gotero_aforo).toFixed(2)} L/h</div>` : '';
+        const afTxt = t.gotero_aforo != null ? `<div style="font-size:0.68rem; color:#0369A1;">Aforo: ${Number(t.gotero_aforo).toFixed(1)} mL</div>` : '';
         return `
             <tr>
                 <td class="text-start fw-bold text-dark">
@@ -5717,6 +5946,369 @@ function renderizarTablaDiagnosticoGoteros(tecs) {
                         <th style="background:#065F46;">💧 Goteros Campo</th>
                         <th>Δ Gotero vs Balde</th>
                         <th>🎯 Diagnóstico Automático</th>
+                    </tr>
+                </thead>
+                <tbody>${filasHtml}</tbody>
+            </table>
+        </div>
+    `;
+}
+
+// =============================================================================
+// CONTROL DE AFOROS (mL) · Real vs Teórico por Técnico/Cuarto de Bombeo y Manguera
+// =============================================================================
+let AFORO_GOT_PASE = 'TODOS';
+let AFORO_GOT_ALCANCE = 'semana';
+let AFORO_GOT_SEMANAS = [];
+let chartAforoTecInst = null;
+let chartAforoMangInst = null;
+
+const AFORO_SEM_COLORS = {
+    VERDE: { bg: 'rgba(22, 163, 74, 0.82)', bd: '#15803D' },
+    AMARILLO: { bg: 'rgba(234, 179, 8, 0.85)', bd: '#A16207' },
+    ROJO: { bg: 'rgba(220, 38, 38, 0.82)', bd: '#991B1B' },
+    GRIS: { bg: 'rgba(148, 163, 184, 0.55)', bd: '#64748B' },
+};
+const AFORO_MANG_ORDEN = ['KATIFH', 'HIDROGOLD', 'DRIMED'];
+const AFORO_MANG_LBL = { KATIFH: 'Katifh', HIDROGOLD: 'Hidrogold', DRIMED: 'Drimed', SIN_TIPO: 'Sin tipo' };
+
+// Plugin: bigote |━━━| de meta teórica sobre cada barra
+const aforoMetaWhiskerPlugin = {
+    id: 'aforoMetaWhisker',
+    afterDatasetsDraw(chart, args, opts) {
+        const metasPorDs = opts?.metasPorDs || [];
+        const { ctx } = chart;
+        ctx.save();
+        chart.data.datasets.forEach((ds, dsIdx) => {
+            const meta = chart.getDatasetMeta(dsIdx);
+            if (meta.hidden) return;
+            const metas = metasPorDs[dsIdx] || [];
+            const yScale = chart.scales[ds.yAxisID || 'y'];
+            meta.data.forEach((bar, i) => {
+                const mv = metas[i];
+                if (mv == null || !yScale) return;
+                const y = yScale.getPixelForValue(mv);
+                const w = Math.max(10, (bar.width || 20) * 0.75);
+                ctx.strokeStyle = '#9D174D';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(bar.x - w / 2, y);
+                ctx.lineTo(bar.x + w / 2, y);
+                ctx.moveTo(bar.x - w / 2, y - 5);
+                ctx.lineTo(bar.x - w / 2, y + 5);
+                ctx.moveTo(bar.x + w / 2, y - 5);
+                ctx.lineTo(bar.x + w / 2, y + 5);
+                ctx.stroke();
+            });
+        });
+        // Etiquetas de valor sobre cada barra
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.textAlign = 'center';
+        chart.data.datasets.forEach((ds, dsIdx) => {
+            const meta = chart.getDatasetMeta(dsIdx);
+            if (meta.hidden || ds.sinEtiquetas) return;
+            meta.data.forEach((bar, i) => {
+                const v = ds.data[i];
+                if (v == null) return;
+                ctx.fillStyle = '#0F172A';
+                ctx.fillText(`${Number(v).toFixed(0)}${ds.sufijoEtiqueta || ''}`, bar.x, bar.y - 5);
+            });
+        });
+        ctx.restore();
+    },
+};
+
+function cambiarPaseAforoGot(p) {
+    AFORO_GOT_PASE = p;
+    [['TODOS', 'btn-af-pase-todos', 'primary'], ['10', 'btn-af-pase-10', 'info'], ['7', 'btn-af-pase-7', 'success']].forEach(([k, id, col]) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.className = `btn ${k === p ? 'btn-' + col : 'btn-outline-' + col} fw-semibold`;
+    });
+    cargarAforosGoterosDashboard();
+}
+
+function cambiarAlcanceAforoGot(a) {
+    AFORO_GOT_ALCANCE = a;
+    document.getElementById('btn-af-alc-sem').className = `btn ${a === 'semana' ? 'btn-dark' : 'btn-outline-dark'} fw-semibold`;
+    document.getElementById('btn-af-alc-per').className = `btn ${a === 'periodo' ? 'btn-dark' : 'btn-outline-dark'} fw-semibold`;
+    document.getElementById('aforo-got-sem-nav')?.classList.toggle('d-none', a !== 'semana');
+    cargarAforosGoterosDashboard();
+}
+
+function moverSemanaAforoGot(delta) {
+    const sel = document.getElementById('aforo-got-semana');
+    if (!sel || !AFORO_GOT_SEMANAS.length) return;
+    // AFORO_GOT_SEMANAS viene ordenado descendente (más reciente primero)
+    const idx = AFORO_GOT_SEMANAS.indexOf(sel.value);
+    const nIdx = Math.min(Math.max((idx < 0 ? 0 : idx) - delta, 0), AFORO_GOT_SEMANAS.length - 1);
+    cargarAforosGoterosDashboard(AFORO_GOT_SEMANAS[nIdx]);
+}
+
+async function cargarAforosGoterosDashboard(semanaForzada = null) {
+    const card = document.getElementById('card-cond-aforos-goteros');
+    if (!card) return;
+    const params = new URLSearchParams();
+    params.set('alcance', AFORO_GOT_ALCANCE);
+    params.set('pase', AFORO_GOT_PASE);
+    params.set('tipo_gotero', document.getElementById('aforo-got-manguera-sel')?.value || 'TODOS');
+    const semSel = semanaForzada || document.getElementById('aforo-got-semana')?.value || '';
+    if (semSel) params.set('semana', semSel);
+    params.set('ultimas_semanas', document.getElementById('dash-ultimas')?.value || '16');
+    const zonaV = document.getElementById('dash-zona')?.value;
+    if (zonaV && zonaV !== 'TODAS') params.set('zona', zonaV);
+    const pms = (DASH_MULTI_SEL?.pm || []).filter(p => p && p !== 'TODOS');
+    if (pms.length) params.set('producto_maestro', pms.join(','));
+
+    let data;
+    try {
+        data = await fetch(`/suelo-riego/api/conductividades/aforos-goteros?${params.toString()}`).then(r => r.json());
+    } catch (e) {
+        return;
+    }
+    if (!data || !data.ok) return;
+
+    AFORO_GOT_SEMANAS = data.semanas_disponibles || [];
+    const selSem = document.getElementById('aforo-got-semana');
+    if (selSem) {
+        selSem.innerHTML = AFORO_GOT_SEMANAS.length
+            ? AFORO_GOT_SEMANAS.map(s => `<option value="${s}" ${s === data.semana_activa ? 'selected' : ''}>Sem ${s}</option>`).join('')
+            : '<option value="">Sem —</option>';
+    }
+    const badge = document.getElementById('aforo-got-alcance-badge');
+    if (badge) {
+        badge.textContent = AFORO_GOT_ALCANCE === 'periodo'
+            ? `Período (${document.getElementById('dash-ultimas')?.selectedOptions?.[0]?.text || 'Activo'})`
+            : `Sem ${data.semana_activa || '—'}`;
+    }
+
+    const tecs = data.por_tecnico || [];
+    const mangs = data.por_manguera || [];
+    const vacio = !tecs.length && !mangs.length;
+    document.getElementById('aforo-got-empty')?.classList.toggle('d-none', !vacio);
+    document.getElementById('aforo-got-charts-row')?.classList.toggle('d-none', vacio);
+    if (chartAforoTecInst) { chartAforoTecInst.destroy(); chartAforoTecInst = null; }
+    if (chartAforoMangInst) { chartAforoMangInst.destroy(); chartAforoMangInst = null; }
+    if (vacio) {
+        document.getElementById('aforo-got-diag-wrap').innerHTML = '';
+        return;
+    }
+
+    chartAforoTecInst = renderizarGraficoAforoTecnicos(tecs);
+    chartAforoMangInst = renderizarGraficoAforoMangueras(mangs);
+    renderizarTablaDiagAforos(data.detalle_filas || []);
+}
+
+function renderizarGraficoAforoTecnicos(tecs) {
+    const ctx = document.getElementById('chart-aforo-got-tec')?.getContext('2d');
+    if (!ctx) return null;
+    // En "Todos" se mezclan pases 7/10 con metas distintas -> se normaliza a % de cumplimiento (meta = 100%)
+    const usarPct = (AFORO_GOT_PASE === 'TODOS');
+    const tit = document.getElementById('aforo-tec-chart-titulo');
+    const sub = document.getElementById('aforo-tec-chart-sub');
+    if (tit) tit.textContent = usarPct
+        ? '🏠 % de Cumplimiento de Aforo por Técnico / Cuarto de Bombeo y Manguera'
+        : `🏠 Aforo Real (mL) por Técnico / Cuarto de Bombeo y Manguera · Pase ${AFORO_GOT_PASE} min`;
+    if (sub) sub.textContent = usarPct
+        ? 'Barra = % Real/Meta · Bigote |━━━| = 100% Meta'
+        : 'Barra = Real (mL) · Bigote |━━━| = Meta Teórica (mL)';
+
+    const labels = tecs.map(t => t.tecnico);
+    const mangsPresentes = AFORO_MANG_ORDEN.filter(m => tecs.some(t => t.por_manguera && t.por_manguera[m]));
+    tecs.forEach(t => Object.keys(t.por_manguera || {}).forEach(m => { if (!mangsPresentes.includes(m)) mangsPresentes.push(m); }));
+
+    const datasets = [];
+    const metasPorDs = [];
+    mangsPresentes.forEach(m => {
+        const vals = [], metas = [], bgs = [], bds = [];
+        tecs.forEach(t => {
+            const c = (t.por_manguera || {})[m];
+            if (!c) { vals.push(null); metas.push(null); bgs.push('transparent'); bds.push('transparent'); return; }
+            const col = AFORO_SEM_COLORS[c.semaforo] || AFORO_SEM_COLORS.GRIS;
+            vals.push(usarPct ? c.pct_cumpl : c.real_ml);
+            metas.push(usarPct ? (c.meta_ml ? 100 : null) : c.meta_ml);
+            bgs.push(col.bg);
+            bds.push(col.bd);
+        });
+        datasets.push({
+            label: AFORO_MANG_LBL[m] || m,
+            data: vals,
+            backgroundColor: bgs,
+            borderColor: bds,
+            borderWidth: 2,
+            borderRadius: 5,
+            maxBarThickness: 46,
+            sufijoEtiqueta: usarPct ? '%' : '',
+            _mang: m,
+        });
+        metasPorDs.push(metas);
+    });
+
+    const allNums = datasets.flatMap(d => d.data).concat(metasPorDs.flat()).filter(v => v != null).map(Number);
+    const maxV = allNums.length ? Math.max(...allNums) : 100;
+
+    return new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets },
+        plugins: [aforoMetaWhiskerPlugin],
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            plugins: {
+                aforoMetaWhisker: { metasPorDs },
+                legend: {
+                    display: true,
+                    position: 'bottom',
+                    labels: {
+                        boxWidth: 12,
+                        font: { size: 11, weight: 'bold' },
+                        generateLabels: (chart) => chart.data.datasets.map((d, i) => ({
+                            text: `🔧 ${d.label}`,
+                            fillStyle: '#E2E8F0',
+                            strokeStyle: '#475569',
+                            lineWidth: 1,
+                            hidden: !chart.isDatasetVisible(i),
+                            datasetIndex: i,
+                        })),
+                    },
+                },
+                tooltip: {
+                    callbacks: {
+                        title: (items) => `🏠 ${items[0].label}`,
+                        label: (c) => {
+                            const m = c.dataset._mang;
+                            const t = tecs[c.dataIndex];
+                            const d = (t.por_manguera || {})[m];
+                            if (!d) return '';
+                            const lines = [
+                                `🔧 ${d.label}: Real ${d.real_ml} mL vs Meta ${d.meta_ml ?? '—'} mL`,
+                                `   Δ ${d.diff_ml != null ? (d.diff_ml > 0 ? '+' : '') + d.diff_ml : '—'} mL · ${d.pct_cumpl ?? '—'}% de meta · ${d.diagnostico}`,
+                                `   ${d.n} lect. · Pases: ${(d.pases || []).map(p => p + 'm').join(', ')}`,
+                            ];
+                            if (d.bloques && d.bloques.length) {
+                                lines.push(`   📍 Bloques: ${d.bloques.slice(0, 8).join(', ')}${d.bloques.length > 8 ? '...' : ''}`);
+                            }
+                            return lines;
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: { ticks: { font: { size: 10.5, weight: 'bold' } } },
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: Math.ceil(maxV * 1.15),
+                    title: { display: true, text: usarPct ? '% Cumplimiento vs Meta' : 'Aforo (mL)', font: { size: 11, weight: 'bold' } },
+                    ticks: { callback: (v) => usarPct ? `${v}%` : v },
+                },
+            },
+        },
+    });
+}
+
+function renderizarGraficoAforoMangueras(mangs) {
+    const ctx = document.getElementById('chart-aforo-got-mang')?.getContext('2d');
+    if (!ctx) return null;
+    const labels = mangs.map(m => m.etiqueta);
+    const reales = mangs.map(m => m.real_ml);
+    const metas = mangs.map(m => m.meta_ml);
+    const bgs = mangs.map(m => (AFORO_SEM_COLORS[m.semaforo] || AFORO_SEM_COLORS.GRIS).bg);
+    const bds = mangs.map(m => (AFORO_SEM_COLORS[m.semaforo] || AFORO_SEM_COLORS.GRIS).bd);
+
+    return new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: '📐 Teórico (mL)',
+                    data: metas,
+                    backgroundColor: 'rgba(30, 58, 138, 0.18)',
+                    borderColor: '#1E3A8A',
+                    borderWidth: 2,
+                    borderDash: [5, 3],
+                    borderRadius: 5,
+                    maxBarThickness: 40,
+                },
+                {
+                    label: '💧 Real Promedio (mL)',
+                    data: reales,
+                    backgroundColor: bgs,
+                    borderColor: bds,
+                    borderWidth: 2,
+                    borderRadius: 5,
+                    maxBarThickness: 40,
+                },
+            ],
+        },
+        plugins: [aforoMetaWhiskerPlugin],
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            plugins: {
+                aforoMetaWhisker: { metasPorDs: [] },
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, weight: 'bold' } } },
+                tooltip: {
+                    callbacks: {
+                        afterBody: (items) => {
+                            const m = mangs[items[0].dataIndex];
+                            return [
+                                `Δ ${m.diff_ml != null ? (m.diff_ml > 0 ? '+' : '') + m.diff_ml : '—'} mL · ${m.pct_cumpl ?? '—'}% de meta`,
+                                `${m.diagnostico} · ${m.n} lect. · ${m.tecnicos_n} técnico(s)`,
+                                `Aforo nominal: ${m.lh ?? '—'} L/h`,
+                            ];
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: { ticks: { font: { size: 10.5, weight: 'bold' } } },
+                y: { beginAtZero: true, title: { display: true, text: 'Aforo (mL)', font: { size: 11, weight: 'bold' } } },
+            },
+        },
+    });
+}
+
+function renderizarTablaDiagAforos(filas) {
+    const wrap = document.getElementById('aforo-got-diag-wrap');
+    if (!wrap) return;
+    if (!filas.length) { wrap.innerHTML = ''; return; }
+    const semIcon = { VERDE: '🟢', AMARILLO: '🟡', ROJO: '🔴', GRIS: '⚪' };
+    const semCls = {
+        VERDE: 'bg-success-subtle text-success border border-success-subtle',
+        AMARILLO: 'bg-warning-subtle text-dark border border-warning-subtle',
+        ROJO: 'bg-danger-subtle text-danger border border-danger-subtle',
+        GRIS: 'bg-light text-dark border',
+    };
+    const filasHtml = filas.map(f => `
+        <tr>
+            <td class="text-start fw-bold text-dark">🏠 ${f.tecnico}</td>
+            <td class="fw-semibold">🔧 ${f.label}</td>
+            <td>${f.pase_min} min${f.pase_estimado ? ' <span class="badge bg-light text-muted border" title="Registro sin pase 7/10m seleccionado: se asume 10 min">asumido</span>' : ''}</td>
+            <td class="fw-bold text-primary">${f.meta_ml ?? '—'}</td>
+            <td class="fw-bold">${f.real_ml}</td>
+            <td class="fw-bold ${f.diff_ml != null && f.diff_ml < 0 ? 'text-danger' : 'text-success'}">${f.diff_ml != null ? (f.diff_ml > 0 ? '+' : '') + f.diff_ml : '—'}</td>
+            <td class="fw-bold">${f.pct_cumpl != null ? f.pct_cumpl + '%' : '—'}</td>
+            <td><span class="badge ${semCls[f.semaforo] || semCls.GRIS}">${semIcon[f.semaforo] || '⚪'} ${f.diagnostico}</span></td>
+            <td class="small text-muted text-start">${f.n} lect. · ${(f.bloques || []).slice(0, 6).join(', ')}${(f.bloques || []).length > 6 ? '...' : ''}</td>
+        </tr>
+    `).join('');
+    wrap.innerHTML = `
+        <div class="cond-mat-wrap">
+            <table class="cond-mat-table">
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">🏠 Técnico / Cuarto</th>
+                        <th>🔧 Manguera</th>
+                        <th>⏱️ Pase</th>
+                        <th style="background:#1E3A8A;">📐 Teórico (mL)</th>
+                        <th style="background:#065F46;">💧 Real (mL)</th>
+                        <th>Δ mL</th>
+                        <th>% Meta</th>
+                        <th>🎯 Diagnóstico</th>
+                        <th style="text-align:left;">Muestras / Bloques</th>
                     </tr>
                 </thead>
                 <tbody>${filasHtml}</tbody>
@@ -7736,13 +8328,7 @@ function poblarDatalistBloquesLote() {
 async function actualizarSemanaLoteSonda() {
     const f = document.getElementById('lote-sonda-fecha')?.value;
     if (!f) return;
-    try {
-        const d = await fetch(`/suelo-riego/api/semana-por-fecha?fecha=${encodeURIComponent(f)}`).then(r => r.json());
-        if (d.ok && d.semana) {
-            const pill = document.getElementById('cond-semana-pill');
-            if (pill) pill.textContent = `Sem ${d.semana}`;
-        }
-    } catch (e) {}
+    await sincronizarCatalogoConFecha(f, 'cond');
 }
 
 function procesarFotoLoteSonda(inputEl) {
@@ -8366,13 +8952,7 @@ let LOTE_GOT_ROW_ID = 0;
 async function actualizarSemanaLoteGoteros() {
     const f = document.getElementById('lote-got-fecha')?.value;
     if (!f) return;
-    try {
-        const d = await fetch(`/suelo-riego/api/semana-por-fecha?fecha=${encodeURIComponent(f)}`).then(r => r.json());
-        if (d.ok && d.semana) {
-            const pill = document.getElementById('cond-semana-pill');
-            if (pill) pill.textContent = `Sem ${d.semana}`;
-        }
-    } catch (e) {}
+    await sincronizarCatalogoConFecha(f, 'cond');
 }
 
 function agregarFilaLoteGoteros(cantidad = 1, enfocarNueva = false) {
@@ -8421,7 +9001,7 @@ function agregarFilaLoteGoteros(cantidad = 1, enfocarNueva = false) {
             <td>
                 <select class="form-select form-select-sm fw-bold" data-col="tipo_gotero"
                         title="Tipo de gotero (Katifh, Hidrogold o Drimed)"
-                        onchange="actualizarContadorLoteGoteros()">
+                        onchange="actualizarSemaforoAforoFila(this.closest('tr')); actualizarContadorLoteGoteros()">
                     <option value=""></option>
                     <option value="KATIFH">Katifh</option>
                     <option value="HIDROGOLD">Hidrogold</option>
@@ -8431,33 +9011,33 @@ function agregarFilaLoteGoteros(cantidad = 1, enfocarNueva = false) {
             <td>
                 <select class="form-select form-select-sm fw-bold" data-col="tiempo_riego_min"
                         title="Tiempo de pase de riego (7 min o 10 min)"
-                        onchange="actualizarContadorLoteGoteros()">
+                        onchange="actualizarSemaforoAforoFila(this.closest('tr')); actualizarContadorLoteGoteros()">
                     <option value="">—</option>
                     <option value="7">⏱️ 7m</option>
                     <option value="10">⏱️ 10m</option>
                 </select>
             </td>
             <td>
-                <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
-                       data-col="aforo_ini" title="Aforo Inicio (L/h)"
+                <input type="number" step="0.1" min="0" class="form-control form-control-sm sonda-lote-inp"
+                       data-col="aforo_ini" title="Aforo Inicio (mL)"
                        oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
                        onkeydown="onKeyDownCeldaGoteros(event, 'aforo_ini')">
             </td>
             <td>
-                <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
-                       data-col="aforo_med" title="Aforo Medio (L/h)"
+                <input type="number" step="0.1" min="0" class="form-control form-control-sm sonda-lote-inp"
+                       data-col="aforo_med" title="Aforo Medio (mL)"
                        oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
                        onkeydown="onKeyDownCeldaGoteros(event, 'aforo_med')">
             </td>
             <td>
-                <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
-                       data-col="aforo_fin" title="Aforo Final (L/h)"
+                <input type="number" step="0.1" min="0" class="form-control form-control-sm sonda-lote-inp"
+                       data-col="aforo_fin" title="Aforo Final (mL)"
                        oninput="autoAjustarAnchoInput(this); recalcFilaGoteros(this, 'aforo')"
                        onkeydown="onKeyDownCeldaGoteros(event, 'aforo_fin')">
             </td>
             <td>
-                <input type="number" step="0.01" min="0" class="form-control form-control-sm sonda-lote-inp prom-readonly-input"
-                       data-col="aforo" readonly tabindex="-1" title="Promedio automático de Aforo (Inicio · Medio · Final) en L/h">
+                <input type="number" step="0.1" min="0" class="form-control form-control-sm sonda-lote-inp prom-readonly-input"
+                       data-col="aforo" readonly tabindex="-1" title="Promedio automático de Aforo (Inicio · Medio · Final) en mL">
             </td>
             <td>
                 <input type="number" step="0.001" min="0" class="form-control form-control-sm sonda-lote-inp"
@@ -8654,6 +9234,27 @@ async function onCamaLoteGoterosChange(inp) {
     }
 }
 
+function actualizarSemaforoAforoFila(tr) {
+    if (!tr) return;
+    const outEl = tr.querySelector('[data-col="aforo"]');
+    if (!outEl) return;
+    outEl.classList.remove('st-aforo-ok', 'st-aforo-warn', 'st-aforo-bad');
+    if (outEl.value === '') {
+        outEl.title = 'Promedio automático de Aforo (Inicio · Medio · Final) en mL';
+        return;
+    }
+    const tipo = tr.querySelector('[data-col="tipo_gotero"]')?.value || '';
+    const mins = tr.querySelector('[data-col="tiempo_riego_min"]')?.value || '';
+    const ev = evaluarAforoGotero(outEl.value, tipo, mins);
+    if (!ev) return;
+    if (ev.cls) {
+        outEl.classList.add(ev.cls);
+        outEl.title = `${ev.label} ${ev.minN}m · ${ev.resumen}`;
+    } else {
+        outEl.title = `${outEl.value} mL (${ev.msg})`;
+    }
+}
+
 function recalcFilaGoteros(el, param) {
     if (!el) return;
     const tr = el.closest('tr');
@@ -8665,20 +9266,24 @@ function recalcFilaGoteros(el, param) {
         .filter(n => !isNaN(n));
     const outEl = tr.querySelector(`[data-col="${param}"]`);
     if (outEl) {
-        outEl.value = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : '';
+        outEl.value = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(param === 'aforo' ? 1 : 2) : '';
         autoAjustarAnchoInput(outEl);
-        outEl.classList.remove('st-optimo', 'st-bajo', 'st-alto');
-        if (outEl.value !== '') {
-            const pm = tr.dataset.pm || tr.querySelector('.gl-pm-manual')?.value || '';
-            const ideal = (typeof buscarIdealLocal === 'function')
-                ? buscarIdealLocal(pm, 'GOTEROS', tr.dataset.edad || '', tr.dataset.variedad || '')
-                : null;
-            if (ideal) {
-                const v = parseFloat(outEl.value);
-                const vmin = ideal[`${param}_min`], vmax = ideal[`${param}_max`];
-                if (vmin != null && v < vmin) outEl.classList.add('st-bajo');
-                else if (vmax != null && v > vmax) outEl.classList.add('st-alto');
-                else if (vmin != null || vmax != null) outEl.classList.add('st-optimo');
+        if (param === 'aforo') {
+            actualizarSemaforoAforoFila(tr);
+        } else {
+            outEl.classList.remove('st-optimo', 'st-bajo', 'st-alto');
+            if (outEl.value !== '') {
+                const pm = tr.dataset.pm || tr.querySelector('.gl-pm-manual')?.value || '';
+                const ideal = (typeof buscarIdealLocal === 'function')
+                    ? buscarIdealLocal(pm, 'GOTEROS', tr.dataset.edad || '', tr.dataset.variedad || '')
+                    : null;
+                if (ideal) {
+                    const v = parseFloat(outEl.value);
+                    const vmin = ideal[`${param}_min`], vmax = ideal[`${param}_max`];
+                    if (vmin != null && v < vmin) outEl.classList.add('st-bajo');
+                    else if (vmax != null && v > vmax) outEl.classList.add('st-alto');
+                    else if (vmin != null || vmax != null) outEl.classList.add('st-optimo');
+                }
             }
         }
     }
@@ -8844,33 +9449,71 @@ function poblarSelectTecnicosBalde() {
     }
 }
 
-async function cargarBloquesGoterosPorTecnico(usarFecha = true) {
+function onCambioFechaGoterosBalde(valFechaGot) {
+    if (valFechaGot && valFechaGot !== 'TODAS') {
+        const inpBalde = document.getElementById('balde-fecha');
+        if (inpBalde) inpBalde.value = valFechaGot;
+    }
+    cargarBloquesGoterosPorTecnico('fecha_goteros');
+}
+
+async function cargarBloquesGoterosPorTecnico(origen = true) {
     const fechaVal = document.getElementById('balde-fecha')?.value || '';
     const semSel = document.getElementById('balde-semana-goteros');
-    const qs = usarFecha
-        ? `fecha=${encodeURIComponent(fechaVal)}`
-        : `fecha=${encodeURIComponent(fechaVal)}&semana=${encodeURIComponent(semSel?.value || '')}`;
+    const fecGotSel = document.getElementById('balde-fecha-goteros');
+    const params = new URLSearchParams();
+    if (fechaVal) params.set('fecha', fechaVal);
+    if (origen === 'semana' || origen === false || origen === 'fecha_goteros') {
+        if (semSel?.value) params.set('semana', semSel.value);
+    }
+    if (origen === 'fecha_goteros' || origen === false) {
+        if (fecGotSel?.value) params.set('fecha_goteros', fecGotSel.value);
+    } else if (origen === 'fecha_balde' && fechaVal) {
+        params.set('fecha_goteros', fechaVal);
+    }
     try {
-        const data = await fetch(`/suelo-riego/api/goteros-bloques-por-tecnico?${qs}`).then(r => r.json());
+        const data = await fetch(`/suelo-riego/api/goteros-bloques-por-tecnico?${params.toString()}`).then(r => r.json());
         if (!data.ok) return;
 
         BALDE_SEMANA_ACTIVA = data.semana || '';
-        // Poblar semanas disponibles con Goteros
         if (semSel) {
             semSel.innerHTML = (data.semanas_goteros || [data.semana]).map(s =>
                 `<option value="${s}" ${s === data.semana ? 'selected' : ''}>Sem ${s}</option>`
             ).join('');
         }
+        if (fecGotSel) {
+            const fechasDisp = data.fechas_goteros || [];
+            const activaFg = data.fecha_goteros_activa || 'TODAS';
+            if (fechasDisp.length === 0) {
+                fecGotSel.innerHTML = `<option value="TODAS">Sin Goteros en Sem ${data.semana}</option>`;
+            } else {
+                const opts = fechasDisp.map(fg =>
+                    `<option value="${fg.fecha}" ${fg.fecha === activaFg ? 'selected' : ''}>📅 ${fg.fecha} (${fg.bloques} blq)</option>`
+                );
+                if (fechasDisp.length > 1) {
+                    opts.push(`<option value="TODAS" ${activaFg === 'TODAS' ? 'selected' : ''}>📆 Toda Sem ${data.semana}</option>`);
+                }
+                fecGotSel.innerHTML = opts.join('');
+            }
+        }
         const badge = document.getElementById('balde-goteros-resumen');
         if (badge) {
             const tecsConGot = (data.tecnicos || []).filter(t => (t.total_goteros || 0) > 0).length;
-            badge.textContent = `💧 ${data.total_bloques_goteros} bloque(s) en Goteros · ${tecsConGot} técnico(s) (Sem ${data.semana})`;
+            const fgLbl = (data.fecha_goteros_activa && data.fecha_goteros_activa !== 'TODAS')
+                ? data.fecha_goteros_activa
+                : `Sem ${data.semana}`;
+            badge.textContent = `💧 ${data.total_bloques_goteros} bloque(s) únicos en Goteros · ${tecsConGot} técnico(s) (${fgLbl})`;
         }
 
+        const tecPrevio = document.getElementById('balde-tecnico-select')?.value || '';
         BALDE_TECNICOS_LIST = data.tecnicos || [];
         BALDE_TECNICOS_MAP = {};
         BALDE_TECNICOS_LIST.forEach(t => { BALDE_TECNICOS_MAP[t.tecnico] = t; });
         poblarSelectTecnicosBalde();
+        const selT = document.getElementById('balde-tecnico-select');
+        if (selT && tecPrevio && Array.from(selT.options).some(o => o.value === tecPrevio)) {
+            selT.value = tecPrevio;
+        }
         renderBloquesTecnicoBalde();
         const rowsWrap = document.getElementById('balde-mediciones-rows');
         if (rowsWrap && rowsWrap.children.length === 0) {
@@ -9011,14 +9654,24 @@ function renderBloquesTecnicoBalde() {
         return;
     }
 
-    wrap.innerHTML = lista.map(b => {
+    // Deduplicar estrictamente por código de bloque para que 2+ mediciones nunca dupliquen chips
+    const vistosBlq = new Set();
+    const listaUnica = lista.filter(b => {
+        const k = String(b.codigo_bloque || '').trim().toUpperCase();
+        if (!k || vistosBlq.has(k)) return false;
+        vistosBlq.add(k);
+        return true;
+    });
+    wrap.innerHTML = listaUnica.map(b => {
         const checked = b.tiene_goteros ? 'checked' : '';
-        const badgeBalde = b.tiene_balde ? ' <span class="badge bg-success-subtle text-success" style="font-size:0.65rem;">✓ Balde</span>' : '';
+        const pasesGot = (b.pases_goteros || []).length ? ` <span class="badge bg-info-subtle text-dark border" style="font-size:0.63rem;">⏱️ ${b.pases_goteros.map(p => p + 'm').join('+')}</span>` : '';
+        const pasesBal = (b.pases_balde || []).length ? ` (${b.pases_balde.map(p => p + 'm').join('+')})` : '';
+        const badgeBalde = b.tiene_balde ? ` <span class="badge bg-success-subtle text-success" style="font-size:0.65rem;">✓ Balde${pasesBal}</span>` : '';
         return `
             <label class="border rounded px-2 py-1 d-inline-flex align-items-center gap-1 small fw-bold bg-light" style="cursor:pointer;">
                 <input type="checkbox" class="form-check-input m-0 balde-blq-chk" value="${b.codigo_bloque}" ${checked} onchange="actualizarBotonGuardarBalde()">
                 <span>Blq ${b.codigo_bloque}</span>
-                <span class="text-muted fw-normal" style="font-size:0.72rem;">${b.producto_maestro || ''}</span>${badgeBalde}
+                <span class="text-muted fw-normal" style="font-size:0.72rem;">${b.producto_maestro || ''}</span>${pasesGot}${badgeBalde}
             </label>
         `;
     }).join('');

@@ -580,7 +580,7 @@ async function cargarBitacora(page = 1) {
                 const aforoPts = (r.aforo_inicio != null || r.aforo_medio != null || r.aforo_final != null)
                     ? `<br><small class="text-muted" style="font-size:0.7rem;">Af: ${r.aforo_inicio ?? '—'} · ${r.aforo_medio ?? '—'} · ${r.aforo_final ?? '—'}</small>`
                     : '';
-                const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(2)} L/h</span>${aforoPts}` : '';
+                const aforoTxt = r.aforo != null ? ` <span class="badge bg-info-subtle text-dark border mt-1">${Number(r.aforo).toFixed(1)} mL</span>${aforoPts}` : '';
                 const cePts = (r.ce_inicio != null || r.ce_medio != null || r.ce_final != null)
                     ? `<br><small class="text-muted" style="font-size:0.7rem;">${r.ce_inicio ?? '—'} · ${r.ce_medio ?? '—'} · ${r.ce_final ?? '—'}</small>`
                     : '';
@@ -700,7 +700,7 @@ function abrirModalEditar(id) {
                     <div class="p-2 rounded border border-primary-subtle bg-primary-subtle bg-opacity-10">
                         <div class="row g-2">
                             <div class="col-6">
-                                <label class="form-label small fw-bold text-primary mb-1">💧 Aforo Promedio (L/h)</label>
+                                <label class="form-label small fw-bold text-primary mb-1">💧 Aforo Promedio (mL)</label>
                                 <input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold" id="ed-aforo" value="${r.aforo ?? ''}">
                             </div>
                             <div class="col-6">

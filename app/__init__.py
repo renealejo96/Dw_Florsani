@@ -660,7 +660,34 @@ def create_app(config_class=Config):
                 db.session.rollback()
                 print(f"[SYSTEM] Aviso en migración Camión Logística: {ex_lt_cam}")
 
-    # Register blueprints
+        # One-time migration: blindar columnas de Estadística (rotations y drench_items) en VPS
+        if 'estadistica_columns_guard_v1' not in done_migrations:
+            try:
+                for sql_col in (
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS is_salidas_digitadas BOOLEAN DEFAULT FALSE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS salidas_digitadas_at TIMESTAMP WITHOUT TIME ZONE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS salidas_digitadas_by VARCHAR(100)",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS is_fertilizacion_printed BOOLEAN DEFAULT FALSE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS fertilizacion_printed_at TIMESTAMP WITHOUT TIME ZONE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS fertilizacion_printed_by VARCHAR(100)",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS is_fertilizacion_digitadas BOOLEAN DEFAULT FALSE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS fertilizacion_digitadas_at TIMESTAMP WITHOUT TIME ZONE",
+                    "ALTER TABLE rotations ADD COLUMN IF NOT EXISTS fertilizacion_digitadas_by VARCHAR(100)",
+                    "ALTER TABLE drench_items ADD COLUMN IF NOT EXISTS estado_calibracion VARCHAR(20) DEFAULT 'SIN_TOCAR'",
+                    "ALTER TABLE drench_items ADD COLUMN IF NOT EXISTS completado BOOLEAN DEFAULT FALSE",
+                    "ALTER TABLE drench_items ADD COLUMN IF NOT EXISTS fecha_completado TIMESTAMP WITHOUT TIME ZONE",
+                    "ALTER TABLE drench_items ADD COLUMN IF NOT EXISTS aplicador VARCHAR(120)",
+                ):
+                    db.session.execute(text(sql_col))
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('estadistica_columns_guard_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+            except Exception as ex_est:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración Estadística: {ex_est}")
+
+        # Register blueprints
     from app.modules.auth.routes import auth_bp
     from app.modules.orden_compra.routes import orden_compra_bp
     from app.modules.fumigacion.routes import fumigacion_bp

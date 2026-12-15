@@ -7,7 +7,7 @@ Integra:
 - Precipitación y Evapotranspiración (ETo) diarias automáticas desde la Estación Meteorológica
   nativa (`weather_readings`).
 """
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -27,12 +27,14 @@ from app.modules.suelo_riego.riegos.calculos import (
     calcular_m3_desde_mm,
     calcular_registro_diario_mm,
     dia_actual_es,
+    fecha_to_yyww_dia,
     normalizar_dia,
     normalizar_tipo_riego,
     parametros_tecnicos,
     parsear_numero_campo,
     yyww_actual,
     yyww_dia_to_fecha,
+    yyww_to_monday,
 )
 
 MESES_CORTO_ES = [
@@ -1450,6 +1452,354 @@ def obtener_buckets_con_riego(
         return []
 
 
+def _resolver_eto_por_fechas(fechas_lista: list[date], station_key: str = 'finca1') -> dict[date, float]:
+    """
+    Resuelve la Evapotranspiración diaria ETo (mm/día) real para cada fecha solicitada,
+    combinando día por día sin que filas en 0.00 de `riego_clima_diario` bloqueen datos reales:
+      1) Base histórica > 0 en `riego_clima_diario`.
+      2) Respaldo capturado al guardar riegos en `riego_diario` (> 0).
+      3) Lecturas de estación en PostgreSQL `weather_readings` (`MAX(et_day_mm)` o FAO-56,
+         evitando que una única lectura matutina < 0.6 mm reemplace un día completo).
+      4) Para fechas recientes (últimos 14 días <= hoy) que sigan en <= 0.5 mm: consulta
+         el acumulado nativo de Davis WeatherLink (con caché en memoria) y lo persiste en
+         `riego_clima_diario` para que las siguientes cargas sean instantáneas.
+    """
+    if not fechas_lista:
+        return {}
+    fechas_unicas = sorted({f for f in fechas_lista if f is not None})
+    if not fechas_unicas:
+        return {}
+
+    eto_dia: dict[date, float] = {}
+    elev = STATION_ELEVATION_M.get(station_key, 2650.0)
+
+    # 1. Histórico riego_clima_diario (solo valores > 0; ignora placeholders 0.00)
+    rows_cli = db.session.execute(
+        text(
+            """
+            SELECT fecha, MAX(evaporacion_mm)::float AS evap_mm
+            FROM riego_clima_diario
+            WHERE fecha = ANY(:fechas) AND COALESCE(evaporacion_mm, 0) > 0
+            GROUP BY fecha
+            """
+        ),
+        {'fechas': fechas_unicas},
+    ).mappings().all()
+    for rc in rows_cli:
+        if rc['fecha'] and rc['evap_mm']:
+            eto_dia[rc['fecha']] = round(float(rc['evap_mm']), 2)
+
+    # 2. Respaldo desde riego_diario (capturado por la app al guardar riegos diarios)
+    rows_rd = db.session.execute(
+        text(
+            """
+            SELECT fecha, MAX(evaporacion_mm)::float AS evap_mm
+            FROM riego_diario
+            WHERE fecha = ANY(:fechas) AND COALESCE(evaporacion_mm, 0) > 0
+            GROUP BY fecha
+            """
+        ),
+        {'fechas': fechas_unicas},
+    ).mappings().all()
+    for rd in rows_rd:
+        f_d = rd['fecha']
+        val_rd = round(float(rd['evap_mm'] or 0.0), 2)
+        if f_d and val_rd > eto_dia.get(f_d, 0.0):
+            eto_dia[f_d] = val_rd
+
+    # 3. Estación meteorológica local weather_readings
+    rows_wl = db.session.execute(
+        text(
+            """
+            SELECT
+                (event_time AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
+                MAX(et_day_mm)::float AS et_davis,
+                MAX(temp_celsius)::float AS tmax,
+                MIN(temp_celsius)::float AS tmin,
+                AVG(temp_celsius)::float AS tmean,
+                AVG(humidity)::float AS rhmean,
+                AVG(COALESCE(solar_radiation, 0.0))::float AS solar_avg,
+                AVG(COALESCE(wind_speed, 0.0))::float AS wind_avg,
+                COUNT(*) AS n_lecturas
+            FROM weather_readings
+            WHERE station_key = :sk
+              AND (event_time AT TIME ZONE 'America/Guayaquil')::date = ANY(:fechas)
+            GROUP BY 1
+            """
+        ),
+        {'sk': station_key, 'fechas': fechas_unicas},
+    ).mappings().all()
+    for rw in rows_wl:
+        f_ec = rw['fecha_ec']
+        et_dav = float(rw['et_davis']) if (rw['et_davis'] is not None and float(rw['et_davis']) > 0) else 0.0
+        calc_et = calcular_eto_fao56_desde_stats(
+            rw['tmax'], rw['tmin'], rw['tmean'], rw['rhmean'],
+            rw['solar_avg'], rw['wind_avg'], elev_m=elev,
+        )
+        et_fao = float(calc_et or 0.0) if (rw['n_lecturas'] or 0) >= 48 else 0.0
+        # Si et_davis solo capturó la mañana (< 0.8 mm) pero hay día completo de radiación (et_fao > 1.2), usar el mayor
+        best_wl = round(et_dav if (et_dav >= 0.8 or et_dav >= et_fao) else et_fao, 2)
+        if best_wl > 0 and (f_ec not in eto_dia or best_wl > eto_dia[f_ec]):
+            eto_dia[f_ec] = best_wl
+
+    # 4. Consulta viva a Davis WeatherLink para días de las últimas 2 semanas sin ETo completa
+    try:
+        hoy_ec = get_local_today()
+        faltantes_recientes = [
+            f for f in fechas_unicas
+            if 0 <= (hoy_ec - f).days <= 14 and eto_dia.get(f, 0.0) <= 0.5
+        ]
+        if faltantes_recientes:
+            from app.modules.estacion_meteorologica.services.weather_service import get_weatherlink_client
+            wl_client, _ = get_weatherlink_client(station_key)
+            if wl_client:
+                hubo_persist = False
+                for f_miss in faltantes_recientes:
+                    native = wl_client.get_native_daily_clima(f_miss)
+                    if native and native.get('et_mm') and float(native['et_mm']) > 0:
+                        val_nat = round(float(native['et_mm']), 2)
+                        if val_nat > eto_dia.get(f_miss, 0.0):
+                            eto_dia[f_miss] = val_nat
+                        # Persistir en riego_clima_diario si es un día cerrado (< hoy) para caché permanente
+                        if f_miss < hoy_ec and val_nat >= 0.5:
+                            sem_f, dia_f, ord_f = fecha_to_yyww_dia(f_miss)
+                            prec_nat = round(max(0.0, float(native.get('rain_mm') or 0.0)), 2)
+                            db.session.execute(
+                                text(
+                                    """
+                                    INSERT INTO riego_clima_diario (semana, dia, orden_dia, fecha, precipitacion_mm, evaporacion_mm)
+                                    VALUES (:s, :d, :o, :f, :p, :e)
+                                    ON CONFLICT (semana, dia) DO UPDATE SET
+                                        fecha = EXCLUDED.fecha,
+                                        evaporacion_mm = GREATEST(COALESCE(riego_clima_diario.evaporacion_mm, 0), EXCLUDED.evaporacion_mm),
+                                        precipitacion_mm = CASE
+                                            WHEN COALESCE(riego_clima_diario.precipitacion_mm, 0) = 0 THEN EXCLUDED.precipitacion_mm
+                                            ELSE riego_clima_diario.precipitacion_mm
+                                        END
+                                    """
+                                ),
+                                {'s': sem_f, 'd': dia_f, 'o': ord_f, 'f': f_miss, 'p': prec_nat, 'e': val_nat},
+                            )
+                            hubo_persist = True
+                if hubo_persist:
+                    db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    return eto_dia
+
+
+def resolver_lluvia_por_fechas(
+    fechas_lista: list[date],
+    station_key: str = 'finca1',
+    id_finca: int = 1,
+) -> dict[date, float]:
+    """
+    Resuelve la Precipitación diaria (mm/día) real día por día sin huecos:
+      1) Pluviómetro manual (`clima_lluvia_manual`) si fue registrado ese día (prioridad absoluta).
+      2) Estación meteorológica local (`rain_events` / `weather_readings`) en los días con lecturas reales.
+      3) Para días sin lecturas en `weather_readings`: usa `riego_clima_diario` / `riego_diario`, y si es
+         una fecha reciente (últimos 14 días <= hoy) aún no cerrada en caché, consulta Davis WeatherLink
+         en vivo (`get_native_daily_clima`, cacheado en memoria y persistido en `riego_clima_diario`).
+    """
+    if not fechas_lista:
+        return {}
+    fechas_unicas = sorted({f for f in fechas_lista if f is not None})
+    if not fechas_unicas:
+        return {}
+
+    lluvia_dia: dict[date, float] = {}
+    cubierto_manual: set[date] = set()
+    cubierto_estacion_local: set[date] = set()
+
+    # 1. Pluviómetro manual (prioridad #1 incluso si registraron 0.0 mm explícito)
+    try:
+        rows_man = db.session.execute(
+            text(
+                """
+                SELECT fecha, ROUND(COALESCE(lluvia_mm, 0)::numeric, 2)::float AS mm
+                FROM clima_lluvia_manual
+                WHERE id_finca = :fid AND fecha = ANY(:fechas)
+                """
+            ),
+            {'fid': int(id_finca or 1), 'fechas': fechas_unicas},
+        ).mappings().all()
+        for rm in rows_man:
+            if rm['fecha']:
+                lluvia_dia[rm['fecha']] = max(0.0, float(rm['mm'] or 0.0))
+                cubierto_manual.add(rm['fecha'])
+    except Exception:
+        db.session.rollback()
+
+    # 2. Estación meteorológica local (`weather_readings` + `rain_events`)
+    try:
+        rows_wr = db.session.execute(
+            text(
+                """
+                SELECT
+                    (event_time AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
+                    ROUND(MAX(COALESCE(rain_daily_mm, rain_mm, 0))::numeric, 2)::float AS rain_max,
+                    COUNT(*)::int AS n_lec
+                FROM weather_readings
+                WHERE station_key = :sk
+                  AND (event_time AT TIME ZONE 'America/Guayaquil')::date = ANY(:fechas)
+                GROUP BY 1
+                """
+            ),
+            {'sk': station_key, 'fechas': fechas_unicas},
+        ).mappings().all()
+        for r in rows_wr:
+            f_ec = r['fecha_ec']
+            if f_ec and f_ec not in cubierto_manual and (r['n_lec'] or 0) > 0:
+                lluvia_dia[f_ec] = max(0.0, float(r['rain_max'] or 0.0))
+                if (r['n_lec'] or 0) >= 48 or lluvia_dia[f_ec] > 0:
+                    cubierto_estacion_local.add(f_ec)
+
+        rows_ev = db.session.execute(
+            text(
+                """
+                SELECT
+                    (event_start AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
+                    ROUND(SUM(COALESCE(rain_accumulated, 0))::numeric, 2)::float AS rain_ev
+                FROM rain_events
+                WHERE station_key = :sk
+                  AND COALESCE(rain_accumulated, 0) > 0
+                  AND (event_start AT TIME ZONE 'America/Guayaquil')::date = ANY(:fechas)
+                GROUP BY 1
+                """
+            ),
+            {'sk': station_key, 'fechas': fechas_unicas},
+        ).mappings().all()
+        for r in rows_ev:
+            f_ec = r['fecha_ec']
+            if f_ec and f_ec not in cubierto_manual and float(r['rain_ev'] or 0.0) > 0:
+                lluvia_dia[f_ec] = round(float(r['rain_ev']), 2)
+                cubierto_estacion_local.add(f_ec)
+    except Exception:
+        db.session.rollback()
+
+    # 3. Respaldo día a día en `riego_clima_diario` y `riego_diario` para fechas sin estación local
+    fechas_sin_est = [f for f in fechas_unicas if f not in cubierto_manual and f not in cubierto_estacion_local]
+    clima_cerrado_cache: set[date] = set()
+    if fechas_sin_est:
+        try:
+            rows_rc = db.session.execute(
+                text(
+                    """
+                    SELECT fecha,
+                           ROUND(MAX(COALESCE(precipitacion_mm, 0))::numeric, 2)::float AS ll_mm,
+                           MAX(COALESCE(evaporacion_mm, 0))::float AS ev_mm
+                    FROM riego_clima_diario
+                    WHERE fecha = ANY(:fechas)
+                    GROUP BY fecha
+                    """
+                ),
+                {'fechas': fechas_sin_est},
+            ).mappings().all()
+            for rc in rows_rc:
+                f_d = rc['fecha']
+                if not f_d:
+                    continue
+                ll_v = max(0.0, float(rc['ll_mm'] or 0.0))
+                if ll_v > lluvia_dia.get(f_d, 0.0):
+                    lluvia_dia[f_d] = ll_v
+                if float(rc['ev_mm'] or 0.0) >= 0.5:
+                    clima_cerrado_cache.add(f_d)
+
+            rows_rd = db.session.execute(
+                text(
+                    """
+                    SELECT fecha, ROUND(MAX(COALESCE(precipitacion_mm, 0))::numeric, 2)::float AS ll_mm
+                    FROM riego_diario
+                    WHERE fecha = ANY(:fechas) AND COALESCE(precipitacion_mm, 0) > 0
+                    GROUP BY fecha
+                    """
+                ),
+                {'fechas': fechas_sin_est},
+            ).mappings().all()
+            for rd in rows_rd:
+                f_d = rd['fecha']
+                ll_v = max(0.0, float(rd['ll_mm'] or 0.0))
+                if f_d and ll_v > lluvia_dia.get(f_d, 0.0):
+                    lluvia_dia[f_d] = ll_v
+        except Exception:
+            db.session.rollback()
+
+    # 4. Consulta viva a Davis WeatherLink para días recientes (<= 14 días) sin estación local (o día de HOY en curso)
+    try:
+        hoy_ec = get_local_today()
+        faltantes_wl = [
+            f for f in fechas_sin_est
+            if 0 <= (hoy_ec - f).days <= 14 and (f == hoy_ec or f not in clima_cerrado_cache)
+        ]
+        if faltantes_wl:
+            from app.modules.estacion_meteorologica.services.weather_service import get_weatherlink_client
+            wl_client, _ = get_weatherlink_client(station_key)
+            if wl_client:
+                hubo_persist = False
+                for f_miss in faltantes_wl:
+                    native = wl_client.get_native_daily_clima(f_miss)
+                    if not native:
+                        continue
+                    prec_nat = round(max(0.0, float(native.get('rain_mm') or 0.0)), 2)
+                    evap_nat = round(max(0.0, float(native.get('et_mm') or 0.0)), 2)
+                    if prec_nat > lluvia_dia.get(f_miss, 0.0) or f_miss not in lluvia_dia:
+                        lluvia_dia[f_miss] = prec_nat
+                    if f_miss < hoy_ec and (evap_nat >= 0.5 or prec_nat > 0):
+                        sem_f, dia_f, ord_f = fecha_to_yyww_dia(f_miss)
+                        db.session.execute(
+                            text(
+                                """
+                                INSERT INTO riego_clima_diario (semana, dia, orden_dia, fecha, precipitacion_mm, evaporacion_mm)
+                                VALUES (:s, :d, :o, :f, :p, :e)
+                                ON CONFLICT (semana, dia) DO UPDATE SET
+                                    fecha = EXCLUDED.fecha,
+                                    evaporacion_mm = GREATEST(COALESCE(riego_clima_diario.evaporacion_mm, 0), EXCLUDED.evaporacion_mm),
+                                    precipitacion_mm = GREATEST(COALESCE(riego_clima_diario.precipitacion_mm, 0), EXCLUDED.precipitacion_mm)
+                                """
+                            ),
+                            {'s': sem_f, 'd': dia_f, 'o': ord_f, 'f': f_miss, 'p': prec_nat, 'e': evap_nat},
+                        )
+                        hubo_persist = True
+                if hubo_persist:
+                    db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    return lluvia_dia
+
+
+def _contar_bloques_activos_filtro(
+    pm: str | None = None,
+    bloque_f: str | None = None,
+    zona: str | None = None,
+) -> int:
+    """
+    Devuelve la cantidad real de bloques activos que corresponden al filtro activo
+    (Toda la finca, Zona, Producto Maestro o 1 Bloque específico).
+    Garantiza que en días/semanas 100% ingresados por la app (donde solo se guardan las zonas
+    regadas ese día y no existen filas en 0.00 para el resto de la finca), la lámina promedio
+    de la finca/zona divida siempre entre el universo real de bloques activos y no se infle.
+    """
+    if bloque_f and str(bloque_f).strip().upper() != 'TODOS':
+        return 1
+    try:
+        mapa = _mapa_bloques_vivo()
+        if not mapa:
+            return 1
+        items = list(mapa.values())
+        if pm and str(pm).strip().upper() != 'TODOS':
+            pms_set = {t.strip().upper() for t in str(pm).split(',') if t.strip() and t.strip().upper() != 'TODOS'}
+            if pms_set:
+                items = [b for b in items if str(b.get('cultivo') or '').strip().upper() in pms_set]
+        if zona and str(zona).strip().upper() != 'TODAS':
+            z_up = str(zona).strip().upper()
+            items = [b for b in items if str(b.get('zona') or '').strip().upper() == z_up]
+        return max(1, len(items))
+    except Exception:
+        return 1
+
+
 def obtener_series_riego_para_tensiometria(
     buckets_sorted: list[str],
     por_dia: bool = True,
@@ -1494,6 +1844,9 @@ def obtener_series_riego_para_tensiometria(
         conds.append('UPPER(TRIM(zona)) = :zona')
         params['zona'] = zona.strip().upper()
 
+    n_activos = _contar_bloques_activos_filtro(pm=pm, bloque_f=bloque_f, zona=zona)
+    params['n_activos'] = int(max(1, n_activos))
+
     mapa_got = {}
     mapa_cam = {}
     mapa_eto = {}
@@ -1514,8 +1867,8 @@ def obtener_series_riego_para_tensiometria(
                     text(
                         f"""
                         SELECT fecha,
-                               ROUND(AVG(riego_goteo_mm)::numeric, 2)::float AS goteo_mm,
-                               ROUND(AVG(riego_caminos_mm)::numeric, 2)::float AS caminos_mm
+                               ROUND((SUM(riego_goteo_mm) / GREATEST(COUNT(DISTINCT bloque), :n_activos))::numeric, 2)::float AS goteo_mm,
+                               ROUND((SUM(riego_caminos_mm) / GREATEST(COUNT(DISTINCT bloque), :n_activos))::numeric, 2)::float AS caminos_mm
                         FROM riego_diario
                         WHERE {where_sql}
                         GROUP BY fecha
@@ -1528,54 +1881,13 @@ def obtener_series_riego_para_tensiometria(
                     mapa_got[k] = float(r['goteo_mm'] or 0.0)
                     mapa_cam[k] = float(r['caminos_mm'] or 0.0)
 
-                # Evapotranspiración diaria: 1) base histórica clima_diario, 2) sobre-escritura en vivo WeatherLink
-                rows_cli = db.session.execute(
-                    text(
-                        """
-                        SELECT fecha, MAX(evaporacion_mm)::float AS evap_mm
-                        FROM riego_clima_diario
-                        WHERE fecha = ANY(:fechas)
-                        GROUP BY fecha
-                        """
-                    ),
-                    {'fechas': fechas_ok},
-                ).mappings().all()
-                for rc in rows_cli:
-                    if rc['fecha'] and rc['evap_mm'] is not None:
-                        mapa_eto[rc['fecha'].isoformat()] = round(float(rc['evap_mm']), 2)
-
-                elev = STATION_ELEVATION_M.get('finca1', 2650.0)
-                rows_wl = db.session.execute(
-                    text(
-                        """
-                        SELECT
-                            (event_time AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
-                            MAX(et_day_mm)::float AS et_davis,
-                            MAX(temp_celsius)::float AS tmax,
-                            MIN(temp_celsius)::float AS tmin,
-                            AVG(temp_celsius)::float AS tmean,
-                            AVG(humidity)::float AS rhmean,
-                            AVG(COALESCE(solar_radiation, 0.0))::float AS solar_avg,
-                            AVG(COALESCE(wind_speed, 0.0))::float AS wind_avg
-                        FROM weather_readings
-                        WHERE station_key = 'finca1'
-                          AND (event_time AT TIME ZONE 'America/Guayaquil')::date = ANY(:fechas)
-                        GROUP BY 1
-                        """
-                    ),
-                    {'fechas': fechas_ok},
-                ).mappings().all()
-                for rw in rows_wl:
-                    fk = rw['fecha_ec'].isoformat()
-                    if rw['et_davis'] is not None and float(rw['et_davis']) > 0:
-                        mapa_eto[fk] = round(float(rw['et_davis']), 2)
-                    elif fk not in mapa_eto:
-                        calc_et = calcular_eto_fao56_desde_stats(
-                            rw['tmax'], rw['tmin'], rw['tmean'], rw['rhmean'],
-                            rw['solar_avg'], rw['wind_avg'], elev_m=elev,
-                        )
-                        if calc_et is not None:
-                            mapa_eto[fk] = round(float(calc_et), 2)
+                # Evapotranspiración diaria unificada (ignora 0.00 vacíos y combina clima_diario + riego_diario + WeatherLink)
+                eto_por_f = _resolver_eto_por_fechas(fechas_ok)
+                for f_d in fechas_ok:
+                    if f_d in eto_por_f:
+                        mapa_eto[f_d.isoformat()] = round(float(eto_por_f[f_d]), 2)
+                    else:
+                        mapa_eto[f_d.isoformat()] = 0.0
         else:
             sems_int = []
             for b in buckets_sorted:
@@ -1599,8 +1911,8 @@ def obtener_series_riego_para_tensiometria(
                             GROUP BY semana, bloque
                         )
                         SELECT semana,
-                               ROUND(AVG(sum_got)::numeric, 2)::float AS goteo_mm,
-                               ROUND(AVG(sum_cam)::numeric, 2)::float AS caminos_mm
+                               ROUND((SUM(sum_got) / GREATEST(COUNT(*), :n_activos))::numeric, 2)::float AS goteo_mm,
+                               ROUND((SUM(sum_cam) / GREATEST(COUNT(*), :n_activos))::numeric, 2)::float AS caminos_mm
                         FROM semanal_bloque
                         GROUP BY semana
                         """
@@ -1612,8 +1924,22 @@ def obtener_series_riego_para_tensiometria(
                     mapa_got[k] = float(r['goteo_mm'] or 0.0)
                     mapa_cam[k] = float(r['caminos_mm'] or 0.0)
 
-                # Suma semanal de Evapotranspiración (ETo mm/semana)
-                rows_eto_s = db.session.execute(
+                # Suma semanal de Evapotranspiración (ETo mm/semana) resolviendo DÍA POR DÍA cada semana
+                # para que semanas mixtas (ej. Sem 2650 con Lun-Mar en clima_diario y Mié-Dom en WeatherLink/riego_diario)
+                # sumen los 7 días reales completos en lugar de quedarse truncadas en ~4.9 mm.
+                hoy_ec = get_local_today()
+                fechas_por_sem: dict[int, list[date]] = {}
+                todas_fechas_sem: list[date] = []
+                for s_yyww in sems_int:
+                    lun = yyww_to_monday(s_yyww)
+                    dias_s = [lun + timedelta(days=i) for i in range(7) if (lun + timedelta(days=i)) <= hoy_ec]
+                    fechas_por_sem[s_yyww] = dias_s
+                    todas_fechas_sem.extend(dias_s)
+
+                eto_diario_map = _resolver_eto_por_fechas(todas_fechas_sem)
+
+                # Respaldo adicional para semanas históricas antiguas donde riego_clima_diario pudiera no tener columna fecha
+                rows_eto_hist = db.session.execute(
                     text(
                         """
                         SELECT semana, ROUND(SUM(evaporacion_mm)::numeric, 2)::float AS eto_sem
@@ -1624,48 +1950,12 @@ def obtener_series_riego_para_tensiometria(
                     ),
                     {'semanas': sems_int},
                 ).mappings().all()
-                for re_s in rows_eto_s:
-                    mapa_eto[str(int(re_s['semana']))] = float(re_s['eto_sem'] or 0.0)
+                hist_sem_map = {int(r['semana']): float(r['eto_sem'] or 0.0) for r in rows_eto_hist}
 
-                # Fallback para semanas más recientes que aún no estén en riego_clima_diario: WeatherLink diario sumado por semana ISO
-                sems_falt = [s for s in sems_int if str(s) not in mapa_eto]
-                if sems_falt:
-                    elev = STATION_ELEVATION_M.get('finca1', 2650.0)
-                    rows_wl_d = db.session.execute(
-                        text(
-                            """
-                            SELECT
-                                (event_time AT TIME ZONE 'America/Guayaquil')::date AS fecha_ec,
-                                MAX(et_day_mm)::float AS et_davis,
-                                MAX(temp_celsius)::float AS tmax,
-                                MIN(temp_celsius)::float AS tmin,
-                                AVG(temp_celsius)::float AS tmean,
-                                AVG(humidity)::float AS rhmean,
-                                AVG(COALESCE(solar_radiation, 0.0))::float AS solar_avg,
-                                AVG(COALESCE(wind_speed, 0.0))::float AS wind_avg
-                            FROM weather_readings
-                            WHERE station_key = 'finca1'
-                              AND event_time >= NOW() - INTERVAL '180 days'
-                            GROUP BY 1
-                            """
-                        )
-                    ).mappings().all()
-                    eto_por_sem = {}
-                    for rw in rows_wl_d:
-                        f_ec = rw['fecha_ec']
-                        iso_y, iso_w, _ = f_ec.isocalendar()
-                        sk = str((iso_y % 100) * 100 + iso_w)
-                        if int(sk) not in sems_falt:
-                            continue
-                        if rw['et_davis'] is not None and float(rw['et_davis']) > 0:
-                            val = float(rw['et_davis'])
-                        else:
-                            val = float(calcular_eto_fao56_desde_stats(
-                                rw['tmax'], rw['tmin'], rw['tmean'], rw['rhmean'],
-                                rw['solar_avg'], rw['wind_avg'], elev_m=elev,
-                            ) or 0.0)
-                        eto_por_sem[sk] = round(eto_por_sem.get(sk, 0.0) + val, 2)
-                    mapa_eto.update(eto_por_sem)
+                for s_yyww in sems_int:
+                    suma_dias = round(sum(eto_diario_map.get(f_d, 0.0) for f_d in fechas_por_sem.get(s_yyww, [])), 2)
+                    val_sem = max(suma_dias, hist_sem_map.get(s_yyww, 0.0))
+                    mapa_eto[str(s_yyww)] = round(val_sem, 2)
     except Exception:
         db.session.rollback()
 
@@ -1712,17 +2002,19 @@ def obtener_balance_ultimo_dia(
         params['zona'] = zona.strip().upper()
 
     where_sql = ' AND '.join(conds)
+    n_activos = _contar_bloques_activos_filtro(pm=pm, bloque_f=bloque_f, zona=zona)
+    params['n_activos'] = int(max(1, n_activos))
     try:
         row = db.session.execute(
             text(
                 f"""
                 SELECT
                     fecha,
-                    ROUND(AVG(precipitacion_mm)::numeric, 2)::float AS lluvia_mm,
-                    ROUND(AVG(riego_goteo_mm)::numeric, 2)::float AS goteros_mm,
-                    ROUND(AVG(riego_caminos_mm)::numeric, 2)::float AS caminos_mm,
-                    ROUND(AVG(evaporacion_mm)::numeric, 2)::float AS evap_hist_mm,
-                    COUNT(*)::int AS bloques_n
+                    ROUND(MAX(precipitacion_mm)::numeric, 2)::float AS lluvia_mm,
+                    ROUND((SUM(riego_goteo_mm) / GREATEST(COUNT(DISTINCT bloque), :n_activos))::numeric, 2)::float AS goteros_mm,
+                    ROUND((SUM(riego_caminos_mm) / GREATEST(COUNT(DISTINCT bloque), :n_activos))::numeric, 2)::float AS caminos_mm,
+                    ROUND(MAX(evaporacion_mm)::numeric, 2)::float AS evap_hist_mm,
+                    COUNT(DISTINCT bloque)::int AS bloques_n
                 FROM riego_diario
                 WHERE {where_sql}
                   AND fecha <= (NOW() AT TIME ZONE 'America/Guayaquil')::date
@@ -1748,41 +2040,14 @@ def obtener_balance_ultimo_dia(
         caminos = float(row['caminos_mm'] or 0.0)
         eto = float(row['evap_hist_mm'] or 0.0)
 
-        # Sobrescribir lluvia y ETo con la estación WeatherLink nativa si tiene lecturas para ese día
-        elev = STATION_ELEVATION_M.get('finca1', 2650.0)
-        rw = db.session.execute(
-            text(
-                """
-                SELECT
-                    MAX(COALESCE(rain_daily_mm, rain_mm, 0))::float AS rain_wl,
-                    MAX(et_day_mm)::float AS et_davis,
-                    MAX(temp_celsius)::float AS tmax,
-                    MIN(temp_celsius)::float AS tmin,
-                    AVG(temp_celsius)::float AS tmean,
-                    AVG(humidity)::float AS rhmean,
-                    AVG(COALESCE(solar_radiation, 0.0))::float AS solar_avg,
-                    AVG(COALESCE(wind_speed, 0.0))::float AS wind_avg,
-                    COUNT(*) AS n_wl
-                FROM weather_readings
-                WHERE station_key = 'finca1'
-                  AND (event_time AT TIME ZONE 'America/Guayaquil')::date = :f
-                """
-            ),
-            {'f': f_ult},
-        ).mappings().first()
-
-        if rw and (rw['n_wl'] or 0) > 0:
-            if rw['rain_wl'] is not None:
-                lluvia = round(max(0.0, float(rw['rain_wl'])), 2)
-            if rw['et_davis'] is not None and float(rw['et_davis']) > 0:
-                eto = round(float(rw['et_davis']), 2)
-            elif eto <= 0:
-                calc_et = calcular_eto_fao56_desde_stats(
-                    rw['tmax'], rw['tmin'], rw['tmean'], rw['rhmean'],
-                    rw['solar_avg'], rw['wind_avg'], elev_m=elev,
-                )
-                if calc_et is not None:
-                    eto = round(float(calc_et), 2)
+        # Resolver lluvia y ETo con la cadena blindada día por día (Pluviómetro manual > Estación > clima_diario > WeatherLink en vivo)
+        ll_res_map = resolver_lluvia_por_fechas([f_ult], station_key='finca1', id_finca=1)
+        if f_ult in ll_res_map:
+            lluvia = round(float(ll_res_map[f_ult]), 2)
+        if eto < 0.8:
+            eto_res = _resolver_eto_por_fechas([f_ult]).get(f_ult, 0.0)
+            if eto_res > eto:
+                eto = round(float(eto_res), 2)
 
         aporte = round(lluvia + goteros + caminos, 2)
         balance = round(aporte - eto, 2)

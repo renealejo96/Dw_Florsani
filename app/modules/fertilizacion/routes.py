@@ -1814,7 +1814,7 @@ def programa_impresion():
 
 @fertilizacion_bp.route('/api/cambiar-estado', methods=['POST'])
 @login_required
-@permission_required('fertilizacion', 'salidas_imprimir', 'bodega')
+@permission_required('fertilizacion', 'salidas_ver', 'salidas_imprimir', 'bodega')
 def api_cambiar_estado():
     """
     Permite a Estadística (o Agronomía/Bodega) marcar un programa o toda la semana de fertilización
@@ -1861,8 +1861,14 @@ def api_cambiar_estado():
         DrenchItem.completado: is_ejecutada
     }
     if is_ejecutada:
+        from flask import g
+        u_cur = getattr(g, 'current_user', None)
+        aplicador_nom = (
+            (getattr(u_cur, 'full_name', None) or getattr(u_cur, 'username', None))
+            if u_cur else None
+        ) or session.get('full_name') or session.get('username') or 'Estadística'
         update_dict[DrenchItem.fecha_completado] = datetime.now()
-        update_dict[DrenchItem.aplicador] = getattr(current_user, 'full_name', 'Estadística')
+        update_dict[DrenchItem.aplicador] = aplicador_nom
 
     updated = q.update(update_dict, synchronize_session=False)
     db.session.commit()
@@ -2245,7 +2251,9 @@ def api_bomba_cambiar_edad():
 @permission_required('fertilizacion')
 def api_bomba_editar():
     """Permite al Administrador modificar nombre de químicos, cultivos, edad o día de una bomba calibrada"""
-    if session.get('role') != 'ADMIN' and not (current_user and getattr(current_user, 'role', '') == 'ADMIN'):
+    from flask import g
+    u_cur = getattr(g, 'current_user', None)
+    if session.get('role') != 'ADMIN' and getattr(u_cur, 'role', '') != 'ADMIN':
         return jsonify({"success": False, "message": "Acceso restringido: Solo un Administrador puede editar bombas."}), 403
 
     data = request.get_json() or {}
@@ -2305,7 +2313,9 @@ def api_bomba_editar():
 @permission_required('fertilizacion')
 def api_bomba_crear():
     """Permite al Administrador registrar una nueva mesa de calibración / bomba con químicos, edad y cultivos"""
-    if session.get('role') != 'ADMIN' and not (current_user and getattr(current_user, 'role', '') == 'ADMIN'):
+    from flask import g
+    u_cur = getattr(g, 'current_user', None)
+    if session.get('role') != 'ADMIN' and getattr(u_cur, 'role', '') != 'ADMIN':
         return jsonify({"success": False, "message": "Acceso restringido: Solo un Administrador puede crear nuevas mesas."}), 403
 
     data = request.get_json() or {}

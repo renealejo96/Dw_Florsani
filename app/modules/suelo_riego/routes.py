@@ -666,42 +666,67 @@ def api_guardar_conductividades_lote():
             continue
         obs = str(row.get('observaciones') or '').strip() or None
 
-        reg = SueloLecturaConductividad(
-            id_finca=finca_id,
-            fecha=fecha_obj,
-            semana=sem_calc,
-            anio=anio_calc,
-            semana_num=sem_num_calc,
-            codigo_bloque=bloque,
-            zona=zona,
-            producto_maestro=pm,
-            variedad=variedad,
-            edad_semanas=edad,
-            tipo_muestra=tipo_muestra,
-            punto_muestreo=punto,
-            ce=ce,
-            ce_inicio=ce_inicio,
-            ce_medio=ce_medio,
-            ce_final=ce_final,
-            ph=ph,
-            ph_inicio=ph_inicio,
-            ph_medio=ph_medio,
-            ph_final=ph_final,
-            nho2=nho2,
-            nho3=nho3,
-            aforo=aforo,
-            aforo_inicio=aforo_inicio,
-            aforo_medio=aforo_medio,
-            aforo_final=aforo_final,
-            tipo_gotero=tipo_gotero,
-            tiempo_riego_min=tiempo_riego_min,
-            foto_path=foto_path_lote,
-            observaciones=obs,
-            responsable=responsable,
-            user_id=session.get('user_id'),
-            origen='CAMPO',
-        )
-        db.session.add(reg)
+        # En Prueba de Balde: evitar duplicación — si ya existe una fila para (finca, fecha, bloque, PRUEBA_BALDE, tiempo_riego_min), actualizarla (UPSERT)
+        reg = None
+        if tipo_muestra == 'PRUEBA_BALDE':
+            reg = SueloLecturaConductividad.query.filter_by(
+                id_finca=finca_id,
+                fecha=fecha_obj,
+                codigo_bloque=bloque,
+                tipo_muestra='PRUEBA_BALDE',
+                tiempo_riego_min=tiempo_riego_min,
+            ).first()
+        if reg is not None:
+            reg.semana = sem_calc
+            reg.anio = anio_calc
+            reg.semana_num = sem_num_calc
+            reg.zona = zona
+            reg.producto_maestro = pm
+            reg.variedad = variedad
+            reg.edad_semanas = edad
+            reg.punto_muestreo = punto
+            reg.ce = ce
+            reg.ph = ph
+            reg.observaciones = obs
+            reg.responsable = responsable
+            reg.user_id = session.get('user_id')
+        else:
+            reg = SueloLecturaConductividad(
+                id_finca=finca_id,
+                fecha=fecha_obj,
+                semana=sem_calc,
+                anio=anio_calc,
+                semana_num=sem_num_calc,
+                codigo_bloque=bloque,
+                zona=zona,
+                producto_maestro=pm,
+                variedad=variedad,
+                edad_semanas=edad,
+                tipo_muestra=tipo_muestra,
+                punto_muestreo=punto,
+                ce=ce,
+                ce_inicio=ce_inicio,
+                ce_medio=ce_medio,
+                ce_final=ce_final,
+                ph=ph,
+                ph_inicio=ph_inicio,
+                ph_medio=ph_medio,
+                ph_final=ph_final,
+                nho2=nho2,
+                nho3=nho3,
+                aforo=aforo,
+                aforo_inicio=aforo_inicio,
+                aforo_medio=aforo_medio,
+                aforo_final=aforo_final,
+                tipo_gotero=tipo_gotero,
+                tiempo_riego_min=tiempo_riego_min,
+                foto_path=foto_path_lote,
+                observaciones=obs,
+                responsable=responsable,
+                user_id=session.get('user_id'),
+                origen='CAMPO',
+            )
+            db.session.add(reg)
         nuevos.append(reg)
         bloques_guardados.append(bloque)
         if zona:
@@ -751,37 +776,99 @@ def api_goteros_bloques_por_tecnico():
 
     fecha_param = parse_fecha(request.args.get('fecha')) or get_local_today()
     sem_param = (request.args.get('semana') or '').strip()
+    fecha_got_raw = (request.args.get('fecha_goteros') or '').strip()
     if sem_param:
         sem_ref = sem_param
     else:
         sem_ref, _, _, _ = obtener_semana_por_fecha(fecha_param)
 
-    cat_list = obtener_catalogo_bloques(finca_id=0, fecha_ref=fecha_param)
-    cat_map = {str(b['codigo_bloque']).strip().upper(): b for b in cat_list}
+    finca_param = 0 if session.get('role') == 'ADMIN' else _finca_activa()
 
-    # Bloques cargados en GOTEROS para esa semana
-    got_rows = (
-        db.session.query(SueloLecturaConductividad.codigo_bloque)
+    # Fechas disponibles con GOTEROS en la semana seleccionada (deduplicando bloques por fecha)
+    got_sem_all = (
+        db.session.query(
+            SueloLecturaConductividad.fecha,
+            SueloLecturaConductividad.codigo_bloque,
+            SueloLecturaConductividad.tiempo_riego_min,
+        )
         .filter(
             SueloLecturaConductividad.tipo_muestra == 'GOTEROS',
             SueloLecturaConductividad.semana == sem_ref,
         )
-        .distinct()
         .all()
     )
-    bloques_goteros_sem = {normalizar_codigo_bloque(r[0]) for r in got_rows if r[0]}
+    blqs_por_fecha_got = defaultdict(set)
+    for f_g, b_g, _ in got_sem_all:
+        if f_g and b_g:
+            blqs_por_fecha_got[f_g].add(normalizar_codigo_bloque(b_g))
+    fechas_got_ordenadas = sorted(blqs_por_fecha_got.keys(), reverse=True)
+    fechas_goteros_list = [
+        {'fecha': fg.isoformat(), 'bloques': len(blqs_por_fecha_got[fg])}
+        for fg in fechas_got_ordenadas
+    ]
 
-    # Bloques que ya tienen PRUEBA_BALDE esa semana
-    balde_rows = (
-        db.session.query(SueloLecturaConductividad.codigo_bloque)
-        .filter(
-            SueloLecturaConductividad.tipo_muestra == 'PRUEBA_BALDE',
-            SueloLecturaConductividad.semana == sem_ref,
-        )
-        .distinct()
-        .all()
+    # Determinar fecha de Goteros activa: si el usuario escogió una fecha específica usarla;
+    # si es 'TODAS' mostrar toda la semana; por defecto escoger la fecha de Goteros que coincida con fecha_param o la más reciente.
+    fecha_got_activa = 'TODAS'
+    fecha_got_obj = None
+    if fecha_got_raw.upper() == 'TODAS':
+        fecha_got_activa = 'TODAS'
+    elif fecha_got_raw:
+        fg_p = parse_fecha(fecha_got_raw)
+        if fg_p and fg_p in blqs_por_fecha_got:
+            fecha_got_obj = fg_p
+            fecha_got_activa = fg_p.isoformat()
+        elif fechas_got_ordenadas:
+            fecha_got_obj = fechas_got_ordenadas[0]
+            fecha_got_activa = fecha_got_obj.isoformat()
+    elif fechas_got_ordenadas:
+        if fecha_param in blqs_por_fecha_got:
+            fecha_got_obj = fecha_param
+        else:
+            fecha_got_obj = fechas_got_ordenadas[0]
+        fecha_got_activa = fecha_got_obj.isoformat()
+
+    fecha_corte_cat = fecha_got_obj or fecha_param
+    cat_list = obtener_catalogo_bloques(finca_id=finca_param, fecha_ref=fecha_corte_cat)
+    cat_map = {}
+    for b in cat_list:
+        cod_norm = normalizar_codigo_bloque(b.get('codigo_bloque'))
+        if cod_norm and cod_norm not in cat_map:
+            cat_map[cod_norm] = b
+
+    # Bloques cargados en GOTEROS (filtrados por la fecha de Goteros elegida, sin duplicar aunque tengan 2+ mediciones)
+    bloques_goteros_sem = set()
+    pases_por_blq_got = defaultdict(set)
+    lecturas_por_blq_got = defaultdict(int)
+    for f_g, b_g, t_min in got_sem_all:
+        if fecha_got_obj is not None and f_g != fecha_got_obj:
+            continue
+        cod_n = normalizar_codigo_bloque(b_g)
+        if not cod_n:
+            continue
+        bloques_goteros_sem.add(cod_n)
+        lecturas_por_blq_got[cod_n] += 1
+        if t_min in (7, 10):
+            pases_por_blq_got[cod_n].add(int(t_min))
+
+    # Bloques que ya tienen PRUEBA_BALDE (en la fecha de balde o en la semana)
+    q_balde = db.session.query(
+        SueloLecturaConductividad.codigo_bloque,
+        SueloLecturaConductividad.tiempo_riego_min,
+    ).filter(
+        SueloLecturaConductividad.tipo_muestra == 'PRUEBA_BALDE',
+        SueloLecturaConductividad.semana == sem_ref,
     )
+    if fecha_got_obj is not None:
+        q_balde_f = q_balde.filter(SueloLecturaConductividad.fecha == fecha_param).all()
+        balde_rows = q_balde_f if q_balde_f else q_balde.all()
+    else:
+        balde_rows = q_balde.all()
     bloques_balde_sem = {normalizar_codigo_bloque(r[0]) for r in balde_rows if r[0]}
+    pases_balde_por_blq = defaultdict(set)
+    for b_r, t_r in balde_rows:
+        if b_r and t_r in (7, 10):
+            pases_balde_por_blq[normalizar_codigo_bloque(b_r)].add(int(t_r))
 
     # Semanas disponibles con datos de GOTEROS (para selector rápido)
     sems_got = [
@@ -820,7 +907,10 @@ def api_goteros_bloques_por_tecnico():
             'variedad': info.get('variedad_principal') or '',
             'edad_semanas': info.get('edad_semanas_sugerida'),
             'tiene_goteros': cod in bloques_goteros_sem,
+            'lecturas_goteros': int(lecturas_por_blq_got.get(cod, 0)),
+            'pases_goteros': sorted(pases_por_blq_got.get(cod, set())),
             'tiene_balde': cod in bloques_balde_sem,
+            'pases_balde': sorted(pases_balde_por_blq.get(cod, set())),
         }
         entry['todos_bloques'].append(b_item)
         if cod in bloques_goteros_sem:
@@ -843,6 +933,8 @@ def api_goteros_bloques_por_tecnico():
         'ok': True,
         'semana': sem_ref,
         'semanas_goteros': sems_got,
+        'fechas_goteros': fechas_goteros_list,
+        'fecha_goteros_activa': fecha_got_activa,
         'total_bloques_goteros': len(bloques_goteros_sem),
         'tecnicos': tecnicos_out,
     })
@@ -1360,41 +1452,21 @@ def api_dashboard():
         lluvia_vals = []
         lluvia_fuente = 'POSTGRES_LOCAL'
         if por_dia:
+            from app.modules.suelo_riego.riegos.service import resolver_lluvia_por_fechas
             clima_diario = obtener_mapa_clima_diario(st_key)
-            # Prioridad #1: Pluviómetro Manual (`clima_lluvia_manual`), #2 WeatherLink, #3 respaldo riego_diario
-            lluvia_rd_dia = {}
             fechas_objs = [parse_fecha(d_str) for d_str in buckets_sorted]
             fechas_objs = [f for f in fechas_objs if f is not None]
-            lluvia_manual_map = obtener_lluvia_manual_por_fechas(fechas_objs, id_finca=_finca_activa())
-            if fechas_objs:
-                try:
-                    rd_d_rows = db.session.execute(
-                        text(
-                            """
-                            SELECT fecha, MAX(COALESCE(precipitacion_mm, 0))::float AS ll_dia
-                            FROM riego_diario
-                            WHERE fecha = ANY(:fechas) AND COALESCE(precipitacion_mm, 0) > 0
-                            GROUP BY fecha
-                            """
-                        ),
-                        {'fechas': fechas_objs},
-                    ).mappings().all()
-                    for r_rd in rd_d_rows:
-                        if r_rd['fecha']:
-                            lluvia_rd_dia[r_rd['fecha'].isoformat()] = round(float(r_rd['ll_dia'] or 0.0), 2)
-                except Exception:
-                    db.session.rollback()
-
+            lluvia_resuelta = resolver_lluvia_por_fechas(
+                fechas_objs,
+                station_key=st_key,
+                id_finca=_finca_activa(),
+            )
             for d_str in buckets_sorted:
                 d_obj = parse_fecha(d_str)
                 c_day = clima_diario.get(d_obj) if d_obj else None
-                wl_day = float(c_day['precipitacion_mm']) if (c_day and c_day.get('precipitacion_mm') is not None) else 0.0
-                if d_obj and d_obj in lluvia_manual_map:
-                    lluvia_vals.append(lluvia_manual_map[d_obj])
-                elif wl_day > 0:
-                    lluvia_vals.append(round(wl_day, 2))
-                elif lluvia_rd_dia.get(d_str, 0.0) > 0:
-                    lluvia_vals.append(lluvia_rd_dia[d_str])
+                if d_obj and d_obj in lluvia_resuelta:
+                    ll_v = round(float(lluvia_resuelta[d_obj] or 0.0), 2)
+                    lluvia_vals.append(ll_v if ll_v > 0 else round(sum(lluvia_hist_dia[d_str].values()), 2))
                 else:
                     lluvia_vals.append(round(sum(lluvia_hist_dia[d_str].values()), 2))
                 if not dpv_por_bucket[d_str] and c_day and c_day.get('dpv_kpa') is not None:
@@ -2938,6 +3010,286 @@ def api_conductividades_goteros_vs_balde():
         'semana_activa': semana_activa,
         'semanas_disponibles': semanas_disp[:30],
         'tecnicos': tecnicos_out,
+    })
+
+
+@suelo_riego_bp.route('/api/conductividades/aforos-goteros')
+@login_required
+def api_conductividades_aforos_goteros():
+    """
+    Análisis de Aforo Real vs Teórico (mL) en GOTEROS por Técnico / Cuarto de Bombeo
+    y por Tipo de Manguera (Katifh 2.3 L/h -> 383 mL en 10m / 268 mL en 7m;
+    Hidrogold y Drimed 1.1 L/h -> 183 mL en 10m / 128 mL en 7m).
+    Semáforo balanceado:
+      - VERDE:    |desvío| <= 10% de la meta teórica
+      - AMARILLO: 10% < |desvío| <= 20%
+      - ROJO:     |desvío| > 20%
+    """
+    if not (_user_has_perm('conductividades') or _user_has_perm('tensiometros')):
+        return jsonify({'ok': False, 'error': 'Sin permisos.'}), 403
+
+    AFORO_METAS = {
+        'KATIFH': {'7': 268.0, '10': 383.0, 'lh': 2.3, 'label': 'Katifh'},
+        'HIDROGOLD': {'7': 128.0, '10': 183.0, 'lh': 1.1, 'label': 'Hidrogold'},
+        'DRIMED': {'7': 128.0, '10': 183.0, 'lh': 1.1, 'label': 'Drimed'},
+    }
+    ORDEN_MANGUERAS = ['KATIFH', 'HIDROGOLD', 'DRIMED']
+
+    def _eval_sem(real_ml: float, meta_ml: float | None):
+        if meta_ml is None or meta_ml <= 0:
+            return 'GRIS', None, None, 'Sin meta'
+        diff = round(real_ml - meta_ml, 1)
+        pct_cumpl = round((real_ml / meta_ml) * 100.0, 1)
+        pct_desv = abs(real_ml - meta_ml) / meta_ml * 100.0
+        if pct_desv <= 10.0:
+            return 'VERDE', diff, pct_cumpl, 'Óptimo (±10%)'
+        if pct_desv <= 20.0:
+            return 'AMARILLO', diff, pct_cumpl, ('Bajo leve' if diff < 0 else 'Alto leve')
+        return 'ROJO', diff, pct_cumpl, ('Taponamiento / Bajo' if diff < 0 else 'Exceso / Alta presión')
+
+    alcance = (request.args.get('alcance') or 'semana').strip().lower()
+    semana_req = (request.args.get('semana') or '').strip()
+    ultimas = parse_int(request.args.get('ultimas_semanas')) or 16
+    zona = (request.args.get('zona') or 'TODAS').strip()
+    pm_raw = (request.args.get('producto_maestro') or 'TODOS').strip()
+    pase_raw = (request.args.get('pase') or 'TODOS').strip().upper()
+    pase_min = parse_int(pase_raw) if pase_raw not in ('', 'TODOS', 'ALL') else None
+    gotero_f = (request.args.get('tipo_gotero') or 'TODOS').strip().upper()
+    pms_sel = [p.strip().upper() for p in pm_raw.split(',') if p.strip() and p.strip().upper() != 'TODOS']
+
+    cat_bloques = obtener_catalogo_bloques(finca_id=0)
+    blq_to_tec = {}
+    for b in cat_bloques:
+        cod = normalizar_codigo_bloque(b.get('codigo_bloque'))
+        tec = str(b.get('tecnico_riego') or '').strip().upper()
+        if cod and tec:
+            blq_to_tec[cod] = tec
+
+    q_base = SueloLecturaConductividad.query.filter(
+        SueloLecturaConductividad.tipo_muestra == 'GOTEROS',
+        SueloLecturaConductividad.aforo.isnot(None),
+    )
+    if zona and zona != 'TODAS':
+        q_base = q_base.filter(SueloLecturaConductividad.zona == zona)
+
+    sems_rows = (
+        SueloLecturaConductividad.query.with_entities(SueloLecturaConductividad.semana)
+        .filter(
+            SueloLecturaConductividad.tipo_muestra == 'GOTEROS',
+            SueloLecturaConductividad.aforo.isnot(None),
+        )
+        .distinct()
+        .order_by(SueloLecturaConductividad.semana.desc())
+        .all()
+    )
+    semanas_disp = [r[0] for r in sems_rows if r[0]]
+    if not semanas_disp:
+        return jsonify({
+            'ok': True,
+            'alcance': alcance,
+            'pase': str(pase_min) if pase_min is not None else 'TODOS',
+            'tipo_gotero': gotero_f,
+            'semana_activa': '',
+            'semanas_disponibles': [],
+            'metas_referencia': AFORO_METAS,
+            'por_tecnico': [],
+            'por_manguera': [],
+            'detalle_filas': [],
+        })
+
+    if alcance == 'periodo':
+        sems_filtrar = semanas_disp[:ultimas] if ultimas > 0 else semanas_disp
+        semana_activa = semanas_disp[0]
+    else:
+        semana_activa = semana_req if (semana_req and semana_req in semanas_disp) else semanas_disp[0]
+        sems_filtrar = [semana_activa]
+
+    rows = q_base.filter(SueloLecturaConductividad.semana.in_(sems_filtrar)).all()
+
+    import re as _re
+
+    def _res_tec(rec):
+        cod = normalizar_codigo_bloque(rec.codigo_bloque)
+        if cod in blq_to_tec:
+            return blq_to_tec[cod]
+        pt = str(rec.punto_muestreo or '').strip().upper()
+        m = _re.search(r'CUARTO\s+([A-ZÁÉÍÓÚÑ0-9_\- ]+?)(?:\s*\(|$)', pt)
+        if m:
+            return m.group(1).strip()
+        return (rec.zona or 'SIN_TECNICO').strip().upper()
+
+    def _res_pase(rec):
+        if rec.tiempo_riego_min in (7, 10):
+            return int(rec.tiempo_riego_min), False
+        txt_ref = f'{rec.punto_muestreo or ""} {rec.observaciones or ""}'.upper()
+        m_t = _re.search(r'(?:PASE\s*|\b)(10|7)\s*(?:MIN|M\b)', txt_ref)
+        if m_t:
+            return int(m_t.group(1)), False
+        m_p = _re.search(r'(?:^|\bPASE\s+|\s)(10|7)(?:\s|$)', txt_ref)
+        if m_p:
+            return int(m_p.group(1)), False
+        # Sin pase explícito (registros anteriores al botón 7/10m): usar 10 min como referencia marcada
+        return 10, True
+
+    # Acumuladores
+    # key_det: (tec, gotero, pase_eff)
+    det_acc = {}
+    # key_mang: (gotero, pase_eff)
+    mang_acc = {}
+    # key_tec_mang: (tec, gotero) -> para gráfico agrupado por Técnico × Manguera
+    tec_mang_acc = {}
+    pases_encontrados = set()
+
+    for r in rows:
+        if pms_sel and (r.producto_maestro or '').strip().upper() not in pms_sel:
+            continue
+        got_k = normalizar_tipo_gotero(r.tipo_gotero) or 'SIN_TIPO'
+        if gotero_f not in ('', 'TODOS', 'ALL') and got_k != gotero_f:
+            continue
+        pase_eff, es_est = _res_pase(r)
+        if not es_est:
+            pases_encontrados.add(pase_eff)
+        if pase_min is not None and pase_eff != pase_min:
+            continue
+        af_val = float(r.aforo)
+        if af_val <= 0:
+            continue
+
+        tec = _res_tec(r)
+        meta_ml = AFORO_METAS.get(got_k, {}).get(str(pase_eff))
+        pct_i = (af_val / meta_ml * 100.0) if (meta_ml and meta_ml > 0) else None
+        blq_s = str(r.codigo_bloque or '').strip().upper()
+
+        # 1. Detalle (tec, gotero, pase)
+        dk = (tec, got_k, pase_eff)
+        dbk = det_acc.setdefault(dk, {'vals': [], 'bloques': set(), 'estimados': 0, 'total': 0})
+        dbk['vals'].append(af_val)
+        dbk['total'] += 1
+        if es_est:
+            dbk['estimados'] += 1
+        if blq_s:
+            dbk['bloques'].add(blq_s)
+
+        # 2. Por Manguera × Pase
+        mk = (got_k, pase_eff)
+        mbk = mang_acc.setdefault(mk, {'vals': [], 'tecs': set(), 'bloques': set()})
+        mbk['vals'].append(af_val)
+        mbk['tecs'].add(tec)
+        if blq_s:
+            mbk['bloques'].add(blq_s)
+
+        # 3. Por Técnico × Manguera
+        tmk = (tec, got_k)
+        tmbk = tec_mang_acc.setdefault(tmk, {'vals': [], 'metas': [], 'pcts': [], 'bloques': set(), 'pases': set()})
+        tmbk['vals'].append(af_val)
+        if meta_ml is not None:
+            tmbk['metas'].append(meta_ml)
+        if pct_i is not None:
+            tmbk['pcts'].append(pct_i)
+        if blq_s:
+            tmbk['bloques'].add(blq_s)
+        tmbk['pases'].add(pase_eff)
+
+    # Construir por_tecnico
+    tecs_sorted = sorted({k[0] for k in tec_mang_acc.keys()})
+    por_tecnico = []
+    for tec in tecs_sorted:
+        mang_map = {}
+        all_pcts = []
+        n_tot = 0
+        for g_k in ORDEN_MANGUERAS + sorted({k[1] for k in tec_mang_acc.keys() if k[0] == tec and k[1] not in ORDEN_MANGUERAS}):
+            b = tec_mang_acc.get((tec, g_k))
+            if not b:
+                continue
+            real_avg = round(sum(b['vals']) / len(b['vals']), 1)
+            meta_avg = round(sum(b['metas']) / len(b['metas']), 1) if b['metas'] else None
+            sem, diff_ml, pct_c, diag = _eval_sem(real_avg, meta_avg)
+            if b['pcts']:
+                pct_c = round(sum(b['pcts']) / len(b['pcts']), 1)
+                all_pcts.extend(b['pcts'])
+            n_tot += len(b['vals'])
+            mang_map[g_k] = {
+                'tipo_gotero': g_k,
+                'label': AFORO_METAS.get(g_k, {}).get('label', g_k.title()),
+                'real_ml': real_avg,
+                'meta_ml': meta_avg,
+                'diff_ml': diff_ml,
+                'pct_cumpl': pct_c,
+                'semaforo': sem,
+                'diagnostico': diag,
+                'n': len(b['vals']),
+                'pases': sorted(b['pases']),
+                'bloques': sorted(b['bloques']),
+            }
+        por_tecnico.append({
+            'tecnico': tec,
+            'n_muestras': n_tot,
+            'pct_promedio': round(sum(all_pcts) / len(all_pcts), 1) if all_pcts else None,
+            'por_manguera': mang_map,
+        })
+
+    # Construir por_manguera
+    def _ord_mk(item):
+        g_k, p_i = item[0]
+        idx_g = ORDEN_MANGUERAS.index(g_k) if g_k in ORDEN_MANGUERAS else 99
+        return (idx_g, p_i)
+
+    por_manguera = []
+    for (g_k, p_i), b in sorted(mang_acc.items(), key=_ord_mk):
+        real_avg = round(sum(b['vals']) / len(b['vals']), 1)
+        meta_ml = AFORO_METAS.get(g_k, {}).get(str(p_i))
+        sem, diff_ml, pct_c, diag = _eval_sem(real_avg, meta_ml)
+        por_manguera.append({
+            'tipo_gotero': g_k,
+            'label': AFORO_METAS.get(g_k, {}).get('label', g_k.title()),
+            'lh': AFORO_METAS.get(g_k, {}).get('lh'),
+            'pase_min': p_i,
+            'etiqueta': f"{AFORO_METAS.get(g_k, {}).get('label', g_k.title())} ({p_i}m)",
+            'real_ml': real_avg,
+            'meta_ml': meta_ml,
+            'diff_ml': diff_ml,
+            'pct_cumpl': pct_c,
+            'semaforo': sem,
+            'diagnostico': diag,
+            'n': len(b['vals']),
+            'tecnicos_n': len(b['tecs']),
+            'bloques': sorted(b['bloques']),
+        })
+
+    # Construir detalle_filas
+    detalle_filas = []
+    for (tec, g_k, p_i), b in sorted(det_acc.items(), key=lambda x: (x[0][0], ORDEN_MANGUERAS.index(x[0][1]) if x[0][1] in ORDEN_MANGUERAS else 99, x[0][2])):
+        real_avg = round(sum(b['vals']) / len(b['vals']), 1)
+        meta_ml = AFORO_METAS.get(g_k, {}).get(str(p_i))
+        sem, diff_ml, pct_c, diag = _eval_sem(real_avg, meta_ml)
+        detalle_filas.append({
+            'tecnico': tec,
+            'tipo_gotero': g_k,
+            'label': AFORO_METAS.get(g_k, {}).get('label', g_k.title()),
+            'pase_min': p_i,
+            'pase_estimado': b['estimados'] == b['total'],
+            'real_ml': real_avg,
+            'meta_ml': meta_ml,
+            'diff_ml': diff_ml,
+            'pct_cumpl': pct_c,
+            'semaforo': sem,
+            'diagnostico': diag,
+            'n': len(b['vals']),
+            'bloques': sorted(b['bloques']),
+        })
+
+    return jsonify({
+        'ok': True,
+        'alcance': alcance,
+        'pase': str(pase_min) if pase_min is not None else 'TODOS',
+        'pases_disponibles': sorted(pases_encontrados),
+        'tipo_gotero': gotero_f,
+        'semana_activa': semana_activa,
+        'semanas_disponibles': semanas_disp[:30],
+        'metas_referencia': AFORO_METAS,
+        'por_tecnico': por_tecnico,
+        'por_manguera': por_manguera,
+        'detalle_filas': detalle_filas,
     })
 
 

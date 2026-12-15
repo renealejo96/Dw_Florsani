@@ -211,13 +211,16 @@ def obtener_catalogo_bloques(finca_id=None, fecha_ref=None):
     Construye el catálogo inteligente de bloques AGRUPADOS por `blq` (SIN sufijos de cama/sección:
     ej. 12AA -> 12A, 101A/101B -> 101).
     Cada bloque trae su zona intrínseca, producto maestro dominante, variedades activas
-    y edad de la planta calculada en vivo para la fecha de referencia.
+    y edad de la planta calculada con corte exacto a la semana de `fecha_ref` (ej. Sem 2650),
+    reconstruyendo desde `fact_eventos_cultivo` si algún bloque tuvo siembra/poda/tumba posterior.
     """
-    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
+    sem_ref_str, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
+    sem_ref_int = parse_int(sem_ref_str)
     bloques_map = {}
 
     try:
         where_finca = "WHERE id_finca = :fid" if (finca_id and int(finca_id) > 0) else ""
+        where_finca_m = "AND m.id_finca = :fid" if (finca_id and int(finca_id) > 0) else ""
         params = {'fid': int(finca_id)} if (finca_id and int(finca_id) > 0) else {}
 
         # 1. Base completa desde dim_bloques agrupada por blq limpio (sin sufijo)
@@ -253,10 +256,96 @@ def obtener_catalogo_bloques(finca_id=None, fecha_ref=None):
                 'variedades': [],
             }
 
-        # 2. Enriquecer con estado vivo del cultivo (último plano cargado en mrt_estado_cultivo_actual) agrupado por blq limpio
-        mrt_rows = db.session.execute(
-            text(
-                f"""
+        # 2. Estado del cultivo CON CORTE A `sem_ref_int` (si la cama tuvo un evento posterior a sem_ref_int,
+        #    reconstruye su último evento activo <= sem_ref_int desde fact_eventos_cultivo)
+        params_mrt = dict(params)
+        if sem_ref_int:
+            params_mrt['sem_corte'] = int(sem_ref_int)
+            mrt_sql = f"""
+                WITH cal_sem AS (
+                    SELECT semana_campo, MIN(semana_abs)::int AS semana_abs
+                    FROM dim_calendario_agricola
+                    GROUP BY semana_campo
+                ),
+                ev_corte AS (
+                    SELECT DISTINCT ON (fe.id_cama)
+                        fe.id_cama,
+                        UPPER(TRIM(COALESCE(fe.producto_maestro, ''))) AS prod_ev,
+                        UPPER(TRIM(COALESCE(fe.variedad, ''))) AS var_ev,
+                        UPPER(TRIM(COALESCE(fe.tipo_evento, ''))) AS tipo_ev,
+                        fe.semana_campo::int AS sem_ev,
+                        cs.semana_abs AS sem_abs_ev,
+                        COALESCE(fe.num_plantas, 0)::int AS plantas_ev
+                    FROM fact_eventos_cultivo fe
+                    LEFT JOIN cal_sem cs ON cs.semana_campo = fe.semana_campo
+                    WHERE fe.estado_evento = 'ACTIVO'
+                      AND fe.semana_campo <= :sem_corte
+                      AND EXISTS (
+                          SELECT 1 FROM mrt_estado_cultivo_actual mx
+                          WHERE mx.id_cama = fe.id_cama
+                            AND mx.semana_campo_ultimo_evento > :sem_corte
+                      )
+                    ORDER BY fe.id_cama, fe.semana_campo DESC, fe.fecha_evento DESC NULLS LAST, fe.id_evento DESC
+                ),
+                camas_corte AS (
+                    SELECT
+                        UPPER(TRIM(m.blq)) AS blq_limpio,
+                        m.id_finca,
+                        TRIM(m.zona) AS zona,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN
+                                CASE WHEN ec.tipo_ev IN ('TUMBA', 'VACIO') OR ec.id_cama IS NULL THEN 'VACIO' ELSE ec.prod_ev END
+                            ELSE UPPER(TRIM(COALESCE(m.producto_actual, '')))
+                        END AS producto_corte,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN
+                                CASE WHEN ec.tipo_ev IN ('TUMBA', 'VACIO') OR ec.id_cama IS NULL THEN '' ELSE ec.var_ev END
+                            ELSE UPPER(TRIM(COALESCE(m.variedad_actual, '')))
+                        END AS variedad_corte,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN COALESCE(ec.tipo_ev, 'VACIO')
+                            ELSE UPPER(TRIM(COALESCE(m.ultimo_evento, '')))
+                        END AS evento_corte,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN ec.sem_ev
+                            ELSE m.semana_campo_ultimo_evento::int
+                        END AS sem_ev_corte,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN ec.sem_abs_ev
+                            ELSE m.semana_abs_ultimo_evento::int
+                        END AS sem_abs_corte,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN NULL
+                            ELSE m.edad_semanas_actual::int
+                        END AS edad_actual_fallback,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN COALESCE(ec.plantas_ev, 0)
+                            ELSE COALESCE(m.num_plantas_actual, 0)::int
+                        END AS plantas_corte
+                    FROM mrt_estado_cultivo_actual m
+                    LEFT JOIN ev_corte ec ON ec.id_cama = m.id_cama
+                    WHERE m.blq IS NOT NULL AND TRIM(m.blq) <> ''
+                      {where_finca_m}
+                )
+                SELECT
+                    blq_limpio,
+                    MIN(id_finca) AS id_finca,
+                    MIN(zona) AS zona,
+                    producto_corte AS producto_actual,
+                    variedad_corte AS variedad_actual,
+                    MAX(evento_corte) AS ultimo_evento,
+                    ROUND(AVG(sem_ev_corte))::int AS sem_evento,
+                    ROUND(AVG(sem_abs_corte))::int AS sem_abs_ev,
+                    ROUND(AVG(edad_actual_fallback))::int AS edad_prom,
+                    COALESCE(SUM(plantas_corte), 0)::int AS total_plantas,
+                    COUNT(*) AS camas
+                FROM camas_corte
+                WHERE evento_corte NOT IN ('TUMBA', 'VACIO')
+                GROUP BY blq_limpio, producto_corte, variedad_corte
+                ORDER BY blq_limpio, total_plantas DESC, camas DESC
+            """
+        else:
+            mrt_sql = f"""
                 SELECT
                     UPPER(TRIM(blq)) AS blq_limpio,
                     MIN(id_finca) AS id_finca,
@@ -274,10 +363,9 @@ def obtener_catalogo_bloques(finca_id=None, fecha_ref=None):
                 {"AND" if where_finca else "WHERE"} blq IS NOT NULL AND TRIM(blq) <> ''
                 GROUP BY UPPER(TRIM(blq)), UPPER(TRIM(producto_actual)), UPPER(TRIM(variedad_actual))
                 ORDER BY UPPER(TRIM(blq)), total_plantas DESC, camas DESC
-                """
-            ),
-            params,
-        ).mappings().all()
+            """
+
+        mrt_rows = db.session.execute(text(mrt_sql), params_mrt).mappings().all()
 
         for r in mrt_rows:
             cod = str(r['blq_limpio'] or '').strip()
@@ -317,7 +405,9 @@ def obtener_catalogo_bloques(finca_id=None, fecha_ref=None):
                 diff = int(sem_abs_ref) - sem_abs_ev
                 if 0 <= diff <= 150:
                     edad_calc = diff
-            if edad_calc is None and r['edad_prom'] is not None:
+                elif diff < 0:
+                    continue
+            elif r['edad_prom'] is not None:
                 edad_calc = int(r['edad_prom'])
 
             b['variedades'].append({
@@ -364,12 +454,13 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
     if not blq_limpio:
         return []
 
-    _, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
+    sem_ref_str, _, _, sem_abs_ref = obtener_semana_por_fecha(fecha_ref or get_local_today())
+    sem_ref_int = parse_int(sem_ref_str)
     camas_map = {}
 
     try:
         where_f_dc = "AND dc.id_finca = :fid" if (finca_id and int(finca_id) > 0) else ""
-        where_f_m = "AND id_finca = :fid" if (finca_id and int(finca_id) > 0) else ""
+        where_f_m = "AND m.id_finca = :fid" if (finca_id and int(finca_id) > 0) else ""
         params = {'blq': blq_limpio}
         if finca_id and int(finca_id) > 0:
             params['fid'] = int(finca_id)
@@ -406,30 +497,111 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
         except Exception:
             db.session.rollback()
 
-        # 2. Enriquecer con estado vivo de mrt_estado_cultivo_actual (incluyendo camas vacías/tumbadas)
-        rows = db.session.execute(
-            text(
-                f"""
+        # 2. Enriquecer con estado de cultivo CON CORTE A `sem_ref_int` (incluyendo camas vacías/tumbadas)
+        params_cam = dict(params)
+        if sem_ref_int:
+            params_cam['sem_corte'] = int(sem_ref_int)
+            cam_sql = f"""
+                WITH cal_sem AS (
+                    SELECT semana_campo, MIN(semana_abs)::int AS semana_abs
+                    FROM dim_calendario_agricola
+                    GROUP BY semana_campo
+                ),
+                ev_corte AS (
+                    SELECT DISTINCT ON (fe.id_cama)
+                        fe.id_cama,
+                        UPPER(TRIM(COALESCE(fe.producto_maestro, ''))) AS prod_ev,
+                        UPPER(TRIM(COALESCE(fe.variedad, ''))) AS var_ev,
+                        UPPER(TRIM(COALESCE(fe.tipo_evento, ''))) AS tipo_ev,
+                        fe.semana_campo::int AS sem_ev,
+                        cs.semana_abs AS sem_abs_ev,
+                        COALESCE(fe.num_plantas, 0)::int AS plantas_ev
+                    FROM fact_eventos_cultivo fe
+                    LEFT JOIN cal_sem cs ON cs.semana_campo = fe.semana_campo
+                    WHERE fe.estado_evento = 'ACTIVO'
+                      AND fe.semana_campo <= :sem_corte
+                      AND EXISTS (
+                          SELECT 1 FROM mrt_estado_cultivo_actual mx
+                          WHERE mx.id_cama = fe.id_cama
+                            AND UPPER(TRIM(mx.blq)) = :blq
+                            AND mx.semana_campo_ultimo_evento > :sem_corte
+                      )
+                    ORDER BY fe.id_cama, fe.semana_campo DESC, fe.fecha_evento DESC NULLS LAST, fe.id_evento DESC
+                ),
+                camas_corte AS (
+                    SELECT
+                        m.num_cama,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN
+                                CASE WHEN ec.tipo_ev IN ('TUMBA', 'VACIO') OR ec.id_cama IS NULL THEN 'VACIO' ELSE ec.prod_ev END
+                            ELSE UPPER(TRIM(COALESCE(m.producto_actual, '')))
+                        END AS producto_actual,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN
+                                CASE WHEN ec.tipo_ev IN ('TUMBA', 'VACIO') OR ec.id_cama IS NULL THEN '' ELSE ec.var_ev END
+                            ELSE UPPER(TRIM(COALESCE(m.variedad_actual, '')))
+                        END AS variedad_actual,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN COALESCE(ec.tipo_ev, 'VACIO')
+                            ELSE UPPER(TRIM(COALESCE(m.ultimo_evento, '')))
+                        END AS ultimo_evento,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN ec.sem_ev
+                            ELSE m.semana_campo_ultimo_evento::int
+                        END AS sem_evento,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN ec.sem_abs_ev
+                            ELSE m.semana_abs_ultimo_evento::int
+                        END AS sem_abs_ev,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN NULL
+                            ELSE m.edad_semanas_actual::int
+                        END AS edad_prom,
+                        CASE
+                            WHEN m.semana_campo_ultimo_evento IS NOT NULL AND m.semana_campo_ultimo_evento > :sem_corte THEN COALESCE(ec.plantas_ev, 0)
+                            ELSE COALESCE(m.num_plantas_actual, 0)::int
+                        END AS num_plantas_actual,
+                        COALESCE(m.cama_estandar, 0)::float AS cama_estandar
+                    FROM mrt_estado_cultivo_actual m
+                    LEFT JOIN ev_corte ec ON ec.id_cama = m.id_cama
+                    WHERE UPPER(TRIM(m.blq)) = :blq
+                      AND m.num_cama IS NOT NULL
+                      {where_f_m}
+                )
                 SELECT
                     num_cama,
-                    UPPER(TRIM(COALESCE(producto_actual, ''))) AS producto_actual,
-                    UPPER(TRIM(COALESCE(variedad_actual, ''))) AS variedad_actual,
-                    MAX(UPPER(TRIM(COALESCE(ultimo_evento, '')))) AS ultimo_evento,
-                    ROUND(AVG(semana_campo_ultimo_evento))::int AS sem_evento,
-                    ROUND(AVG(semana_abs_ultimo_evento))::int AS sem_abs_ev,
-                    ROUND(AVG(edad_semanas_actual))::int AS edad_prom,
-                    COALESCE(SUM(COALESCE(num_plantas_actual, 0)), 0)::int AS total_plantas,
-                    COALESCE(SUM(COALESCE(cama_estandar, 0)), 0)::float AS cama_estandar
-                FROM mrt_estado_cultivo_actual
-                WHERE UPPER(TRIM(blq)) = :blq
-                  AND num_cama IS NOT NULL
-                  {where_f_m}
-                GROUP BY num_cama, UPPER(TRIM(COALESCE(producto_actual, ''))), UPPER(TRIM(COALESCE(variedad_actual, '')))
+                    producto_actual,
+                    variedad_actual,
+                    MAX(ultimo_evento) AS ultimo_evento,
+                    ROUND(AVG(sem_evento))::int AS sem_evento,
+                    ROUND(AVG(sem_abs_ev))::int AS sem_abs_ev,
+                    ROUND(AVG(edad_prom))::int AS edad_prom,
+                    COALESCE(SUM(num_plantas_actual), 0)::int AS total_plantas,
+                    COALESCE(SUM(cama_estandar), 0)::float AS cama_estandar
+                FROM camas_corte
+                GROUP BY num_cama, producto_actual, variedad_actual
                 ORDER BY num_cama ASC, total_plantas DESC, cama_estandar DESC
-                """
-            ),
-            params,
-        ).mappings().all()
+            """
+        else:
+            cam_sql = f"""
+                SELECT
+                    m.num_cama,
+                    UPPER(TRIM(COALESCE(m.producto_actual, ''))) AS producto_actual,
+                    UPPER(TRIM(COALESCE(m.variedad_actual, ''))) AS variedad_actual,
+                    MAX(UPPER(TRIM(COALESCE(m.ultimo_evento, '')))) AS ultimo_evento,
+                    ROUND(AVG(m.semana_campo_ultimo_evento))::int AS sem_evento,
+                    ROUND(AVG(m.semana_abs_ultimo_evento))::int AS sem_abs_ev,
+                    ROUND(AVG(m.edad_semanas_actual))::int AS edad_prom,
+                    COALESCE(SUM(COALESCE(m.num_plantas_actual, 0)), 0)::int AS total_plantas,
+                    COALESCE(SUM(COALESCE(m.cama_estandar, 0)), 0)::float AS cama_estandar
+                FROM mrt_estado_cultivo_actual m
+                WHERE UPPER(TRIM(m.blq)) = :blq
+                  AND m.num_cama IS NOT NULL
+                  {where_f_m}
+                GROUP BY m.num_cama, UPPER(TRIM(COALESCE(m.producto_actual, ''))), UPPER(TRIM(COALESCE(m.variedad_actual, '')))
+                ORDER BY m.num_cama ASC, total_plantas DESC, cama_estandar DESC
+            """
+        rows = db.session.execute(text(cam_sql), params_cam).mappings().all()
 
         for r in rows:
             num_c = int(r['num_cama'])
@@ -453,7 +625,7 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
                     'variedades': [],
                 }
 
-            es_vacia = (not prod) or (prod in ('VACIO', 'ERRADICADO', 'BARBECHO', 'SIN CULTIVO'))
+            es_vacia = (not prod) or (prod in ('VACIO', 'ERRADICADO', 'BARBECHO', 'SIN CULTIVO')) or (ult_ev in ('TUMBA', 'VACIO'))
             if es_vacia:
                 if not camas_map[num_c]['ultimo_evento'] and ult_ev:
                     camas_map[num_c]['ultimo_evento'] = ult_ev
@@ -464,7 +636,9 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
                 diff = int(sem_abs_ref) - sem_abs_ev
                 if 0 <= diff <= 150:
                     edad_calc = diff
-            if edad_calc is None and r['edad_prom'] is not None:
+                elif diff < 0:
+                    continue
+            elif r['edad_prom'] is not None:
                 edad_calc = int(r['edad_prom'])
 
             v_info = {
@@ -1844,7 +2018,7 @@ def generar_excel_conductividades(lecturas, ideales):
     headers = [
         'Semana', 'Fecha', 'Bloque', 'Zona', 'Producto Maestro', 'Variedad',
         'Edad (sem)', 'Tipo Muestra', 'Tipo Gotero', 'Pase (min)',
-        'Aforo (L/h)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
+        'Aforo (mL)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
         'Punto',
         'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
         'pH', 'pH Inicio', 'pH Medio', 'pH Final',
