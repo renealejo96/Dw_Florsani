@@ -410,7 +410,7 @@ def obtener_precipitacion_semanal(semanas_yyww, id_finca=1):
                 if s_k in man_sems:
                     por_semana[s_k] = suma_7d
                     fuentes.add('PLUVIOMETRO_MANUAL')
-                elif suma_7d > float(por_semana.get(s_k) or 0.0):
+                elif suma_7d > 0:
                     por_semana[s_k] = suma_7d
                     fuentes.add('WEATHERLINK_CONSOLIDADO')
     except Exception:
