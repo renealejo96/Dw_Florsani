@@ -1672,7 +1672,7 @@ def resolver_lluvia_por_fechas(
         ).mappings().all()
         for r in rows_ev:
             f_ec = r['fecha_ec']
-            if f_ec and f_ec not in cubierto_manual and float(r['rain_ev'] or 0.0) > 0:
+            if f_ec and f_ec not in cubierto_manual and f_ec not in cubierto_estacion_local and float(r['rain_ev'] or 0.0) > 0:
                 lluvia_dia[f_ec] = round(float(r['rain_ev']), 2)
                 cubierto_estacion_local.add(f_ec)
     except Exception:

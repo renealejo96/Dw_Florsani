@@ -449,7 +449,7 @@ def recalcular_resumen_semanal_local():
                 WHEN 'finca3' THEN 2
                 ELSE 1
             END AS id_finca,
-            COALESCE(e.lluvia_ev_mm, w.lluvia_wr_mm, 0.0) AS lluvia_mm,
+            COALESCE(NULLIF(w.lluvia_wr_mm, 0), e.lluvia_ev_mm, 0.0) AS lluvia_mm,
             p.temp_prom_c,
             p.humedad_prom,
             p.dpv_prom_kpa,
