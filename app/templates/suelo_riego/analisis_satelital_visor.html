@@ -131,9 +131,22 @@
     .table-container {
       max-height: 550px;
       overflow-y: auto;
+      overflow-x: auto;
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 12px;
       background-color: rgba(15, 23, 42, 0.65);
+    }
+    .tabla-priorizacion-fit {
+      width: 100%;
+      table-layout: fixed;
+      font-size: clamp(0.66rem, 0.76vw, 0.78rem);
+    }
+    .tabla-priorizacion-fit th,
+    .tabla-priorizacion-fit td {
+      padding: 0.28rem 0.25rem !important;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     /* Scrollbar personalizada sutil */
@@ -594,15 +607,15 @@
             <input type="text" id="filtro-tabla" class="form-control form-control-sm bg-dark text-light border-secondary w-45 rounded-pill px-3" placeholder="Buscar bloque o flor...">
           </div>
           <div class="table-container">
-            <table class="table table-dark table-hover table-sm align-middle mb-0">
-              <thead class="table-secondary text-uppercase small sticky-top" style="letter-spacing: 0.05em; font-size: 0.72rem;">
+            <table class="table table-dark table-hover table-sm align-middle mb-0 tabla-priorizacion-fit">
+              <thead class="table-secondary text-uppercase small sticky-top" style="letter-spacing: 0.02em; font-size: 0.68rem;">
                 <tr>
-                  <th>Bloque</th>
-                  <th>Flor</th>
-                  <th>Camas</th>
-                  <th id="th-indice">Índice</th>
-                  <th id="th-crit">% Crítico</th>
-                  <th>Diagnóstico</th>
+                  <th style="width: 12%;">Blq</th>
+                  <th style="width: 21%;">Flor</th>
+                  <th style="width: 11%;">Cam</th>
+                  <th id="th-indice" style="width: 12%;">Índice</th>
+                  <th id="th-crit" style="width: 14%;">% Crít.</th>
+                  <th style="width: 30%;">Diagnóstico</th>
                 </tr>
               </thead>
               <tbody id="tabla-body" class="small">

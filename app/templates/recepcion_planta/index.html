@@ -184,6 +184,29 @@
             margin: 0 auto;
             padding: 18px 24px 110px;
         }
+        .container:has(#vista-historial.active) {
+            max-width: 100%;
+            padding: 14px 18px 90px;
+        }
+        .rep-filtros-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            align-items: end;
+            margin-bottom: 12px;
+        }
+        .rep-filtros-grid .field-label {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+        @media (max-width: 960px) {
+            .rep-filtros-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 560px) {
+            .rep-filtros-grid { grid-template-columns: 1fr; }
+        }
 
         @media (max-width: 640px) {
             .topbar-inner { padding: 10px 12px; }
@@ -2485,37 +2508,37 @@
                         </button>
                     </div>
 
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px;">
+                    <div class="rep-filtros-grid">
                         <div class="field-group">
-                            <label class="field-label">1. Semana(s) (múltiple)</label>
+                            <label class="field-label" title="1. Semana(s) (múltiple)">1. Semana(s)</label>
                             <button type="button" id="btn-rep-f-semana" class="rep-multi-btn tabular" onclick="abrirFiltroMultiReportes(event, 'semana')">
                                 <span class="rm-lbl" id="lbl-rep-f-semana">Todas las Semanas</span>
                                 <span class="rm-caret">▾</span>
                             </button>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">2. Fecha(s) (múltiple)</label>
+                            <label class="field-label" title="2. Fecha(s) (múltiple)">2. Fecha(s)</label>
                             <button type="button" id="btn-rep-f-fecha" class="rep-multi-btn" onclick="abrirFiltroMultiReportes(event, 'fecha')">
                                 <span class="rm-lbl" id="lbl-rep-f-fecha">Todas las Fechas</span>
                                 <span class="rm-caret">▾</span>
                             </button>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">3. N° Factura(s) (múltiple)</label>
+                            <label class="field-label" title="3. N° Factura(s) (múltiple)">3. N° Factura(s)</label>
                             <button type="button" id="btn-rep-f-factura" class="rep-multi-btn" onclick="abrirFiltroMultiReportes(event, 'factura')">
                                 <span class="rm-lbl" id="lbl-rep-f-factura">Todas las Facturas</span>
                                 <span class="rm-caret">▾</span>
                             </button>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">4. Producto Maestro (múltiple)</label>
+                            <label class="field-label" title="4. Producto Maestro (múltiple)">4. Producto Maestro</label>
                             <button type="button" id="btn-rep-f-pm" class="rep-multi-btn" onclick="abrirFiltroMultiReportes(event, 'pm')">
                                 <span class="rm-lbl" id="lbl-rep-f-pm">Todos los Productos</span>
                                 <span class="rm-caret">▾</span>
                             </button>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">5. Variedad(es) (múltiple)</label>
+                            <label class="field-label" title="5. Variedad(es) (múltiple)">5. Variedad(es)</label>
                             <button type="button" id="btn-rep-f-variedad" class="rep-multi-btn" onclick="abrirFiltroMultiReportes(event, 'variedad')">
                                 <span class="rm-lbl" id="lbl-rep-f-variedad">Todas las Variedades</span>
                                 <span class="rm-caret">▾</span>
@@ -2523,20 +2546,47 @@
                         </div>
                     </div>
 
-                    <!-- 1. GRÁFICA COMBINADA SEMANAL (VOLUMEN + % CALIDAD + META 86.7%) -->
-                    <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
-                            <div>
-                                <div class="rep-chart-title" style="font-size: 13px;">📈 Evolución Semanal · Volumen de Plantas (Barras) + % Calidad (Línea) vs Meta 86.7%</div>
-                                <div class="rep-chart-sub" style="margin-bottom: 0;">Haz clic sobre cualquier semana en el gráfico para filtrar o quitar esa semana</div>
+                    <!-- FILA SUPERIOR POWER BI: ANILLOS (DONA) + CALIDAD % POR PRODUCTO MAESTRO -->
+                    <div class="dash-rep-analytics-grid" style="margin-top: 0; margin-bottom: 12px;">
+                        <div class="rep-chart-box" style="background: #FFFFFF;">
+                            <div class="rep-chart-title">🎯 Distribución de Calidad por Volumen de Plantas</div>
+                            <div class="rep-chart-sub">Proporción real de plantas recibidas en estado Óptimo, Regular y Grave</div>
+                            <div class="dash-donut-layout" id="wrap-dash-dona">
+                                <div class="dash-donut-wrap">
+                                    <canvas id="dash-canvas-dona"></canvas>
+                                    <div class="dash-donut-center">
+                                        <div id="dash-dona-center-val" class="tabular" style="font-size: 22px; font-weight: 900; color: #0F172A; line-height: 1.1;">—</div>
+                                        <div id="dash-dona-center-lbl" style="font-size: 10px; font-weight: 800; color: #64748B; text-transform: uppercase; margin-top: 2px;">Calidad</div>
+                                    </div>
+                                </div>
+                                <div class="dash-donut-legend" id="dash-dona-legend"></div>
                             </div>
-                            <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 700; flex-wrap: wrap;">
-                                <span style="color: #0284C7;">■ Plantas Recibidas</span>
-                                <span style="color: #0F766E;">● % Calidad</span>
-                                <span style="color: #16A34A;">┄ Meta 86.7%</span>
+                            <div id="dash-dona-vacio" style="display: none; font-size: 12px; color: #64748B; padding: 14px 0;">
+                                Sin recepciones calificadas para calcular la distribución.
                             </div>
                         </div>
-                        <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-semanal">
+
+                        <div class="rep-chart-box" style="background: #FFFFFF;">
+                            <div class="rep-chart-title">🌿 Calidad (%) y Volumen por Producto Maestro</div>
+                            <div class="rep-chart-sub">Haz clic en cualquier producto para segmentar todo el tablero y sus variedades</div>
+                            <div id="dash-rep-chart-pm"></div>
+                        </div>
+                    </div>
+
+                    <!-- 1. GRÁFICA EVOLUCIÓN SEMANAL (LÍNEAS + META 95%) -->
+                    <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
+                            <div>
+                                <div class="rep-chart-title" style="font-size: 13px;">📈 Evolución Semanal · % Calidad y Volumen (Líneas) vs Meta 95%</div>
+                                <div class="rep-chart-sub" style="margin-bottom: 0;">Pasa el cursor por cada semana para ver las novedades ordenadas · Haz clic para filtrar</div>
+                            </div>
+                            <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 700; flex-wrap: wrap;">
+                                <span style="color: #0284C7;">● Plantas Recibidas</span>
+                                <span style="color: #0F766E;">● % Calidad</span>
+                                <span style="color: #16A34A;">┄ Meta 95%</span>
+                            </div>
+                        </div>
+                        <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-semanal" style="height: 230px;">
                             <canvas id="dash-canvas-semanal"></canvas>
                         </div>
                         <div id="dash-semanal-vacio" style="display: none; text-align: center; padding: 28px 10px; color: var(--ink-muted); font-size: 13px;">
@@ -2544,38 +2594,19 @@
                         </div>
                     </div>
 
-                    <!-- 2, 3, 4 y 5: ANALÍTICA EJECUTIVA DEL PERÍODO SELECCIONADO -->
-                    <div id="dash-rep-analytics-section" style="margin-top: 14px;">
+                    <!-- 2, 3, 4 y 5: ANALÍTICA EJECUTIVA COMPACTA -->
+                    <div id="dash-rep-analytics-section" style="margin-top: 10px;">
                         <div class="rep-section-title" style="margin-bottom: 10px;">
                             <span id="dash-rep-analytics-titulo">📊 Desempeño de Calidad · Todas las Semanas</span>
                             <span id="dash-rep-analytics-sub" style="font-size: 11px; font-weight: 600; color: #475569; text-transform: none;"></span>
                         </div>
 
                         <div class="dash-rep-analytics-grid">
-                            <!-- 2. DONA DE DISTRIBUCIÓN DE CALIDAD POR VOLUMEN -->
-                            <div class="rep-chart-box" style="background: #FFFFFF;">
-                                <div class="rep-chart-title">🎯 Distribución de Calidad por Volumen de Plantas</div>
-                                <div class="rep-chart-sub">Proporción real de plantas recibidas en estado Óptimo, Regular y Grave</div>
-                                <div class="dash-donut-layout" id="wrap-dash-dona">
-                                    <div class="dash-donut-wrap">
-                                        <canvas id="dash-canvas-dona"></canvas>
-                                        <div class="dash-donut-center">
-                                            <div id="dash-dona-center-val" class="tabular" style="font-size: 22px; font-weight: 900; color: #0F172A; line-height: 1.1;">—</div>
-                                            <div id="dash-dona-center-lbl" style="font-size: 10px; font-weight: 800; color: #64748B; text-transform: uppercase; margin-top: 2px;">Calidad</div>
-                                        </div>
-                                    </div>
-                                    <div class="dash-donut-legend" id="dash-dona-legend"></div>
-                                </div>
-                                <div id="dash-dona-vacio" style="display: none; font-size: 12px; color: #64748B; padding: 14px 0;">
-                                    Sin recepciones calificadas para calcular la distribución.
-                                </div>
-                            </div>
-
                             <!-- 3. DIAGRAMA DE PARETO 80/20 DE DEFECTOS -->
                             <div class="rep-chart-box" style="background: #FFFFFF;">
                                 <div class="rep-chart-title">📉 Diagrama de Pareto de Defectos (Regla 80/20)</div>
                                 <div class="rep-chart-sub" id="dash-pareto-sub">Parámetros que concentran el 80% de las plantas afectadas o incidencias</div>
-                                <div class="dash-chart-canvas-wrap" id="wrap-dash-pareto" style="height: 235px;">
+                                <div class="dash-chart-canvas-wrap" id="wrap-dash-pareto" style="height: 225px;">
                                     <canvas id="dash-canvas-pareto"></canvas>
                                 </div>
                                 <div id="dash-pareto-vacio" style="display: none;"></div>
@@ -2585,7 +2616,7 @@
                             <div class="rep-chart-box" style="background: #FFFFFF;">
                                 <div class="rep-chart-title">🕸️ Perfil de Calidad por Parámetro (0% a 100%)</div>
                                 <div class="rep-chart-sub" id="dash-radar-sub">Comparativo de puntaje promedio por criterio técnico</div>
-                                <div class="dash-chart-canvas-wrap" id="wrap-dash-radar" style="height: 265px;">
+                                <div class="dash-chart-canvas-wrap" id="wrap-dash-radar" style="height: 225px;">
                                     <canvas id="dash-canvas-radar"></canvas>
                                 </div>
                                 <div id="dash-radar-vacio" style="display: none; font-size: 12px; color: #64748B; padding: 14px 0;">
@@ -2593,30 +2624,23 @@
                                 </div>
                             </div>
 
-                            <!-- DESGLOSE POR PRODUCTO MAESTRO -->
-                            <div class="rep-chart-box" style="background: #FFFFFF;">
-                                <div class="rep-chart-title">🌿 Calidad (%) y Volumen por Producto Maestro</div>
-                                <div class="rep-chart-sub">Calidad ponderada por plantas recibidas según los filtros activos</div>
-                                <div id="dash-rep-chart-pm"></div>
-                            </div>
-
                             <!-- 5. MATRIZ SEMÁFORO DE ALERTAS (VARIEDAD × PARÁMETRO) -->
-                            <div class="rep-chart-box dash-rep-analytics-full" style="background: #FFFFFF;">
+                            <div class="rep-chart-box" style="background: #FFFFFF;">
                                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px;">
                                     <div>
-                                        <div class="rep-chart-title">🔥 Matriz Semáforo de Alertas · Variedad × Parámetro</div>
-                                        <div class="rep-chart-sub" style="margin-bottom: 0;">Identifica exactamente qué variedad presentó novedades en cada parámetro (🟢 3 Óptimo · 🟡 2 Regular · 🔴 1 Grave)</div>
+                                        <div class="rep-chart-title">🔥 Matriz Semáforo · Variedad × Parámetro</div>
+                                        <div class="rep-chart-sub" style="margin-bottom: 0;">🟢 3 Óptimo · 🟡 2 Regular · 🔴 1 Grave</div>
                                     </div>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #334155; cursor: pointer; background: #F1F5F9; padding: 4px 10px; border-radius: 999px; border: 1px solid #CBD5E1;">
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #334155; cursor: pointer; background: #F1F5F9; padding: 3px 9px; border-radius: 999px; border: 1px solid #CBD5E1;">
                                         <input type="checkbox" id="chk-heatmap-solo-alertas" checked onchange="renderizarGraficaYTablaReportes()" style="accent-color: #0F766E;">
-                                        <span>Solo variedades con novedades</span>
+                                        <span>Solo novedades</span>
                                     </label>
                                 </div>
                                 <div id="dash-rep-heatmap-box"></div>
                             </div>
 
                             <!-- DESGLOSE POR VARIEDAD -->
-                            <div class="rep-chart-box dash-rep-analytics-full" style="background: #FFFFFF;">
+                            <div class="rep-chart-box" style="background: #FFFFFF;">
                                 <div class="rep-chart-title">🌱 Ranking de Calidad (%) por Variedad</div>
                                 <div class="rep-chart-sub">Ordenado de menor a mayor calidad para priorizar alertas técnicas</div>
                                 <div id="dash-rep-chart-var"></div>
@@ -6738,18 +6762,40 @@
                 : 100.0;
         }
 
+        function togglePmDesdeBarraGrafica(pmNombre) {
+            if (!pmNombre) return;
+            const pmKey = String(pmNombre).trim();
+            const idx = (REP_FILTROS_MULTI.pm || []).indexOf(pmKey);
+            if (idx >= 0) {
+                REP_FILTROS_MULTI.pm.splice(idx, 1);
+            } else {
+                REP_FILTROS_MULTI.pm = [pmKey];
+            }
+            _depurarSeleccionesMultiReportes();
+            actualizarBotonesMultiReportes();
+            renderizarGraficaYTablaReportes();
+        }
+
         function _renderBarrasCalidadVector(items, mostrarPM = false, textoVacio = "Sin datos registrados para el filtro seleccionado.") {
             if (!items || items.length === 0) {
                 return `<div style="font-size: 12px; color: #64748B; padding: 8px 0;">${textoVacio}</div>`;
             }
+            const pmSelSet = new Set((REP_FILTROS_MULTI?.pm || []).map(x => String(x).toUpperCase()));
             const filas = items.map(it => {
                 const pct = Math.max(0, Math.min(100, Number(it.calidad) || 0));
                 const sem = _colorSemaforoCalidad(pct);
                 const extraTag = mostrarPM && it.pm
                     ? `<span class="rep-vbar-pm">${it.pm}</span>`
                     : (typeof it.nVars === "number" ? `<span class="rep-vbar-pm">${it.nVars} ${it.nVars === 1 ? 'var.' : 'vars.'}</span>` : '');
+                const esPmClick = !mostrarPM;
+                const nomEsc = String(it.nombre || "").replace(/'/g, "\\'");
+                const esActivo = esPmClick && pmSelSet.has(String(it.nombre || "").toUpperCase());
+                const styleExtra = esPmClick
+                    ? `cursor:pointer; border-radius:6px; padding:3px 5px; ${esActivo ? 'background:rgba(14,165,233,0.12); outline:1.5px solid #0284C7;' : ''}`
+                    : '';
+                const clickAttr = esPmClick ? `onclick="togglePmDesdeBarraGrafica('${nomEsc}')" title="Clic para segmentar tablero por ${it.nombre}"` : '';
                 return `
-                    <div class="rep-vbar-row">
+                    <div class="rep-vbar-row" style="${styleExtra}" ${clickAttr}>
                         <div class="rep-vbar-head">
                             <div class="rep-vbar-name">${it.nombre}${extraTag}</div>
                             <div class="rep-vbar-val" style="color: ${sem.dark};">
@@ -6758,7 +6804,7 @@
                         </div>
                         <div class="rep-vbar-track">
                             <div class="rep-vbar-fill" style="width: ${pct.toFixed(1)}%; background: ${sem.solid};"></div>
-                            <div class="rep-vbar-meta-line" title="Meta óptimo: 86.6%"></div>
+                            <div class="rep-vbar-meta-line" title="Meta: 95%"></div>
                         </div>
                     </div>
                 `;
@@ -6766,7 +6812,7 @@
             return `
                 <div class="rep-vbar-list">${filas}</div>
                 <div class="rep-vbar-axis">
-                    <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>Meta 86.6% · 100%</span>
+                    <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>Meta 95% · 100%</span>
                 </div>
             `;
         }
@@ -12005,20 +12051,25 @@ ${clon.outerHTML}
                 const ctxSem = document.getElementById("dash-canvas-semanal")?.getContext("2d");
                 if (ctxSem) {
                     window.DASH_REP_CHARTS.semanal = new Chart(ctxSem, {
-                        type: "bar",
+                        type: "line",
                         data: {
                             labels: labelsSem,
                             datasets: [
                                 {
-                                    type: "bar",
+                                    type: "line",
                                     label: "Plantas Recibidas",
                                     data: dataPlSem,
                                     yAxisID: "yVol",
-                                    backgroundColor: barBgSem,
-                                    borderColor: barBdSem,
-                                    borderWidth: 2,
-                                    borderRadius: 6,
-                                    maxBarThickness: 54,
+                                    borderColor: "#0284C7",
+                                    backgroundColor: "rgba(2, 132, 199, 0.12)",
+                                    borderWidth: 2.2,
+                                    tension: 0.28,
+                                    fill: true,
+                                    pointRadius: 4,
+                                    pointHoverRadius: 6,
+                                    pointBackgroundColor: barBdSem,
+                                    pointBorderColor: "#FFFFFF",
+                                    pointBorderWidth: 1.5,
                                     order: 3,
                                 },
                                 {
@@ -12040,11 +12091,11 @@ ${clon.outerHTML}
                                 },
                                 {
                                     type: "line",
-                                    label: "Meta Óptimo (86.7%)",
-                                    data: semanasGraf.map(() => 86.7),
+                                    label: "Meta (95%)",
+                                    data: semanasGraf.map(() => 95),
                                     yAxisID: "yPct",
                                     borderColor: "#16A34A",
-                                    borderWidth: 1.8,
+                                    borderWidth: 2,
                                     borderDash: [6, 5],
                                     pointRadius: 0,
                                     pointHoverRadius: 0,
@@ -12072,9 +12123,27 @@ ${clon.outerHTML}
                                                 return `📦 ${Number(ctx.parsed.y || 0).toLocaleString()} plantas`;
                                             }
                                             if (ctx.dataset.label.includes("Meta")) {
-                                                return `🎯 Meta Óptimo: 86.7%`;
+                                                return `🎯 Meta: 95.0%`;
                                             }
                                             return ctx.parsed.y != null ? `⭐ Calidad: ${ctx.parsed.y.toFixed(1)}%` : "⏳ Pendiente calificar";
+                                        },
+                                        afterBody: (items) => {
+                                            if (!items || !items.length) return [];
+                                            const semKey = semanasGraf[items[0].dataIndex];
+                                            const pMap = paramPorSemanaMap[semKey] || {};
+                                            const listaProbs = Object.entries(pMap)
+                                                .map(([nom, st]) => ({
+                                                    nom,
+                                                    pct: st.count > 0 ? (st.sumPts / (st.count * 3)) * 100 : 100,
+                                                }))
+                                                .filter(x => x.pct < 99.9)
+                                                .sort((a, b) => a.pct - b.pct);
+                                            if (!listaProbs.length) return ["✅ Sin novedades en parámetros"];
+                                            const out = ["⚠️ Problemas (mayor a menor):"];
+                                            listaProbs.slice(0, 6).forEach(pr => {
+                                                out.push(`  • ${pr.nom}: ${pr.pct.toFixed(1)}%`);
+                                            });
+                                            return out;
                                         },
                                     },
                                 },
