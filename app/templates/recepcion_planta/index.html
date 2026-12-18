@@ -6834,7 +6834,7 @@
             `;
         }
 
-        function _renderDonaSvgVector(distVol, pctDanoCentro) {
+        function _renderDonaSvgVector(distVol, pctSanaCentro) {
             const opt = Number(distVol?.optimo) || 0;
             const reg = Number(distVol?.regular) || 0;
             const grv = Number(distVol?.grave) || 0;
@@ -6845,8 +6845,8 @@
             const pctOpt = (opt / tot) * 100;
             const pctReg = (reg / tot) * 100;
             const pctGrv = (grv / tot) * 100;
-            const pctDano = Math.max(0, Number(pctDanoCentro) || 0);
-            const colDano = pctDano <= 5 ? "#065F46" : (pctDano <= 15 ? "#92400E" : "#991B1B");
+            const pctSana = Math.max(0, Math.min(100, Number(pctSanaCentro) || 0));
+            const semSana = _colorSemaforoCalidad(pctSana);
 
             const r = 42;
             const circ = 2 * Math.PI * r;
@@ -6861,8 +6861,8 @@
                         ${lenOpt > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#10B981" stroke-width="16" stroke-dasharray="${lenOpt.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="0" transform="rotate(-90 60 60)"></circle>` : ''}
                         ${lenReg > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#F59E0B" stroke-width="16" stroke-dasharray="${lenReg.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="-${lenOpt.toFixed(2)}" transform="rotate(-90 60 60)"></circle>` : ''}
                         ${lenGrv > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#EF4444" stroke-width="16" stroke-dasharray="${lenGrv.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="-${(lenOpt + lenReg).toFixed(2)}" transform="rotate(-90 60 60)"></circle>` : ''}
-                        <text x="60" y="57" text-anchor="middle" font-size="16" font-weight="900" fill="${colDano}">${pctDano.toFixed(1)}%</text>
-                        <text x="60" y="71" text-anchor="middle" font-size="8.2" font-weight="800" fill="#64748B">DAÑO GLOBAL</text>
+                        <text x="60" y="57" text-anchor="middle" font-size="16" font-weight="900" fill="${semSana.dark}">${pctSana.toFixed(1)}%</text>
+                        <text x="60" y="71" text-anchor="middle" font-size="8.2" font-weight="800" fill="#64748B">PLANTA SANA</text>
                     </svg>
                     <div style="flex: 1; min-width: 155px; display: flex; flex-direction: column; gap: 5px; font-size: 11px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:4px 8px;">
@@ -7358,10 +7358,11 @@
                 }
             }
 
-            const pctDanoGlobalPdf = totalMuestSem > 0
-                ? (totalPlAfSem / totalMuestSem) * 100
-                : (totalMuestreadas > 0 ? (totalPlAfSem / totalMuestreadas) * 100 : 0);
-            const htmlGraficaDona = _renderDonaSvgVector(distVolSem, pctDanoGlobalPdf);
+            const baseMuestPdf = totalMuestSem > 0 ? totalMuestSem : totalMuestreadas;
+            const pctDanoGlobalPdf = baseMuestPdf > 0 ? (totalPlAfSem / baseMuestPdf) * 100 : 0;
+            const pctSanaGlobalPdf = baseMuestPdf > 0 ? Math.max(0, 100 - pctDanoGlobalPdf) : calidadGlobal;
+            const semSanaPdf = _colorSemaforoCalidad(pctSanaGlobalPdf);
+            const htmlGraficaDona = _renderDonaSvgVector(distVolSem, pctSanaGlobalPdf);
             const htmlGraficaRadar = _renderRadarSvgVector(
                 paramSemMap,
                 paramPrevSemMap,
@@ -7390,10 +7391,10 @@
                                     <span>🗓️ ${esMultiSemana ? 'Semanas' : 'Semana'}: <strong style="color: #FDE047;">${etiquetaSemanaBanner}</strong></span>
                                 </div>
                             </div>
-                            <div style="background: rgba(15, 23, 42, 0.72); border: 2px solid ${semGlobal.solid}; border-radius: 12px; padding: 8px 14px; text-align: center; min-width: 112px;">
+                            <div style="background: rgba(15, 23, 42, 0.72); border: 2px solid ${semSanaPdf.solid}; border-radius: 12px; padding: 8px 14px; text-align: center; min-width: 112px;">
                                 <div style="font-size: 9.5px; color: #CBD5E1; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">${pmsAlcanceSet.size === 1 ? 'Calidad Producto' : 'Calidad Global'}</div>
-                                <div style="font-size: 22px; font-weight: 900; color: ${semGlobal.solid}; line-height: 1.15; margin-top: 2px;">${calidadGlobal.toFixed(1)}%</div>
-                                <div style="font-size: 10px; font-weight: 800; color: ${semGlobal.solid}; margin-top: 1px;">${semGlobal.label}</div>
+                                <div style="font-size: 22px; font-weight: 900; color: ${semSanaPdf.solid}; line-height: 1.15; margin-top: 2px;">${pctSanaGlobalPdf.toFixed(1)}%</div>
+                                <div style="font-size: 10px; font-weight: 800; color: ${semSanaPdf.solid}; margin-top: 1px;">${semSanaPdf.label}</div>
                             </div>
                         </div>
 
@@ -12022,9 +12023,15 @@ ${clon.outerHTML}
 
             const semanasOrdenadas = Object.keys(mapaSemanas).sort();
             const hayCalificadas = (plantasCalifGlobal > 0 || conteoSimpleGlobal > 0);
-            const promPctGlobal = plantasCalifGlobal > 0
+            const promPctPonderado = plantasCalifGlobal > 0
                 ? (sumaPondGlobal / plantasCalifGlobal)
                 : (conteoSimpleGlobal > 0 ? (sumaSimpleGlobal / conteoSimpleGlobal) : 0);
+            const pctDanoGlobalDash = totalMuestreadasFiltro > 0
+                ? (totalPlantasAfectadasFiltro / totalMuestreadasFiltro) * 100
+                : 0;
+            const promPctGlobal = totalMuestreadasFiltro > 0
+                ? Math.max(0, 100 - pctDanoGlobalDash)
+                : promPctPonderado;
             const semGlobal = _colorSemaforoCalidad(promPctGlobal);
             const pctMuestreoReal = totalPlantasFiltro > 0 ? ((totalMuestreadasFiltro / totalPlantasFiltro) * 100) : 0;
 
@@ -12342,18 +12349,18 @@ ${clon.outerHTML}
                 const pctReg = (distVol.regular / totalVolDist) * 100;
                 const pctGrv = (distVol.grave / totalVolDist) * 100;
 
-                const pctDanoGlobal = totalMuestreadasFiltro > 0
-                    ? (totalPlantasAfectadasFiltro / totalMuestreadasFiltro) * 100
-                    : 0;
-                const colDano = pctDanoGlobal <= 5 ? "#065F46" : (pctDanoGlobal <= 15 ? "#92400E" : "#991B1B");
+                const pctSanaGlobal = totalMuestreadasFiltro > 0
+                    ? Math.max(0, 100 - ((totalPlantasAfectadasFiltro / totalMuestreadasFiltro) * 100))
+                    : promPctGlobal;
+                const semSanaDash = _colorSemaforoCalidad(pctSanaGlobal);
 
                 const cVal = document.getElementById("dash-dona-center-val");
                 const cLbl = document.getElementById("dash-dona-center-lbl");
                 if (cVal) {
-                    cVal.textContent = `${pctDanoGlobal.toFixed(1)}%`;
-                    cVal.style.color = colDano;
+                    cVal.textContent = `${pctSanaGlobal.toFixed(1)}%`;
+                    cVal.style.color = semSanaDash.dark;
                 }
-                if (cLbl) cLbl.textContent = "DAÑO GLOBAL";
+                if (cLbl) cLbl.textContent = "PLANTA SANA";
 
                 const legEl = document.getElementById("dash-dona-legend");
                 if (legEl) {
