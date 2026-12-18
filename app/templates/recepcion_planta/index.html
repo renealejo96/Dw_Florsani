@@ -2573,24 +2573,41 @@
                         </div>
                     </div>
 
-                    <!-- 1. GRÁFICA EVOLUCIÓN SEMANAL (LÍNEAS + META 95%) -->
-                    <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
-                            <div>
-                                <div class="rep-chart-title" style="font-size: 13px;">📈 Evolución Semanal · % Calidad y Volumen (Líneas) vs Meta 95%</div>
-                                <div class="rep-chart-sub" style="margin-bottom: 0;">Pasa el cursor por cada semana para ver las novedades ordenadas · Haz clic para filtrar</div>
+                    <!-- 1. FILA INTERMEDIA: EVOLUCIÓN SEMANAL % CALIDAD (LÍNEA, ESCALA AUTO) + EVOLUCIÓN DE SIEMBRA (BARRAS) -->
+                    <div class="dash-rep-analytics-grid" style="margin-top: 0; margin-bottom: 12px;">
+                        <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
+                                <div>
+                                    <div class="rep-chart-title" style="font-size: 13px;">📈 Evolución Semanal · % Calidad vs Meta 95%</div>
+                                    <div class="rep-chart-sub" style="margin-bottom: 0;">Escala automática · Pasa el cursor para ver afectación real</div>
+                                </div>
+                                <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 700; flex-wrap: wrap;">
+                                    <span style="color: #0F766E;">● % Calidad</span>
+                                    <span style="color: #16A34A;">┄ Meta 95%</span>
+                                </div>
                             </div>
-                            <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 700; flex-wrap: wrap;">
-                                <span style="color: #0284C7;">● Plantas Recibidas</span>
-                                <span style="color: #0F766E;">● % Calidad</span>
-                                <span style="color: #16A34A;">┄ Meta 95%</span>
+                            <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-semanal" style="height: 230px;">
+                                <canvas id="dash-canvas-semanal"></canvas>
+                            </div>
+                            <div id="dash-semanal-vacio" style="display: none; text-align: center; padding: 28px 10px; color: var(--ink-muted); font-size: 13px;">
+                                No hay datos registrados para el filtro seleccionado.
                             </div>
                         </div>
-                        <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-semanal" style="height: 230px;">
-                            <canvas id="dash-canvas-semanal"></canvas>
-                        </div>
-                        <div id="dash-semanal-vacio" style="display: none; text-align: center; padding: 28px 10px; color: var(--ink-muted); font-size: 13px;">
-                            No hay datos registrados para el filtro seleccionado.
+
+                        <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
+                                <div>
+                                    <div class="rep-chart-title" style="font-size: 13px;">📦 Evolución de Siembra / Recepción (Plantas)</div>
+                                    <div class="rep-chart-sub" style="margin-bottom: 0;">Volumen semanal de plantas recibidas · Haz clic para filtrar</div>
+                                </div>
+                                <span style="font-size: 11px; font-weight: 700; color: #0284C7;">■ Plantas Recibidas</span>
+                            </div>
+                            <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-siembra" style="height: 230px;">
+                                <canvas id="dash-canvas-siembra"></canvas>
+                            </div>
+                            <div id="dash-siembra-vacio" style="display: none; text-align: center; padding: 28px 10px; color: var(--ink-muted); font-size: 13px;">
+                                No hay volumen registrado para el filtro seleccionado.
+                            </div>
                         </div>
                     </div>
 
@@ -2612,10 +2629,10 @@
                                 <div id="dash-pareto-vacio" style="display: none;"></div>
                             </div>
 
-                            <!-- 4. RADAR DE PERFIL DE CALIDAD POR PARÁMETRO -->
+                            <!-- 4. RADAR DE PERFIL DE AFECTACIÓN REAL POR PARÁMETRO -->
                             <div class="rep-chart-box" style="background: #FFFFFF;">
-                                <div class="rep-chart-title">🕸️ Perfil de Calidad por Parámetro (0% a 100%)</div>
-                                <div class="rep-chart-sub" id="dash-radar-sub">Comparativo de puntaje promedio por criterio técnico</div>
+                                <div class="rep-chart-title">🕸️ Perfil de Afectación por Parámetro (% real)</div>
+                                <div class="rep-chart-sub" id="dash-radar-sub">Porcentaje real de plantas afectadas por criterio (0% = sin novedades)</div>
                                 <div class="dash-chart-canvas-wrap" id="wrap-dash-radar" style="height: 225px;">
                                     <canvas id="dash-canvas-radar"></canvas>
                                 </div>
@@ -11887,12 +11904,20 @@ ${clon.outerHTML}
                         const ptsRaw = parseInt(p.puntaje, 10);
                         const pts = (ptsRaw >= 1 && ptsRaw <= 3) ? ptsRaw : 3;
                         const plAf = parseInt(p.plantas_afectadas, 10) || 0;
+                        const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                         const pName = String(p.nombre || "Parámetro").trim();
+                        const vMuest = Number(v.total_plantas_a_revisar) || 0;
 
-                        // Radar: promedio por parámetro
-                        if (!paramDashMap[pName]) paramDashMap[pName] = { sumPts: 0, count: 0 };
+                        // Radar: % real de afectación por parámetro (cuadra con el reporte PDF)
+                        if (!paramDashMap[pName]) paramDashMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
                         paramDashMap[pName].sumPts += pts;
                         paramDashMap[pName].count += 1;
+                        paramDashMap[pName].plAf += plAf;
+                        paramDashMap[pName].muestVar += vMuest;
+                        if (plAf > 0 || pctAfRaw > 0 || pts < 3) {
+                            paramDashMap[pName].sumPctAf += pctAfRaw;
+                            paramDashMap[pName].countAf += 1;
+                        }
 
                         // Heatmap Variedad x Parámetro
                         heatmapAllParamsSet.add(pName);
@@ -12028,19 +12053,27 @@ ${clon.outerHTML}
             const chartJsOk = (typeof Chart !== "undefined");
 
             // =========================================================================
-            // 1. GRÁFICA COMBINADA SEMANAL (VOLUMEN + % CALIDAD + META 86.7%)
+            // 1. GRÁFICA EVOLUCIÓN SEMANAL (% CALIDAD EN LÍNEA, ESCALA AUTOMÁTICA + META 95%)
+            //    Y GRÁFICA SEPARADA DE EVOLUCIÓN DE SIEMBRA (BARRAS DE PLANTAS)
             // =========================================================================
             const semanasGraf = Object.keys(mapaSemanasGrafico).sort();
             const wrapSem = document.getElementById("wrap-dash-canvas-semanal");
             const vacioSem = document.getElementById("dash-semanal-vacio");
+            const wrapSiembra = document.getElementById("wrap-dash-canvas-siembra");
+            const vacioSiembra = document.getElementById("dash-siembra-vacio");
             _destruirDashChart("semanal");
+            _destruirDashChart("siembra");
 
             if (semanasGraf.length === 0 || !chartJsOk) {
                 if (wrapSem) wrapSem.style.display = "none";
                 if (vacioSem) vacioSem.style.display = "block";
+                if (wrapSiembra) wrapSiembra.style.display = "none";
+                if (vacioSiembra) vacioSiembra.style.display = "block";
             } else {
                 if (wrapSem) wrapSem.style.display = "block";
                 if (vacioSem) vacioSem.style.display = "none";
+                if (wrapSiembra) wrapSiembra.style.display = "block";
+                if (vacioSiembra) vacioSiembra.style.display = "none";
                 const labelsSem = semanasGraf.map(s => `Sem ${s}`);
                 const dataPlSem = semanasGraf.map(s => mapaSemanasGrafico[s].plantas || 0);
                 const dataPctSem = semanasGraf.map(s => {
@@ -12049,6 +12082,12 @@ ${clon.outerHTML}
                     if (info.countSimple > 0) return Number((info.sumaSimple / info.countSimple).toFixed(1));
                     return null;
                 });
+                const valsCalValidos = dataPctSem.filter(v => v != null);
+                const minPctGraf = valsCalValidos.length ? Math.min(...valsCalValidos) : 80;
+                const maxPctGraf = valsCalValidos.length ? Math.max(...valsCalValidos, 95) : 100;
+                const yMinAuto = Math.max(0, Math.floor((minPctGraf - 4) / 2) * 2);
+                const yMaxAuto = Math.min(100, Math.ceil((maxPctGraf + 2) / 2) * 2);
+
                 const barBgSem = semanasGraf.map(s => {
                     if (semSet.size === 0) return "rgba(2, 132, 199, 0.34)";
                     return semSet.has(s) ? "rgba(16, 185, 129, 0.55)" : "rgba(148, 163, 184, 0.22)";
@@ -12071,30 +12110,14 @@ ${clon.outerHTML}
                             datasets: [
                                 {
                                     type: "line",
-                                    label: "Plantas Recibidas",
-                                    data: dataPlSem,
-                                    yAxisID: "yVol",
-                                    borderColor: "#0284C7",
-                                    backgroundColor: "rgba(2, 132, 199, 0.12)",
-                                    borderWidth: 2.2,
-                                    tension: 0.28,
-                                    fill: true,
-                                    pointRadius: 4,
-                                    pointHoverRadius: 6,
-                                    pointBackgroundColor: barBdSem,
-                                    pointBorderColor: "#FFFFFF",
-                                    pointBorderWidth: 1.5,
-                                    order: 3,
-                                },
-                                {
-                                    type: "line",
                                     label: "% Calidad Ponderada",
                                     data: dataPctSem,
                                     yAxisID: "yPct",
                                     borderColor: "#0F766E",
-                                    backgroundColor: "rgba(15, 118, 110, 0.10)",
+                                    backgroundColor: "rgba(15, 118, 110, 0.12)",
                                     borderWidth: 3,
-                                    tension: 0.28,
+                                    tension: 0.25,
+                                    fill: true,
                                     spanGaps: true,
                                     pointRadius: 6,
                                     pointHoverRadius: 8,
@@ -12133,9 +12156,6 @@ ${clon.outerHTML}
                                 tooltip: {
                                     callbacks: {
                                         label: (ctx) => {
-                                            if (ctx.dataset.yAxisID === "yVol") {
-                                                return `📦 ${Number(ctx.parsed.y || 0).toLocaleString()} plantas`;
-                                            }
                                             if (ctx.dataset.label.includes("Meta")) {
                                                 return `🎯 Meta: 95.0%`;
                                             }
@@ -12154,15 +12174,13 @@ ${clon.outerHTML}
                                                         pctAf = (st.plAf / totalMuestSem) * 100;
                                                     } else if (st.countAf > 0 && st.sumPctAf > 0) {
                                                         pctAf = st.sumPctAf / st.countAf;
-                                                    } else if (st.count > 0 && st.sumPts < st.count * 3) {
-                                                        pctAf = (1 - (st.sumPts / (st.count * 3))) * 100;
                                                     }
                                                     return { nom, pctAf, plAf: st.plAf };
                                                 })
                                                 .filter(x => x.pctAf > 0.05)
                                                 .sort((a, b) => b.pctAf - a.pctAf);
-                                            if (!listaProbs.length) return ["✅ Sin novedades en parámetros"];
-                                            const out = ["⚠️ Afectación (mayor a menor):"];
+                                            if (!listaProbs.length) return ["✅ Sin novedades de afectación"];
+                                            const out = ["⚠️ Afectación real (mayor a menor):"];
                                             listaProbs.slice(0, 6).forEach(pr => {
                                                 out.push(`  • ${pr.nom}: ${pr.pctAf.toFixed(1)}%`);
                                             });
@@ -12179,28 +12197,70 @@ ${clon.outerHTML}
                                 yPct: {
                                     type: "linear",
                                     position: "left",
-                                    min: 0,
-                                    max: 105,
+                                    min: yMinAuto,
+                                    max: yMaxAuto,
                                     ticks: {
-                                        stepSize: 20,
-                                        callback: v => (v <= 100 ? `${v}%` : ""),
+                                        callback: v => `${v}%`,
                                         color: "#0F766E",
                                         font: { weight: "700", size: 11 },
                                     },
-                                    title: { display: true, text: "% Calidad", color: "#0F766E", font: { weight: "700", size: 11 } },
+                                    title: { display: true, text: "% Calidad (Escala Auto)", color: "#0F766E", font: { weight: "700", size: 11 } },
                                     grid: { color: "rgba(148, 163, 184, 0.22)" },
                                 },
-                                yVol: {
-                                    type: "linear",
-                                    position: "right",
+                            },
+                        },
+                    });
+                }
+
+                const ctxSiembra = document.getElementById("dash-canvas-siembra")?.getContext("2d");
+                if (ctxSiembra) {
+                    window.DASH_REP_CHARTS.siembra = new Chart(ctxSiembra, {
+                        type: "bar",
+                        data: {
+                            labels: labelsSem,
+                            datasets: [
+                                {
+                                    label: "Plantas Recibidas",
+                                    data: dataPlSem,
+                                    backgroundColor: barBgSem,
+                                    borderColor: barBdSem,
+                                    borderWidth: 2,
+                                    borderRadius: 6,
+                                    maxBarThickness: 48,
+                                },
+                            ],
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            onClick: (evt, elems) => {
+                                if (elems && elems.length > 0) {
+                                    const idx = elems[0].index;
+                                    if (semanasGraf[idx]) toggleSemanaDesdeBarraGrafica(semanasGraf[idx]);
+                                }
+                            },
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: (ctx) => `📦 ${Number(ctx.parsed.y || 0).toLocaleString()} plantas`,
+                                    },
+                                },
+                            },
+                            scales: {
+                                x: {
+                                    grid: { display: false },
+                                    ticks: { font: { weight: "700", size: 11.5 }, color: "#1E293B" },
+                                },
+                                y: {
                                     beginAtZero: true,
-                                    grid: { drawOnChartArea: false },
                                     ticks: {
                                         color: "#0284C7",
                                         font: { weight: "600", size: 10.5 },
                                         callback: v => Number(v).toLocaleString(),
                                     },
-                                    title: { display: true, text: "Plantas", color: "#0284C7", font: { weight: "700", size: 11 } },
+                                    title: { display: true, text: "Plantas Recibidas", color: "#0284C7", font: { weight: "700", size: 11 } },
+                                    grid: { color: "rgba(148, 163, 184, 0.22)" },
                                 },
                             },
                         },
@@ -12439,9 +12499,17 @@ ${clon.outerHTML}
                 if (wrapRadar) wrapRadar.style.display = "block";
                 if (vacioRadar) vacioRadar.style.display = "none";
 
+                const _calcPctAfParam = (st, totalMuestBase) => {
+                    if (!st) return 0;
+                    const baseMuest = totalMuestBase > 0 ? totalMuestBase : (st.muestVar || 0);
+                    if (st.plAf > 0 && baseMuest > 0) return Number(((st.plAf / baseMuest) * 100).toFixed(1));
+                    if (st.countAf > 0 && st.sumPctAf > 0) return Number((st.sumPctAf / st.countAf).toFixed(1));
+                    return 0;
+                };
+
                 const dataRadarActual = paramNombresRadar.map(pn => {
                     const st = paramDashMap[pn];
-                    return st && st.count > 0 ? Number(((st.sumPts / (st.count * 3.0)) * 100).toFixed(1)) : 100;
+                    return _calcPctAfParam(st, totalMuestreadasFiltro);
                 });
 
                 // Determinar semana anterior para comparativo en el radar
@@ -12458,20 +12526,22 @@ ${clon.outerHTML}
                 }
 
                 const radarDatasets = [{
-                    label: semSet.size === 1 ? `Sem ${semRefActual}` : `${etiquetaPeriodoDash}`,
+                    label: semSet.size === 1 ? `Sem ${semRefActual} (% afect.)` : `${etiquetaPeriodoDash} (% afect.)`,
                     data: dataRadarActual,
-                    backgroundColor: "rgba(16, 185, 129, 0.22)",
-                    borderColor: "#059669",
+                    backgroundColor: "rgba(234, 88, 12, 0.20)",
+                    borderColor: "#EA580C",
                     borderWidth: 2.5,
-                    pointBackgroundColor: "#059669",
+                    pointBackgroundColor: "#EA580C",
                     pointRadius: 3.5,
                 }];
 
                 if (semCompAnterior && paramPorSemanaMap[semCompAnterior]) {
-                    const mapPrev = paramPorSemanaMap[semCompAnterior].params || paramPorSemanaMap[semCompAnterior];
+                    const semPrevObj = paramPorSemanaMap[semCompAnterior];
+                    const mapPrev = semPrevObj.params || semPrevObj;
+                    const muestPrev = Number(semPrevObj._muestreadas) || 0;
                     const dataRadarPrev = paramNombresRadar.map(pn => {
                         const st = mapPrev[pn];
-                        return st && st.count > 0 ? Number(((st.sumPts / (st.count * 3.0)) * 100).toFixed(1)) : null;
+                        return st ? _calcPctAfParam(st, muestPrev) : null;
                     });
                     if (dataRadarPrev.some(v => v !== null)) {
                         radarDatasets.push({
@@ -12485,10 +12555,13 @@ ${clon.outerHTML}
                             pointRadius: 3,
                         });
                     }
-                    if (subRadar) subRadar.textContent = `Comparativo ${semSet.size === 1 ? 'Sem ' + semRefActual : etiquetaPeriodoDash} vs Sem ${semCompAnterior}`;
+                    if (subRadar) subRadar.textContent = `Comparativo % afectación ${semSet.size === 1 ? 'Sem ' + semRefActual : etiquetaPeriodoDash} vs Sem ${semCompAnterior}`;
                 } else if (subRadar) {
-                    subRadar.textContent = `Puntaje promedio por criterio técnico (${etiquetaPeriodoDash})`;
+                    subRadar.textContent = `% real de plantas afectadas por criterio (${etiquetaPeriodoDash})`;
                 }
+
+                const maxRadarVal = Math.max(10, ...dataRadarActual, ...(radarDatasets[1]?.data || [0]).filter(v => v != null));
+                const maxRadarScale = Math.min(100, Math.ceil((maxRadarVal + 5) / 5) * 5);
 
                 const ctxRad = document.getElementById("dash-canvas-radar")?.getContext("2d");
                 if (ctxRad) {
@@ -12509,15 +12582,15 @@ ${clon.outerHTML}
                                 tooltip: {
                                     callbacks: {
                                         title: (items) => paramNombresRadar[items[0].dataIndex] || "",
-                                        label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.r != null ? ctx.parsed.r.toFixed(1) + '%' : '—'}`,
+                                        label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.r != null ? ctx.parsed.r.toFixed(1) + '% afectación' : '—'}`,
                                     },
                                 },
                             },
                             scales: {
                                 r: {
                                     min: 0,
-                                    max: 100,
-                                    ticks: { stepSize: 20, backdropColor: "transparent", font: { size: 9.5 }, color: "#64748B" },
+                                    max: maxRadarScale,
+                                    ticks: { callback: v => `${v}%`, backdropColor: "transparent", font: { size: 9.5 }, color: "#64748B" },
                                     pointLabels: { font: { size: 10.5, weight: "700" }, color: "#1E293B" },
                                     grid: { color: "rgba(148, 163, 184, 0.30)" },
                                     angleLines: { color: "rgba(148, 163, 184, 0.25)" },
