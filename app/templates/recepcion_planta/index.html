@@ -2629,10 +2629,10 @@
                                 <div id="dash-pareto-vacio" style="display: none;"></div>
                             </div>
 
-                            <!-- 4. RADAR DE PERFIL DE AFECTACIÓN REAL POR PARÁMETRO -->
+                            <!-- 4. RADAR DE PERFIL DE CALIDAD REAL POR PARÁMETRO -->
                             <div class="rep-chart-box" style="background: #FFFFFF;">
-                                <div class="rep-chart-title">🕸️ Perfil de Afectación por Parámetro (% real)</div>
-                                <div class="rep-chart-sub" id="dash-radar-sub">Porcentaje real de plantas afectadas por criterio (0% = sin novedades)</div>
+                                <div class="rep-chart-title">🕸️ Perfil de Calidad Real por Parámetro (%)</div>
+                                <div class="rep-chart-sub" id="dash-radar-sub">100% = óptimo (hacia afuera es mejor · ej. 10% afectación = 90%)</div>
                                 <div class="dash-chart-canvas-wrap" id="wrap-dash-radar" style="height: 225px;">
                                     <canvas id="dash-canvas-radar"></canvas>
                                 </div>
@@ -6978,7 +6978,21 @@
             `;
         }
 
-        function _renderRadarSvgVector(paramMapActual, paramMapPrev = null, lblActual = "Período Actual", lblPrev = "") {
+        function _calcCalidadRealParamRadar(st, totalMuestBase = 0) {
+            if (!st) return 100;
+            const baseMuest = totalMuestBase > 0 ? totalMuestBase : (st.muestVar || 0);
+            let pctAf = 0;
+            if (st.plAf > 0 && baseMuest > 0) {
+                pctAf = (st.plAf / baseMuest) * 100;
+            } else if (st.countAf > 0 && st.sumPctAf > 0) {
+                pctAf = st.sumPctAf / st.countAf;
+            } else if (st.count > 0 && st.sumPts < st.count * 3) {
+                pctAf = (1 - (st.sumPts / (st.count * 3.0))) * 100;
+            }
+            return Number(Math.max(0, Math.min(100, 100 - pctAf)).toFixed(1));
+        }
+
+        function _renderRadarSvgVector(paramMapActual, paramMapPrev = null, lblActual = "Período Actual", lblPrev = "", totalMuestAct = 0, totalMuestPrev = 0) {
             const nombres = Object.keys(paramMapActual || {}).sort();
             if (nombres.length < 3) {
                 if (nombres.length === 0) {
@@ -6986,20 +7000,17 @@
                 }
                 const itemsFallback = nombres.map(n => {
                     const st = paramMapActual[n];
-                    return { nombre: n, plantas: st.count, calidad: st.count > 0 ? (st.sumPts / (st.count * 3.0)) * 100 : 100 };
+                    return { nombre: n, plantas: st.count, calidad: _calcCalidadRealParamRadar(st, totalMuestAct) };
                 });
                 return _renderBarrasCalidadVector(itemsFallback, false);
             }
 
-            const valsAct = nombres.map(n => {
-                const st = paramMapActual[n];
-                return st && st.count > 0 ? (st.sumPts / (st.count * 3.0)) * 100 : 100;
-            });
+            const valsAct = nombres.map(n => _calcCalidadRealParamRadar(paramMapActual[n], totalMuestAct));
             const tienePrev = Boolean(paramMapPrev && Object.keys(paramMapPrev).length > 0 && nombres.some(n => paramMapPrev[n] && paramMapPrev[n].count > 0));
             const valsPrev = tienePrev
                 ? nombres.map(n => {
                     const st = paramMapPrev[n];
-                    return st && st.count > 0 ? (st.sumPts / (st.count * 3.0)) * 100 : null;
+                    return st && st.count > 0 ? _calcCalidadRealParamRadar(st, totalMuestPrev) : null;
                 })
                 : [];
 
@@ -7239,11 +7250,19 @@
                             const ptsRaw = parseInt(p.puntaje, 10);
                             const pts = (ptsRaw >= 1 && ptsRaw <= 3) ? ptsRaw : 3;
                             const plAf = parseInt(p.plantas_afectadas, 10) || 0;
+                            const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                             const pName = String(p.nombre || "Parámetro").trim();
+                            const vMuest = Number(v.total_plantas_a_revisar) || 0;
 
-                            if (!paramSemMap[pName]) paramSemMap[pName] = { sumPts: 0, count: 0 };
+                            if (!paramSemMap[pName]) paramSemMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
                             paramSemMap[pName].sumPts += pts;
                             paramSemMap[pName].count += 1;
+                            paramSemMap[pName].plAf += plAf;
+                            paramSemMap[pName].muestVar += vMuest;
+                            if (plAf > 0 || pctAfRaw > 0 || pts < 3) {
+                                paramSemMap[pName].sumPctAf += pctAfRaw;
+                                paramSemMap[pName].countAf += 1;
+                            }
 
                             if (pts < 3 || plAf > 0) {
                                 if (!defSemMap[pName]) defSemMap[pName] = { nombre: pName, plantasAfectadas: 0, incidencias: 0 };
@@ -12499,17 +12518,9 @@ ${clon.outerHTML}
                 if (wrapRadar) wrapRadar.style.display = "block";
                 if (vacioRadar) vacioRadar.style.display = "none";
 
-                const _calcPctAfParam = (st, totalMuestBase) => {
-                    if (!st) return 0;
-                    const baseMuest = totalMuestBase > 0 ? totalMuestBase : (st.muestVar || 0);
-                    if (st.plAf > 0 && baseMuest > 0) return Number(((st.plAf / baseMuest) * 100).toFixed(1));
-                    if (st.countAf > 0 && st.sumPctAf > 0) return Number((st.sumPctAf / st.countAf).toFixed(1));
-                    return 0;
-                };
-
                 const dataRadarActual = paramNombresRadar.map(pn => {
                     const st = paramDashMap[pn];
-                    return _calcPctAfParam(st, totalMuestreadasFiltro);
+                    return _calcCalidadRealParamRadar(st, totalMuestreadasFiltro);
                 });
 
                 // Determinar semana anterior para comparativo en el radar
@@ -12526,12 +12537,12 @@ ${clon.outerHTML}
                 }
 
                 const radarDatasets = [{
-                    label: semSet.size === 1 ? `Sem ${semRefActual} (% afect.)` : `${etiquetaPeriodoDash} (% afect.)`,
+                    label: semSet.size === 1 ? `Sem ${semRefActual}` : `${etiquetaPeriodoDash}`,
                     data: dataRadarActual,
-                    backgroundColor: "rgba(234, 88, 12, 0.20)",
-                    borderColor: "#EA580C",
+                    backgroundColor: "rgba(16, 185, 129, 0.22)",
+                    borderColor: "#059669",
                     borderWidth: 2.5,
-                    pointBackgroundColor: "#EA580C",
+                    pointBackgroundColor: "#059669",
                     pointRadius: 3.5,
                 }];
 
@@ -12541,7 +12552,7 @@ ${clon.outerHTML}
                     const muestPrev = Number(semPrevObj._muestreadas) || 0;
                     const dataRadarPrev = paramNombresRadar.map(pn => {
                         const st = mapPrev[pn];
-                        return st ? _calcPctAfParam(st, muestPrev) : null;
+                        return st ? _calcCalidadRealParamRadar(st, muestPrev) : null;
                     });
                     if (dataRadarPrev.some(v => v !== null)) {
                         radarDatasets.push({
@@ -12555,13 +12566,10 @@ ${clon.outerHTML}
                             pointRadius: 3,
                         });
                     }
-                    if (subRadar) subRadar.textContent = `Comparativo % afectación ${semSet.size === 1 ? 'Sem ' + semRefActual : etiquetaPeriodoDash} vs Sem ${semCompAnterior}`;
+                    if (subRadar) subRadar.textContent = `Comparativo ${semSet.size === 1 ? 'Sem ' + semRefActual : etiquetaPeriodoDash} vs Sem ${semCompAnterior} (100% = sin afectación)`;
                 } else if (subRadar) {
-                    subRadar.textContent = `% real de plantas afectadas por criterio (${etiquetaPeriodoDash})`;
+                    subRadar.textContent = `Calidad real por parámetro: 100% - % afectación (${etiquetaPeriodoDash})`;
                 }
-
-                const maxRadarVal = Math.max(10, ...dataRadarActual, ...(radarDatasets[1]?.data || [0]).filter(v => v != null));
-                const maxRadarScale = Math.min(100, Math.ceil((maxRadarVal + 5) / 5) * 5);
 
                 const ctxRad = document.getElementById("dash-canvas-radar")?.getContext("2d");
                 if (ctxRad) {
@@ -12582,15 +12590,19 @@ ${clon.outerHTML}
                                 tooltip: {
                                     callbacks: {
                                         title: (items) => paramNombresRadar[items[0].dataIndex] || "",
-                                        label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.r != null ? ctx.parsed.r.toFixed(1) + '% afectación' : '—'}`,
+                                        label: (ctx) => {
+                                            const val = Number(ctx.parsed.r || 0);
+                                            const af = Math.max(0, 100 - val);
+                                            return ` ${ctx.dataset.label}: ${val.toFixed(1)}% (${af.toFixed(1)}% afect.)`;
+                                        },
                                     },
                                 },
                             },
                             scales: {
                                 r: {
                                     min: 0,
-                                    max: maxRadarScale,
-                                    ticks: { callback: v => `${v}%`, backdropColor: "transparent", font: { size: 9.5 }, color: "#64748B" },
+                                    max: 100,
+                                    ticks: { stepSize: 20, callback: v => `${v}%`, backdropColor: "transparent", font: { size: 9.5 }, color: "#64748B" },
                                     pointLabels: { font: { size: 10.5, weight: "700" }, color: "#1E293B" },
                                     grid: { color: "rgba(148, 163, 184, 0.30)" },
                                     angleLines: { color: "rgba(148, 163, 184, 0.25)" },
