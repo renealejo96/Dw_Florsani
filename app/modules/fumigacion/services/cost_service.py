@@ -876,13 +876,13 @@ class CostService:
             drench_q = DrenchItem.query
             if week and str(week).strip().upper() != 'ALL':
                 drench_q = drench_q.filter(_build_week_filter(DrenchItem.semana, week))
-            # Contar solo programas oficiales (asignados/editados/ejecutados/completados o históricos sin estado)
+            # Contar solo programas oficiales (asignados/ejecutados/completados o históricos sin estado; excluir BORRADOR/EDITADO/SIN_TOCAR)
             drench_q = drench_q.filter(
                 db.or_(
                     DrenchItem.completado == True,
                     DrenchItem.estado_calibracion.is_(None),
                     DrenchItem.estado_calibracion == '',
-                    DrenchItem.estado_calibracion.in_(['ASIGNADO', 'EDITADO', 'EJECUTADA'])
+                    DrenchItem.estado_calibracion.in_(['ASIGNADO', 'EJECUTADA'])
                 )
             )
             drench_records = drench_q.all()

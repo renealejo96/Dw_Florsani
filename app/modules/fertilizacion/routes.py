@@ -619,13 +619,15 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
     del_query.delete(synchronize_session=False)
 
     created_items = []
+    hoy_iso = date.today().isocalendar()
+    es_semana_futura = (int(target_year), int(target_week)) > (int(hoy_iso[0]), int(hoy_iso[1]))
     for s in segments:
         tec_name = resolver_tecnico(s['bloque'])
-        # A partir de la semana 2 (edad >= 2) o programas completos (Moshe/Alcaplant),
-        # Agronomía confía 100% en la calibración y quedan pre-asignadas.
-        # Edades 0 y 1 se mantienen en 'SIN_TOCAR' para revisión y carga manual.
+        # Si es una semana FUTURA (proyección para Orden de Compra a 15 días), todos los ítems nacen en 'SIN_TOCAR'
+        # para no contar como ejecutados/emitidos antes de tiempo; Agronomía los confirma con "Asignar Masivo / Día"
+        # cuando ya toque emitir el programa oficial de campo.
         ed_val = int(s.get('edad') or 0)
-        es_auto_asignable = (ed_val >= 2 or s.get('clasificacion') in ['MOSHE', 'MOSHE-AD', 'ALCAPLANT'])
+        es_auto_asignable = (not es_semana_futura) and (ed_val >= 2 or s.get('clasificacion') in ['MOSHE', 'MOSHE-AD', 'ALCAPLANT'])
         # Día por defecto según apartado agronómico: Alcaplant -> JUEVES, Moshe -> MARTES, demás -> LUNES
         dia_def = 'JUEVES' if s.get('apartado') == 'ALCAPLANT' or 'ALCAPLANT' in (s.get('clasificacion') or '') else ('MARTES' if s.get('apartado') == 'MOSHE' or 'MOSHE' in (s.get('clasificacion') or '') else 'LUNES')
         item = DrenchItem(

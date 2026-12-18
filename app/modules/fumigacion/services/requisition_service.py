@@ -82,7 +82,7 @@ def _resolve_chemical_product(p_name: str, prod_map: dict):
 class RequisitionService:
 
     @classmethod
-    def _collect_fertilizacion_demand(cls, week: str, preloaded_products=None) -> dict:
+    def _collect_fertilizacion_demand(cls, week: str, preloaded_products=None, order_approved: bool = True) -> dict:
         """
         Recolecta la demanda química de TODOS los programas de Fertilización / Drench / Trichos / Sólidos / Presiembras
         para la semana dada, usando exactamente las mismas reglas de dosis, volumen y resolución de productos
@@ -188,11 +188,21 @@ class RequisitionService:
             total_liters += lits_it
 
             est_cal = (getattr(d_item, 'estado_calibracion', None) or '').strip().upper()
-            # Oficial/Ejecutando: asignado/editado/ejecutado, completado, o histórico legado sin estado_calibracion
-            is_executed = bool(
-                getattr(d_item, 'completado', False)
-                or est_cal in ('ASIGNADO', 'EDITADO', 'EJECUTADA', '')
-            )
+            # Regla de ejecución en Compras y Abastecimiento (homologada con Fumigación):
+            # - Si la Orden de Compra aún NO está aprobada, solo cuenta como "Ejecutando" lo literalmente
+            #   marcado como EJECUTADA / completado (lo proyectado/pre-asignado queda solo en Comprado + Planificación).
+            # - Una vez aprobada la Orden de Compra, todo programa oficialmente emitido (ASIGNADO / EJECUTADA / completado
+            #   o histórico sin estado) descuenta en Drench / Trichos / Presiembra; BORRADOR / EDITADO / SIN_TOCAR siguen en Planificación.
+            if order_approved:
+                is_executed = bool(
+                    getattr(d_item, 'completado', False)
+                    or est_cal in ('ASIGNADO', 'EJECUTADA', '')
+                )
+            else:
+                is_executed = bool(
+                    getattr(d_item, 'completado', False)
+                    or est_cal == 'EJECUTADA'
+                )
 
             crop_name = (d_item.cultivo or 'General').strip()
             blq_str = (d_item.bloque or '').strip()
@@ -307,7 +317,7 @@ class RequisitionService:
         }
 
     @classmethod
-    def _collect_external_program_demands(cls, week: str, preloaded_products=None) -> dict:
+    def _collect_external_program_demands(cls, week: str, preloaded_products=None, order_approved: bool = True) -> dict:
         """
         Punto central extensible para consolidar químicos de TODOS los módulos fuera de Fumigación Foliar.
         Actualmente incluye:
@@ -315,7 +325,11 @@ class RequisitionService:
         Cuando se implementen nuevos módulos (ej. Desinfecciones), basta con agregar su colector aquí
         para que impacte automáticamente en Orden de Compra, Tabla Consolidada y Excel.
         """
-        return cls._collect_fertilizacion_demand(week, preloaded_products=preloaded_products)
+        return cls._collect_fertilizacion_demand(
+            week,
+            preloaded_products=preloaded_products,
+            order_approved=order_approved
+        )
 
     @classmethod
     def _rebuild_requisition_items(cls, req: Requisition, rotation=None, budget_adjustments=None, cached_crop_records=None, preloaded_products=None) -> Requisition:
@@ -1076,7 +1090,23 @@ class RequisitionService:
                 fumi_details_by_code.setdefault(c, []).append(detail_entry)
 
         # 2b. Programas Externos con Químicos (Fertilización: Trichos, Sólidos/Moshe/Alcaplant, Presiembras, y futuros módulos)
-        ext_demand = cls._collect_external_program_demands(week, preloaded_products=all_prods_list)
+        is_order_approved = bool(req and req.status in ('APROBADO', 'APROBADA'))
+        # Si no hay requisición todavía (ej. semana histórica o solo Trichos sin orden formal),
+        # considerar ejecutado lo oficial solo si la semana ya no es futura.
+        if not req:
+            try:
+                w_parts = week.split('-')
+                cur_iso = datetime.date.today().isocalendar()
+                is_future_w = len(w_parts) == 2 and (int(w_parts[0]), int(w_parts[1])) > (cur_iso[0], cur_iso[1])
+            except Exception:
+                is_future_w = False
+            is_order_approved = not is_future_w
+
+        ext_demand = cls._collect_external_program_demands(
+            week,
+            preloaded_products=all_prods_list,
+            order_approved=is_order_approved
+        )
         ext_planned_totals = ext_demand.get('planned_totals', {})
         ext_exec = ext_demand.get('executed_by_cat', {})
         ext_details_by_code = ext_demand.get('details_by_code', {})
