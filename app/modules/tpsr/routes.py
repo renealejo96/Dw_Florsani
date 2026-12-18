@@ -765,7 +765,8 @@ def api_habilitar_semana():
             prev_year = anio
             prev_sem = sem_num - 1
 
-        delta_semanas = ((anio - prev_year) * 52) + (sem_num - prev_sem)
+        sems_prev_year = date(prev_year, 12, 28).isocalendar()[1]
+        delta_semanas = ((anio - prev_year) * sems_prev_year) + (sem_num - prev_sem)
         if delta_semanas < 1:
             delta_semanas = 1
 

@@ -211,7 +211,7 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                 })
 
         # 2. PODA
-        if pd.notnull(f_poda) and actividad == 'PODA':
+        if pd.notnull(f_poda) and ('PODA' in actividad or (not is_empty_or_tumba and pd.notnull(f_siem) and f_poda > f_siem)):
             f_poda_date = f_poda.date()
             poda_digits = re.findall(r'\d+', num_poda_raw)
             poda_num_val = int(poda_digits[0]) if poda_digits else 1
@@ -376,8 +376,14 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                 FROM mrt_estado_cultivo_actual;
             """), {'w_iso': semana_iso_str})
 
+    n_siembras = sum(1 for ev in nuevos_eventos if ev.get('tipo_evento') == 'SIEMBRA')
+    n_podas = sum(1 for ev in nuevos_eventos if ev.get('tipo_evento') == 'PODA')
+    n_tumbas = sum(1 for ev in nuevos_eventos if ev.get('tipo_evento') == 'TUMBA')
     return {
         'nuevos_eventos': len(nuevos_eventos),
+        'nuevas_siembras': n_siembras,
+        'nuevas_podas': n_podas,
+        'nuevas_tumbas': n_tumbas,
         'nuevas_camas': len(camas_a_sincronizar),
         'semana_iso': semana_iso_str,
         'semana_campo': semana_campo_val

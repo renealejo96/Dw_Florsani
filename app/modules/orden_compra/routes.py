@@ -320,14 +320,11 @@ def index():
     # Count beds configured
     total_beds_count = len(bed_configuration) if bed_configuration else 0
 
-    # Available weeks list for dropdown
+    # Available weeks list for dropdown (soporta años ISO de 52 y 53 semanas como 2026)
+    base_lunes = datetime.date.fromisocalendar(now.isocalendar()[0], now.isocalendar()[1], 1)
     week_options = []
     for i in range(-1, 9):
-        w_num = cur_week + i
-        y_num = cur_year
-        if w_num > 52:
-            w_num -= 52
-            y_num += 1
+        y_num, w_num, _ = (base_lunes + datetime.timedelta(weeks=i)).isocalendar()
         label = f"Semana {w_num:02d} ({y_num})"
         val = f"{y_num}-{w_num:02d}"
         is_target = (i == 2)

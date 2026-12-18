@@ -1663,7 +1663,7 @@ def api_reportes_tablero():
         'anios_disponibles': anios_disponibles,
         'anio_activo': anio_filtro,
         'anio_comparativo': anio_anterior,
-        'semanas_disponibles': [str(w) for w in range(1, 53)],
+        'semanas_disponibles': [str(w) for w in range(1, 54)],
         'productos_disponibles': productos_disponibles,
         'variedades_disponibles': variedades_disponibles,
         'productos_con_variedades': productos_con_variedades,

@@ -190,6 +190,7 @@ def reconciliar_censo_vigente(startup_only_if_needed=False):
                             'variety': var if var and var not in vacio_keywords else cm,
                             'real_age': float(age_val) if age_val is not None else None,
                             'std_bed': std_bed,
+                            'status_raw': st,
                         }
 
             # Si una cama (blq, suf, num_cama) tiene fila activa, prevalece sobre vacía
@@ -284,12 +285,24 @@ def reconciliar_censo_vigente(startup_only_if_needed=False):
                     if estaba_bloqueada:
                         ids_anular_tumbas.append(id_cama)
 
-                    # Verificar si el evento SIEMBRA/PODA subyacente ya coincide con el cultivo del censo
+                    # Verificar si el evento SIEMBRA/PODA subyacente ya coincide con el cultivo y edad del censo
                     necesita_siembra = False
+                    tipo_nuevo_ev = 'SIEMBRA'
                     if ult_sp is None:
                         necesita_siembra = True
                     elif ult_sp[3] != prod_c:
                         necesita_siembra = True
+                    elif info['real_age'] is not None and ult_sp[2] is not None:
+                        try:
+                            edad_censo = float(info['real_age'])
+                            edad_ev = (fecha_semana_censo - ult_sp[2]).days / 7.0
+                            # Si el censo marca edad reciente (<= 3 sem) pero el evento en BD tiene >= 8 sem,
+                            # significa que hubo una PODA o RESIEMBRA no reflejada aún en fact_eventos_cultivo.
+                            if edad_censo <= 3.0 and edad_ev >= 8.0:
+                                necesita_siembra = True
+                                tipo_nuevo_ev = 'PODA' if 'PODA' in str(info.get('status_raw', '')).upper() else 'PODA'
+                        except Exception:
+                            pass
 
                     if necesita_siembra:
                         edad_wks = 0
@@ -308,6 +321,7 @@ def reconciliar_censo_vigente(startup_only_if_needed=False):
                             'cod_blq': cod_blq,
                             'f_ev': f_siem_est,
                             'sc': sc_est,
+                            'tipo_ev': tipo_nuevo_ev,
                             'prod': prod_c,
                             'var': var_c,
                             'orig': f'Sincronización censo activo semana {latest_week}',
@@ -403,7 +417,7 @@ def reconciliar_censo_vigente(startup_only_if_needed=False):
                     )
                     VALUES (
                         :id_cama, :cod_blq, :f_ev, :sc,
-                        'SIEMBRA', 0, :prod, :var,
+                        :tipo_ev, CASE WHEN :tipo_ev = 'PODA' THEN 1 ELSE 0 END, :prod, :var,
                         :orig, 'ACTIVO'
                     )
                     ON CONFLICT (id_cama, tipo_evento, fecha_evento, num_poda) DO UPDATE SET

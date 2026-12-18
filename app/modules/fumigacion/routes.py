@@ -189,18 +189,14 @@ def rotacion_crear():
     active_products = Product.query.filter_by(is_active=True).order_by(Product.code.asc()).all()
     
     now = datetime.datetime.now()
-    cur_year = now.year
-    cur_week = now.isocalendar()[1]
-    adv_week = cur_week + 2
-    default_week = f"{cur_year}-{adv_week:02d}"
+    cur_iso_y, cur_week, _ = now.isocalendar()
+    base_lunes = datetime.date.fromisocalendar(cur_iso_y, cur_week, 1)
+    adv_y, adv_w, _ = (base_lunes + datetime.timedelta(weeks=2)).isocalendar()
+    default_week = f"{adv_y}-{adv_w:02d}"
 
     week_options = []
     for i in range(-1, 9):
-        w_num = cur_week + i
-        y_num = cur_year
-        if w_num > 52:
-            w_num -= 52
-            y_num += 1
+        y_num, w_num, _ = (base_lunes + datetime.timedelta(weeks=i)).isocalendar()
         label = f"Semana {w_num:02d} ({y_num})"
         val = f"{y_num}-{w_num:02d}"
         is_target = (i == 2)
@@ -261,18 +257,14 @@ def rotacion_editar(rotation_id):
     active_products = Product.query.filter_by(is_active=True).order_by(Product.code.asc()).all()
     
     now = datetime.datetime.now()
-    cur_year = now.year
-    cur_week = now.isocalendar()[1]
-    adv_week = cur_week + 2
-    default_week = f"{cur_year}-{adv_week:02d}"
+    cur_iso_y, cur_week, _ = now.isocalendar()
+    base_lunes = datetime.date.fromisocalendar(cur_iso_y, cur_week, 1)
+    adv_y, adv_w, _ = (base_lunes + datetime.timedelta(weeks=2)).isocalendar()
+    default_week = f"{adv_y}-{adv_w:02d}"
 
     week_options = []
     for i in range(-1, 9):
-        w_num = cur_week + i
-        y_num = cur_year
-        if w_num > 52:
-            w_num -= 52
-            y_num += 1
+        y_num, w_num, _ = (base_lunes + datetime.timedelta(weeks=i)).isocalendar()
         label = f"Semana {w_num:02d} ({y_num})"
         val = f"{y_num}-{w_num:02d}"
         is_target = (val == rotation.week)

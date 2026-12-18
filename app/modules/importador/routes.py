@@ -237,13 +237,20 @@ def upload():
                 try:
                     from scripts.ingestar_semana_excel import ingestar_archivo
                     ev_res = ingestar_archivo(upload_path, target_week=target_week, sync_crop_state=False, engine=db.engine)
-                    ev_msg = f" (TPSR sincronizado: +{ev_res.get('nuevos_eventos', 0)} eventos detectados)"
+                    ev_msg = (
+                        f" (TPSR: +{ev_res.get('nuevos_eventos', 0)} eventos nuevos "
+                        f"[{ev_res.get('nuevas_siembras', 0)} siembras, "
+                        f"{ev_res.get('nuevas_podas', 0)} podas, "
+                        f"{ev_res.get('nuevas_tumbas', 0)} tumbas] "
+                        f"de {ev_res.get('nuevas_camas', 0)} camas)"
+                    )
                 except Exception as e_ing:
                     print(f"[WARN] Error sincronizando eventos TPSR desde importador: {e_ing}")
 
                 try:
-                    from app.shared.censo_sync import reconciliar_censo_vigente
+                    from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache
                     reconciliar_censo_vigente()
+                    invalidate_mrt_cache()
                 except Exception as e_rec:
                     print(f"[WARN] Error en reconciliar_censo_vigente tras importar: {e_rec}")
 
@@ -439,13 +446,20 @@ def commit_preview():
             try:
                 from scripts.ingestar_semana_excel import ingestar_archivo
                 ev_res = ingestar_archivo(upload_path, target_week=target_week, sync_crop_state=False, engine=db.engine)
-                ev_msg = f" (TPSR sincronizado: +{ev_res.get('nuevos_eventos', 0)} eventos, {ev_res.get('nuevas_camas', 0)} camas sincronizadas)"
+                ev_msg = (
+                    f" (TPSR: +{ev_res.get('nuevos_eventos', 0)} eventos nuevos "
+                    f"[{ev_res.get('nuevas_siembras', 0)} siembras, "
+                    f"{ev_res.get('nuevas_podas', 0)} podas, "
+                    f"{ev_res.get('nuevas_tumbas', 0)} tumbas] "
+                    f"de {ev_res.get('nuevas_camas', 0)} camas)"
+                )
             except Exception as e_ing:
                 print(f"[WARN] Error sincronizando eventos TPSR desde importador preview: {e_ing}")
 
             try:
-                from app.shared.censo_sync import reconciliar_censo_vigente
+                from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache
                 reconciliar_censo_vigente()
+                invalidate_mrt_cache()
             except Exception as e_rec:
                 print(f"[WARN] Error en reconciliar_censo_vigente tras importar preview: {e_rec}")
 

@@ -7478,7 +7478,19 @@
 
             // Iterar por cada Producto Maestro
             recs.forEach(r => {
-                const pctPm = _calcularPctExactoRecepcion(r);
+                let muestR = 0;
+                let afR = 0;
+                (r.variedades || []).forEach(v => {
+                    const vM = Number(v.total_plantas_a_revisar) || 0;
+                    let mAf = 0;
+                    (v.parametros || []).forEach(p => {
+                        const pa = parseInt(p.plantas_afectadas, 10) || 0;
+                        if (pa > mAf) mAf = pa;
+                    });
+                    muestR += vM;
+                    afR += (vM > 0 ? Math.min(vM, mAf) : mAf);
+                });
+                const pctPm = muestR > 0 ? Math.max(0, 100 - (afR / muestR) * 100) : _calcularPctExactoRecepcion(r);
                 const semPm = _colorSemaforoCalidad(pctPm);
 
                 html += `
@@ -7507,7 +7519,14 @@
                 `;
 
                 (r.variedades || []).forEach(v => {
-                    const pctVar = _calcularPctExactoVariedad(v);
+                    const vMuestDet = Number(v.total_plantas_a_revisar) || 0;
+                    let maxAfDet = 0;
+                    (v.parametros || []).forEach(p => {
+                        const pa = parseInt(p.plantas_afectadas, 10) || 0;
+                        if (pa > maxAfDet) maxAfDet = pa;
+                    });
+                    const afVarDet = vMuestDet > 0 ? Math.min(vMuestDet, maxAfDet) : maxAfDet;
+                    const pctVar = vMuestDet > 0 ? Math.max(0, 100 - (afVarDet / vMuestDet) * 100) : _calcularPctExactoVariedad(v);
                     const semVar = _colorSemaforoCalidad(pctVar);
                     const tCont = (v.tipo_contenedor || "Bandejas").toLowerCase();
                     const defectos = (v.parametros || []).filter(p => p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0) || p.observacion || p.foto_url);
