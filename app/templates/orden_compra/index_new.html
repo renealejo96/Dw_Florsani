@@ -183,7 +183,15 @@
             <i class="fa-solid fa-scale-balanced text-primary fs-5"></i>
             <div>
                 <span class="fw-bold text-dark">Tabla Dinámica de Abastecimiento: Pedido 15 Días vs Ejecutado Real Finca</span>
-                <div class="text-muted small" style="font-size: 0.76rem;">Consolidación por insumo: Fumigación Foliar + Drench/Sólidos + Trichos + Presiembra. Clic en [+] para ver desglose por origen y cultivo.</div>
+                <div class="text-muted small" style="font-size: 0.76rem;">
+                    Consolidación por insumo: Fumigación Foliar + Drench/Sólidos + Trichos + Presiembra. Clic en [+] para ver desglose por origen y cultivo.
+                    {% if rotation or requisition %}
+                    <span class="ms-2 badge bg-light text-secondary border font-monospace">
+                        {% if rotation %}Rotación #{{ rotation.id }} (v{{ rotation.version }} · {{ rotation.status }}){% else %}Sin Rotación{% endif %}
+                        {% if requisition %} · Req #{{ requisition.id }} ({{ requisition.status }}){% endif %}
+                    </span>
+                    {% endif %}
+                </div>
             </div>
         </div>
         

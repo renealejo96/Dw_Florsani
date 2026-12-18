@@ -28,10 +28,10 @@ def index():
     else:
         selected_week = request.args.get('week', default_week).strip()
 
-    # Find active rotation for this week or latest rotation (excluding ELIMINADA)
+    # Find active rotation for this week (excluding ELIMINADA, NO_EJECUTADA y CANCELADA)
     rotation = Rotation.query.filter(
         Rotation.week == selected_week,
-        Rotation.status != 'ELIMINADA'
+        ~Rotation.status.in_(['ELIMINADA', 'NO_EJECUTADA', 'CANCELADA'])
     ).order_by(
         db.case((Rotation.status == 'APROBADA', 1), else_=2),
         Rotation.version.desc()
@@ -226,7 +226,10 @@ def index():
     real_std_beds_sum = 0.0
     real_liters_sum = 0.0
     real_segments_count = 0
-    all_rot_ids = [r[0] for r in db.session.query(Rotation.id).filter(Rotation.week == selected_week, Rotation.status != 'ELIMINADA').all()]
+    all_rot_ids = [r[0] for r in db.session.query(Rotation.id).filter(
+        Rotation.week == selected_week,
+        ~Rotation.status.in_(['ELIMINADA', 'NO_EJECUTADA', 'CANCELADA'])
+    ).all()]
     if all_rot_ids:
         orders_for_week = FumigationOrder.query.options(
             db.selectinload(FumigationOrder.details)
@@ -386,7 +389,7 @@ def exportar_excel():
 
     rot = Rotation.query.filter(
         Rotation.week == week,
-        Rotation.status != 'ELIMINADA'
+        ~Rotation.status.in_(['ELIMINADA', 'NO_EJECUTADA', 'CANCELADA'])
     ).order_by(
         db.case((Rotation.status == 'APROBADA', 1), else_=2),
         Rotation.version.desc()
@@ -740,6 +743,10 @@ def delete_additional_product(app_id):
 
         db.session.delete(add_app)
         db.session.commit()
+
+        # Reconstruir requisición si aún no está aprobada para no dejar residuos en RequisitionItem
+        if req and req.status not in ('APROBADO', 'APROBADA'):
+            RequisitionService.generate_or_update_forecast(rotation_id=req.rotation_id, week=week)
         record_audit('ORDEN_COMPRA', 'DELETE_ADDITIONAL_PRODUCT', 'AdditionalApplication', app_id,
                      details={'week': week, 'product': pcode, 'amount': total_prod})
 

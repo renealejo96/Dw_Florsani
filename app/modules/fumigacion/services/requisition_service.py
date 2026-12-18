@@ -345,10 +345,28 @@ class RequisitionService:
                 }
             product_totals[key]['quantity_forecast'] += float(qty)
 
-        # 1. Fumigación Foliar (Rotación)
+        # 1. Fumigación Foliar (Rotación activa, respetando Mesa de Calibración si fue editada)
         if rotation:
+            rev_by_round = {}
+            if rotation.review_data_by_round_json:
+                try:
+                    rev_by_round = json.loads(rotation.review_data_by_round_json) or {}
+                except Exception:
+                    rev_by_round = {}
+            draft_review_segs = None
+            if not rev_by_round and rotation.review_data_json:
+                try:
+                    draft_review_segs = json.loads(rotation.review_data_json)
+                except Exception:
+                    draft_review_segs = None
+
             for r in rotation.rounds:
-                calc = CalculationEngine.calculate_round(r, cached_crop_records=cached_crop_records)
+                custom_segs = rev_by_round.get(str(r.id)) if rev_by_round else draft_review_segs
+                calc = CalculationEngine.calculate_round(
+                    r,
+                    custom_review_segments=custom_segs,
+                    cached_crop_records=cached_crop_records
+                )
                 total_liters_all += calc['totals']['total_liters']
                 for ps in calc['product_summaries']:
                     _add_product(
@@ -501,11 +519,15 @@ class RequisitionService:
             req = Requisition.query.filter_by(rotation_id=rotation.id).first()
         if not req and target_week:
             req = Requisition.query.filter_by(week=target_week).order_by(
-                db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'VALIDADO', 2), else_=3),
-                Requisition.id.asc()
+                db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), else_=2),
+                Requisition.id.desc()
             ).first()
-            if req and rotation and req.rotation_id is None:
-                req.rotation_id = rotation.id
+            if req and rotation:
+                if req.status not in ('APROBADO', 'APROBADA'):
+                    # Re-vincular requisición borrador a la rotación activa vigente
+                    req.rotation_id = rotation.id
+                elif req.rotation_id is None:
+                    req.rotation_id = rotation.id
 
         if req and req.status in ('APROBADO', 'APROBADA'):
             # Preserve approved/frozen requisition so purchase forecast is never overwritten!
@@ -894,7 +916,7 @@ class RequisitionService:
         week = (week or '').strip()
         all_rotations = Rotation.query.filter(
             Rotation.week == week,
-            Rotation.status != 'ELIMINADA'
+            ~Rotation.status.in_(['ELIMINADA', 'NO_EJECUTADA', 'CANCELADA'])
         ).order_by(
             db.case((Rotation.status == 'APROBADA', 1), else_=2),
             Rotation.version.desc()
@@ -911,6 +933,9 @@ class RequisitionService:
                 db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), else_=2),
                 Requisition.id.desc()
             ).first()
+            # Proteger contra requisición heredada de otra semana/rotación eliminada
+            if req and rotation and req.rotation_id and req.rotation_id != rotation.id and req.status not in ('APROBADO', 'APROBADA'):
+                req = None
 
         if not req and rotation:
             req = cls.generate_or_update_forecast(rotation.id)
@@ -1064,62 +1089,76 @@ class RequisitionService:
         for c, qty in ext_exec.get('PRESIEMBRA', {}).items():
             presiembra_by_code[c] = presiembra_by_code.get(c, 0.0) + qty
 
-        # 3. Planned details from Rotation Rounds (exact amounts per crop for unexecuted rounds)
+        # 3. Planned details from active Rotation Rounds (respetando Mesa de Calibración editada)
         planned_details_by_code = {}
-        if all_rotations:
-            for rot in all_rotations:
-                for r in rot.rounds:
-                    try:
-                        calc = CalculationEngine.calculate_round(r)
-                        segs = calc.get('segments', [])
-                    except Exception:
-                        segs = []
+        if rotation:
+            rev_by_round = {}
+            if rotation.review_data_by_round_json:
+                try:
+                    rev_by_round = json.loads(rotation.review_data_by_round_json) or {}
+                except Exception:
+                    rev_by_round = {}
+            draft_review_segs = None
+            if not rev_by_round and rotation.review_data_json:
+                try:
+                    draft_review_segs = json.loads(rotation.review_data_json)
+                except Exception:
+                    draft_review_segs = None
 
-                    round_crop_map = {}
-                    for seg in segs:
-                        crop_name = (seg.get('crop_name') or 'General').strip()
-                        std_beds = float(seg.get('standard_beds') or 0.0)
-                        tot_liters = float(seg.get('total_liters') or 0.0)
-                        for pd_item in seg.get('products_detail', []):
-                            p_code = _norm_code(pd_item.get('product_code'))
-                            if not p_code:
-                                continue
-                            if r.round_number in executed_rounds_by_code.get(p_code, set()):
-                                continue
-                            u = pd_item.get('dose_unit') or 'CC'
-                            key = (p_code, crop_name)
-                            if key not in round_crop_map:
-                                round_crop_map[key] = {'beds': 0.0, 'liters': 0.0, 'amount': 0.0, 'unit': u}
-                            round_crop_map[key]['beds'] += std_beds
-                            round_crop_map[key]['liters'] += tot_liters
-                            round_crop_map[key]['amount'] += float(pd_item.get('product_amount') or 0.0)
+            for r in rotation.rounds:
+                custom_segs = rev_by_round.get(str(r.id)) if rev_by_round else draft_review_segs
+                try:
+                    calc = CalculationEngine.calculate_round(r, custom_review_segments=custom_segs)
+                    segs = calc.get('segments', [])
+                except Exception:
+                    segs = []
 
-                    if round_crop_map:
-                        for (p_code, crop_name), info in round_crop_map.items():
-                            planned_details_by_code.setdefault(p_code, []).append({
-                                'module': f"Planificación Fumigación (Pendiente Vuelta {r.round_number})",
-                                'program': f"Vuelta {r.round_number} ({r.scheduled_day or 'Programado'})",
-                                'crop_name': crop_name,
-                                'beds': round(info['beds'], 2) if info['beds'] else None,
-                                'liters': round(info['liters'], 1) if info['liters'] else None,
-                                'amount': round_product_amount(info['amount'], info['unit']),
-                                'unit': info['unit']
-                            })
-                    else:
-                        # Fallback si el cálculo no arrojó segmentos (ej. sin camas asignadas aún)
-                        seen_fb = set()
-                        for it in r.items:
-                            p = it.product
-                            p_code = _norm_code(p.code if p else '')
-                            if not p_code or r.round_number in executed_rounds_by_code.get(p_code, set()):
-                                continue
-                            crop_name = (it.crop_name or 'General').strip()
-                            fb_key = (p_code, crop_name.upper())
-                            if fb_key in seen_fb:
-                                continue
-                            seen_fb.add(fb_key)
-                            u = it.dose_unit or (p.unit if p else 'CC')
-                            f_amt = forecast_by_code[p_code]['quantity_forecast'] if p_code in forecast_by_code else 0.0
+                round_crop_map = {}
+                for seg in segs:
+                    crop_name = (seg.get('crop_name') or 'General').strip()
+                    std_beds = float(seg.get('standard_beds') or 0.0)
+                    tot_liters = float(seg.get('total_liters') or 0.0)
+                    for pd_item in seg.get('products_detail', []):
+                        p_code = _norm_code(pd_item.get('product_code'))
+                        if not p_code:
+                            continue
+                        if r.round_number in executed_rounds_by_code.get(p_code, set()):
+                            continue
+                        u = pd_item.get('dose_unit') or 'CC'
+                        key = (p_code, crop_name)
+                        if key not in round_crop_map:
+                            round_crop_map[key] = {'beds': 0.0, 'liters': 0.0, 'amount': 0.0, 'unit': u}
+                        round_crop_map[key]['beds'] += std_beds
+                        round_crop_map[key]['liters'] += tot_liters
+                        round_crop_map[key]['amount'] += float(pd_item.get('product_amount') or 0.0)
+
+                if round_crop_map:
+                    for (p_code, crop_name), info in round_crop_map.items():
+                        planned_details_by_code.setdefault(p_code, []).append({
+                            'module': f"Planificación Fumigación (Pendiente Vuelta {r.round_number})",
+                            'program': f"Vuelta {r.round_number} ({r.scheduled_day or 'Programado'})",
+                            'crop_name': crop_name,
+                            'beds': round(info['beds'], 2) if info['beds'] else None,
+                            'liters': round(info['liters'], 1) if info['liters'] else None,
+                            'amount': round_product_amount(info['amount'], info['unit']),
+                            'unit': info['unit']
+                        })
+                else:
+                    # Fallback solo si la vuelta no tiene segmentos proyectados aún
+                    seen_fb = set()
+                    for it in r.items:
+                        p = it.product
+                        p_code = _norm_code(p.code if p else '')
+                        if not p_code or r.round_number in executed_rounds_by_code.get(p_code, set()):
+                            continue
+                        crop_name = (it.crop_name or 'General').strip()
+                        fb_key = (p_code, crop_name.upper())
+                        if fb_key in seen_fb:
+                            continue
+                        seen_fb.add(fb_key)
+                        u = it.dose_unit or (p.unit if p else 'CC')
+                        f_amt = forecast_by_code[p_code]['quantity_forecast'] if p_code in forecast_by_code else 0.0
+                        if f_amt > 0:
                             planned_details_by_code.setdefault(p_code, []).append({
                                 'module': f"Planificación Fumigación (Pendiente Vuelta {r.round_number})",
                                 'program': f"Vuelta {r.round_number} ({r.scheduled_day or 'Programado'})",
@@ -1254,17 +1293,16 @@ class RequisitionService:
                 purchase_extra_details_by_code.get(code, [])
             )
 
-            # Garantía absoluta: si el producto tiene cantidad comprada/proyectada pero no encontró detalle
-            # (ej. producto aprobado en una rotación anterior luego modificada o retirada, como AVISO),
-            # siempre mostramos su origen de la Orden de Compra para que el botón [+] SIEMPRE esté disponible.
+            # Garantía de trazabilidad: si un producto quedó congelado en una Orden APROBADA pero luego fue
+            # retirado o cambiado en los programas actuales, indicarlo explícitamente con su ID de orden.
             if not details_list and qty_forecast > 0:
-                req_title = (req.title if req and req.title else f"Orden de Compra Semana {week}")
+                req_id_txt = f"Req #{req.id}" if req else "Proyectado"
                 req_status = (req.status if req else 'PROYECTADO')
                 notes_txt = f" • {f_item.notes}" if (f_item and getattr(f_item, 'notes', None)) else ""
-                pest_txt = (f_item.pest if (f_item and f_item.pest) else (prod.pest if prod and prod.pest else 'Pedido Inicial / Rotación Original'))
+                pest_txt = (f_item.pest if (f_item and f_item.pest) else (prod.pest if prod and prod.pest else 'Producto retirado de rotación actual'))
                 details_list.append({
-                    'module': 'Orden de Compra (Requisición)',
-                    'program': f"{req_title} ({req_status}){notes_txt}",
+                    'module': 'Orden Congelada (No en programas actuales)' if req_status in ('APROBADO', 'APROBADA') else 'Orden de Compra (Requisición)',
+                    'program': f"{req_id_txt} ({req_status}){notes_txt}",
                     'crop_name': pest_txt,
                     'beds': None,
                     'liters': None,
