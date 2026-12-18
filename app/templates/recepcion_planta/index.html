@@ -7467,7 +7467,7 @@
                     </div>
 
                     <!-- SECCIÓN 2: DETALLE DE PRODUCTOS Y VARIEDADES DE LA FACTURA -->
-                    <div class="rep-section">
+                    <div class="rep-section rep-detail-section">
                         <div class="rep-section-title">
                             <span>📋 Detalle por Producto y Variedad · ${pmsAlcanceTexto || 'Semana ' + (semanaGuia || 'Actual')}</span>
                             <span style="font-size: 11px; font-weight: 600; color: #475569; text-transform: none;">
@@ -7824,7 +7824,8 @@
     .rep-vbar-fill { height: 100%; border-radius: 999px; min-width: 3px; }
     .rep-vbar-meta-line { position: absolute; left: 86.6%; top: 0; bottom: 0; width: 1.5px; background: rgba(15, 23, 42, 0.35) !important; }
     .rep-vbar-axis { display: flex; justify-content: space-between; font-size: 9px; font-weight: 700; color: #64748B; margin-top: 7px; padding-top: 4px; border-top: 1px dashed #CBD5E1; }
-    .rep-pm-block { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; width: 100%; overflow: visible !important; }
+    .rep-detail-section { break-before: page; page-break-before: always; }
+    .rep-pm-block { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; width: 100%; overflow: visible !important; break-inside: avoid; page-break-inside: avoid; }
     .rep-var-card { break-inside: avoid; page-break-inside: avoid; overflow-wrap: anywhere; }
     .rep-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
     .rep-photo-section { break-before: page; page-break-before: always; border: none !important; padding: 0 !important; margin-top: 0 !important; }
