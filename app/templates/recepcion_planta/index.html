@@ -7166,20 +7166,13 @@
             const totalVarsInforme = recs.reduce((a, r) => a + (r.variedades ? r.variedades.length : 0), 0);
 
             // =========================================================================
-            // AGREGACIÓN SEMANAL (Todas las recepciones calificadas de la(s) semana(s) + alcance actual)
+            // AGREGACIÓN DEL REPORTE (Estrictamente sobre las recepciones del alcance `recs`)
+            // Garantiza que al abrir un Producto Maestro (ej. SOLIDAGO) o un consolidado filtrado
+            // nunca se mezclen variedades ni defectos de otros productos.
             // =========================================================================
             const recsMapSem = new Map();
-            if (!esMultiSemana) {
-                (historialRecepciones || []).forEach(r => {
-                    if (String(r.semana || "").trim() === semanaGuia && esEstadoCalificado(r.estado_flujo)) {
-                        recsMapSem.set(r.id || `${r.numero_factura}-${r.producto_maestro}`, r);
-                    }
-                });
-            }
             recs.forEach(r => {
-                if (esMultiSemana || !r.semana || String(r.semana).trim() === semanaGuia) {
-                    recsMapSem.set(r.id || `${r.numero_factura}-${r.producto_maestro}`, r);
-                }
+                recsMapSem.set(r.id || `${r.numero_factura}-${r.producto_maestro}`, r);
             });
             const recsSemana = Array.from(recsMapSem.values());
 
@@ -12912,8 +12905,9 @@ ${clon.outerHTML}
                 return true;
             });
 
-            // Si no eligieron semana específica ("Todas"), abrir la semana más reciente calificada (y dentro del modal puede saltar a Sem 2649 o cualquiera)
-            if (semSet.size === 0 && candidatas.length > 0) {
+            // Si no eligieron ningún filtro específico, abrir la semana más reciente calificada para no saturar el PDF
+            const hayOtroFiltro = fecSet.size > 0 || facSet.size > 0 || pmSet.size > 0 || varSet.size > 0;
+            if (semSet.size === 0 && !hayOtroFiltro && candidatas.length > 0) {
                 const sems = Array.from(new Set(candidatas.map(r => String(r.semana || "").trim()).filter(Boolean))).sort().reverse();
                 if (sems.length > 1) {
                     candidatas = candidatas.filter(r => String(r.semana || "").trim() === sems[0]);
