@@ -2549,8 +2549,8 @@
                     <!-- FILA SUPERIOR POWER BI: ANILLOS (DONA) + CALIDAD % POR PRODUCTO MAESTRO -->
                     <div class="dash-rep-analytics-grid" style="margin-top: 0; margin-bottom: 12px;">
                         <div class="rep-chart-box" style="background: #FFFFFF;">
-                            <div class="rep-chart-title">🎯 Distribución de Calidad por Volumen de Plantas</div>
-                            <div class="rep-chart-sub">Proporción real de plantas recibidas en estado Óptimo, Regular y Grave</div>
+                            <div class="rep-chart-title">🎯 Distribución de Evaluaciones (Bueno / Regular / Malo)</div>
+                            <div class="rep-chart-sub">Centro: % global de plantas con daño vs muestra · Segmentos: conteo de parámetros evaluados</div>
                             <div class="dash-donut-layout" id="wrap-dash-dona">
                                 <div class="dash-donut-wrap">
                                     <canvas id="dash-canvas-dona"></canvas>
@@ -6834,18 +6834,19 @@
             `;
         }
 
-        function _renderDonaSvgVector(distVol, calidadCentro) {
+        function _renderDonaSvgVector(distVol, pctDanoCentro) {
             const opt = Number(distVol?.optimo) || 0;
             const reg = Number(distVol?.regular) || 0;
             const grv = Number(distVol?.grave) || 0;
             const tot = opt + reg + grv;
             if (tot <= 0) {
-                return `<div style="font-size: 12px; color: #64748B; padding: 8px 0;">Sin volumen calificado.</div>`;
+                return `<div style="font-size: 12px; color: #64748B; padding: 8px 0;">Sin parámetros evaluados.</div>`;
             }
             const pctOpt = (opt / tot) * 100;
             const pctReg = (reg / tot) * 100;
             const pctGrv = (grv / tot) * 100;
-            const sem = _colorSemaforoCalidad(calidadCentro);
+            const pctDano = Math.max(0, Number(pctDanoCentro) || 0);
+            const colDano = pctDano <= 5 ? "#065F46" : (pctDano <= 15 ? "#92400E" : "#991B1B");
 
             const r = 42;
             const circ = 2 * Math.PI * r;
@@ -6860,21 +6861,21 @@
                         ${lenOpt > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#10B981" stroke-width="16" stroke-dasharray="${lenOpt.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="0" transform="rotate(-90 60 60)"></circle>` : ''}
                         ${lenReg > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#F59E0B" stroke-width="16" stroke-dasharray="${lenReg.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="-${lenOpt.toFixed(2)}" transform="rotate(-90 60 60)"></circle>` : ''}
                         ${lenGrv > 0 ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#EF4444" stroke-width="16" stroke-dasharray="${lenGrv.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="-${(lenOpt + lenReg).toFixed(2)}" transform="rotate(-90 60 60)"></circle>` : ''}
-                        <text x="60" y="57" text-anchor="middle" font-size="16" font-weight="900" fill="${sem.dark}">${Number(calidadCentro).toFixed(1)}%</text>
-                        <text x="60" y="71" text-anchor="middle" font-size="8.5" font-weight="800" fill="#64748B">${sem.label}</text>
+                        <text x="60" y="57" text-anchor="middle" font-size="16" font-weight="900" fill="${colDano}">${pctDano.toFixed(1)}%</text>
+                        <text x="60" y="71" text-anchor="middle" font-size="8.2" font-weight="800" fill="#64748B">DAÑO GLOBAL</text>
                     </svg>
                     <div style="flex: 1; min-width: 155px; display: flex; flex-direction: column; gap: 5px; font-size: 11px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:4px 8px;">
-                            <span style="font-weight:700; color:#065F46;">🟢 Óptimo (≥86.7%)</span>
-                            <span style="font-weight:900; color:#065F46;">${pctOpt.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(opt).toLocaleString()})</span></span>
+                            <span style="font-weight:700; color:#065F46;">🟢 Bueno (3 pts)</span>
+                            <span style="font-weight:900; color:#065F46;">${pctOpt.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(opt)} eval.)</span></span>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:4px 8px;">
-                            <span style="font-weight:700; color:#92400E;">🟡 Regular (61.7–86.6%)</span>
-                            <span style="font-weight:900; color:#92400E;">${pctReg.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(reg).toLocaleString()})</span></span>
+                            <span style="font-weight:700; color:#92400E;">🟡 Regular (2 pts)</span>
+                            <span style="font-weight:900; color:#92400E;">${pctReg.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(reg)} eval.)</span></span>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:4px 8px;">
-                            <span style="font-weight:700; color:#991B1B;">🔴 Grave (&lt;61.7%)</span>
-                            <span style="font-weight:900; color:#991B1B;">${pctGrv.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(grv).toLocaleString()})</span></span>
+                            <span style="font-weight:700; color:#991B1B;">🔴 Malo (1 pt)</span>
+                            <span style="font-weight:900; color:#991B1B;">${pctGrv.toFixed(1)}% <span style="font-weight:600; color:#64748B;">(${Math.round(grv)} eval.)</span></span>
                         </div>
                     </div>
                 </div>
@@ -6942,10 +6943,13 @@
 
                 const lblCorto = d.nombre.length > 14 ? d.nombre.slice(0, 13) + "…" : d.nombre;
                 const valLbl = usarPlantas ? `${val.toLocaleString()}` : `${val}`;
+                const dentroBarra = barH >= 18;
+                const valY = dentroBarra ? (by + barH / 2 + 3.5) : Math.max(padT + 9, by - 4);
+                const valFill = dentroBarra ? "#FFFFFF" : "#9A3412";
                 barsSvg += `
                     <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}"
-                          rx="4" fill="#F97316" fill-opacity="0.82" stroke="#EA580C" stroke-width="1.2"></rect>
-                    <text x="${cx.toFixed(1)}" y="${Math.max(padT + 9, by - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#9A3412">${valLbl}</text>
+                          rx="4" fill="#EA580C" fill-opacity="0.90" stroke="#C2410C" stroke-width="1.2"></rect>
+                    <text x="${cx.toFixed(1)}" y="${valY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="900" fill="${valFill}">${valLbl}</text>
                     <text x="${cx.toFixed(1)}" y="${(padT + plotH + 15).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#1E293B"
                           transform="rotate(-24 ${cx.toFixed(1)} ${(padT + plotH + 15).toFixed(1)})">${lblCorto.replace(/</g, '&lt;')}</text>
                 `;
@@ -7205,6 +7209,8 @@
             const recsSemana = Array.from(recsMapSem.values());
 
             let totalPlSem = 0;
+            let totalMuestSem = 0;
+            let totalPlAfSem = 0;
             let sumaPondSem = 0;
             const facsSemSet = new Set();
             const pmSemMap = {};
@@ -7224,14 +7230,11 @@
                     varsR.forEach(v => {
                         const vName = String(v.variedad || "SIN VARIEDAD").trim();
                         const vPl = Number(v.plantas_recibidas) || 0;
+                        const vMuest = Number(v.total_plantas_a_revisar) || 0;
                         const vPct = _calcularPctExactoVariedad(v);
                         totalPlSem += vPl;
+                        totalMuestSem += vMuest;
                         sumaPondSem += (vPct * vPl);
-
-                        const pesoVolV = vPl > 0 ? vPl : 1;
-                        if (vPct >= 86.6) distVolSem.optimo += pesoVolV;
-                        else if (vPct >= 61.6) distVolSem.regular += pesoVolV;
-                        else distVolSem.grave += pesoVolV;
 
                         pmSemMap[pmKey].plantas += vPl;
                         pmSemMap[pmKey].sumaPond += (vPct * vPl);
@@ -7263,6 +7266,11 @@
                                 paramSemMap[pName].sumPctAf += pctAfRaw;
                                 paramSemMap[pName].countAf += 1;
                             }
+
+                            if (pts === 3) distVolSem.optimo += 1;
+                            else if (pts === 2) distVolSem.regular += 1;
+                            else distVolSem.grave += 1;
+                            totalPlAfSem += plAf;
 
                             if (pts < 3 || plAf > 0) {
                                 if (!defSemMap[pName]) defSemMap[pName] = { nombre: pName, plantasAfectadas: 0, incidencias: 0 };
@@ -7347,7 +7355,10 @@
                 }
             }
 
-            const htmlGraficaDona = _renderDonaSvgVector(distVolSem, calidadSemana);
+            const pctDanoGlobalPdf = totalMuestSem > 0
+                ? (totalPlAfSem / totalMuestSem) * 100
+                : (totalMuestreadas > 0 ? (totalPlAfSem / totalMuestreadas) * 100 : 0);
+            const htmlGraficaDona = _renderDonaSvgVector(distVolSem, pctDanoGlobalPdf);
             const htmlGraficaRadar = _renderRadarSvgVector(
                 paramSemMap,
                 paramPrevSemMap,
@@ -11738,6 +11749,7 @@ ${clon.outerHTML}
             let totalPlantasFiltro = 0;
             let totalContenedoresFiltro = 0;
             let totalMuestreadasFiltro = 0;
+            let totalPlantasAfectadasFiltro = 0;
             let totalContMuestreadosFiltro = 0;
 
             // Agregadores para gráficas del Dashboard (Dona, Pareto, Radar, Heatmap, PM y Variedades)
@@ -11913,12 +11925,6 @@ ${clon.outerHTML}
                     const vPl = Number(v.plantas_recibidas) || 0;
                     const vPct = _calcularPctExactoVariedad(v);
 
-                    // Dona: distribución de volumen por semáforo
-                    const pesoVol = vPl > 0 ? vPl : 1;
-                    if (vPct >= 86.6) distVol.optimo += pesoVol;
-                    else if (vPct >= 61.6) distVol.regular += pesoVol;
-                    else distVol.grave += pesoVol;
-
                     if (!pmDashMap[pmKey]) pmDashMap[pmKey] = { nombre: pmKey, plantas: 0, sumaPond: 0, sumaSimple: 0, nItems: 0, variedades: new Set() };
                     pmDashMap[pmKey].plantas += vPl;
                     pmDashMap[pmKey].sumaPond += (vPct * vPl);
@@ -11949,6 +11955,11 @@ ${clon.outerHTML}
                         const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                         const pName = String(p.nombre || "Parámetro").trim();
                         const vMuest = Number(v.total_plantas_a_revisar) || 0;
+
+                        if (pts === 3) distVol.optimo += 1;
+                        else if (pts === 2) distVol.regular += 1;
+                        else distVol.grave += 1;
+                        totalPlantasAfectadasFiltro += plAf;
 
                         // Radar: % real de afectación por parámetro (cuadra con el reporte PDF)
                         if (!paramDashMap[pName]) paramDashMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
@@ -12329,20 +12340,25 @@ ${clon.outerHTML}
                 const pctReg = (distVol.regular / totalVolDist) * 100;
                 const pctGrv = (distVol.grave / totalVolDist) * 100;
 
+                const pctDanoGlobal = totalMuestreadasFiltro > 0
+                    ? (totalPlantasAfectadasFiltro / totalMuestreadasFiltro) * 100
+                    : 0;
+                const colDano = pctDanoGlobal <= 5 ? "#065F46" : (pctDanoGlobal <= 15 ? "#92400E" : "#991B1B");
+
                 const cVal = document.getElementById("dash-dona-center-val");
                 const cLbl = document.getElementById("dash-dona-center-lbl");
                 if (cVal) {
-                    cVal.textContent = `${promPctGlobal.toFixed(1)}%`;
-                    cVal.style.color = semGlobal.dark;
+                    cVal.textContent = `${pctDanoGlobal.toFixed(1)}%`;
+                    cVal.style.color = colDano;
                 }
-                if (cLbl) cLbl.textContent = semGlobal.label;
+                if (cLbl) cLbl.textContent = "DAÑO GLOBAL";
 
                 const legEl = document.getElementById("dash-dona-legend");
                 if (legEl) {
                     legEl.innerHTML = [
-                        { dot: "#10B981", lbl: "🟢 Óptimo (≥ 86.7%)", pct: pctOpt, pl: distVol.optimo, color: "#065F46" },
-                        { dot: "#F59E0B", lbl: "🟡 Regular (61.7–86.6%)", pct: pctReg, pl: distVol.regular, color: "#92400E" },
-                        { dot: "#EF4444", lbl: "🔴 Grave (< 61.7%)", pct: pctGrv, pl: distVol.grave, color: "#991B1B" },
+                        { dot: "#10B981", lbl: "🟢 Bueno (3 pts)", pct: pctOpt, pl: distVol.optimo, color: "#065F46" },
+                        { dot: "#F59E0B", lbl: "🟡 Regular (2 pts)", pct: pctReg, pl: distVol.regular, color: "#92400E" },
+                        { dot: "#EF4444", lbl: "🔴 Malo (1 pt)", pct: pctGrv, pl: distVol.grave, color: "#991B1B" },
                     ].map(it => `
                         <div class="dash-donut-leg-row">
                             <div style="display:flex; align-items:center; gap:6px; font-weight:700; color:#1E293B;">
@@ -12350,7 +12366,7 @@ ${clon.outerHTML}
                             </div>
                             <div style="text-align:right;">
                                 <div class="tabular" style="font-weight:900; color:${it.color};">${it.pct.toFixed(1)}%</div>
-                                <div style="font-size:10.5px; color:#64748B; font-weight:600;">${Math.round(it.pl).toLocaleString()} pl</div>
+                                <div style="font-size:10.5px; color:#64748B; font-weight:600;">${Math.round(it.pl).toLocaleString()} eval.</div>
                             </div>
                         </div>
                     `).join("");
@@ -12361,7 +12377,7 @@ ${clon.outerHTML}
                     window.DASH_REP_CHARTS.dona = new Chart(ctxDona, {
                         type: "doughnut",
                         data: {
-                            labels: ["Óptimo (≥ 86.7%)", "Regular (61.7–86.6%)", "Grave (< 61.7%)"],
+                            labels: ["Bueno (3 pts)", "Regular (2 pts)", "Malo (1 pt)"],
                             datasets: [{
                                 data: [distVol.optimo, distVol.regular, distVol.grave],
                                 backgroundColor: ["#10B981", "#F59E0B", "#EF4444"],
@@ -12381,7 +12397,7 @@ ${clon.outerHTML}
                                         label: (ctx) => {
                                             const v = Number(ctx.parsed || 0);
                                             const p = totalVolDist > 0 ? ((v / totalVolDist) * 100).toFixed(1) : "0.0";
-                                            return ` ${ctx.label}: ${p}% (${Math.round(v).toLocaleString()} pl)`;
+                                            return ` ${ctx.label}: ${p}% (${Math.round(v).toLocaleString()} eval.)`;
                                         },
                                     },
                                 },
