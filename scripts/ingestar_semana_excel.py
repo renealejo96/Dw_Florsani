@@ -24,16 +24,14 @@ import numpy as np
 from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
 
-# Cargar variables de entorno del proyecto
+# Cargar variables de entorno del proyecto (sin fallar al importar si el ERP inyecta engine=db.engine)
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env.production')
 load_dotenv(BASE_DIR / '.env')
 
-DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+DATABASE_URL = (os.environ.get('DATABASE_URL') or os.environ.get('SQLALCHEMY_DATABASE_URI') or '').strip()
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
-
-if not DATABASE_URL:
-    raise ValueError("ERROR: DATABASE_URL no encontrada en el archivo .env")
 
 
 def normalizar_encabezado(col: str) -> str:
@@ -45,7 +43,7 @@ def normalizar_encabezado(col: str) -> str:
     return re.sub(r'_+', '_', col).strip('_')
 
 
-def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: bool = True, engine=None):
+def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: bool = True, engine=None, sheet_name: str = "DATOS", header_row: int = 4):
     if not os.path.exists(excel_path):
         # Intentar en subcarpeta 'estados de cultivo'
         alt_path = os.path.join(BASE_DIR, "estados de cultivo", os.path.basename(excel_path))
@@ -80,11 +78,16 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
     print(f"  • Semana detectada: {semana_iso_str} (semana_campo: {semana_campo_val})")
 
     if engine is None:
+        if not DATABASE_URL:
+            raise ValueError("ERROR: DATABASE_URL no encontrada en el entorno.")
         engine = create_engine(DATABASE_URL)
 
-    # 1. Leer Excel (Hoja DATOS, encabezado fila 5)
-    print("  • Leyendo hoja DATOS del archivo Excel...")
-    df_raw = pd.read_excel(excel_path, sheet_name="DATOS", header=4)
+    # 1. Leer Excel (Hoja indicada o DATOS, encabezado header_row)
+    print(f"  • Leyendo hoja {sheet_name} (fila {header_row}) del archivo Excel...")
+    try:
+        df_raw = pd.read_excel(excel_path, sheet_name=sheet_name, header=int(header_row))
+    except Exception:
+        df_raw = pd.read_excel(excel_path, sheet_name=0, header=int(header_row))
     df = df_raw.rename(columns={c: normalizar_encabezado(c) for c in df_raw.columns})
     df = df[df['blq'].notna() & df['num_cama'].notna()].copy()
 
@@ -403,6 +406,7 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
         'nuevas_siembras': n_siembras,
         'nuevas_podas': n_podas,
         'nuevas_tumbas': n_tumbas,
+        'semanas_corregidas': len(eventos_fix_sc),
         'nuevas_camas': len(camas_a_sincronizar),
         'semana_iso': semana_iso_str,
         'semana_campo': semana_campo_val

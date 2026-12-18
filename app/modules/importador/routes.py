@@ -236,16 +236,24 @@ def upload():
             if file_type in ('ESTADO_CULTIVO', 'ESTADO_CULTIVO_COMPRA'):
                 try:
                     from scripts.ingestar_semana_excel import ingestar_archivo
-                    ev_res = ingestar_archivo(upload_path, target_week=target_week, sync_crop_state=False, engine=db.engine)
+                    ev_res = ingestar_archivo(
+                        upload_path,
+                        target_week=target_week,
+                        sync_crop_state=False,
+                        engine=db.engine,
+                        sheet_name=sheet_name,
+                        header_row=header_row,
+                    )
+                    n_fix = ev_res.get('semanas_corregidas', 0)
+                    fix_txt = f", {n_fix} sem. corregidas" if n_fix else ""
                     ev_msg = (
-                        f" (TPSR: +{ev_res.get('nuevos_eventos', 0)} eventos nuevos "
-                        f"[{ev_res.get('nuevas_siembras', 0)} siembras, "
-                        f"{ev_res.get('nuevas_podas', 0)} podas, "
-                        f"{ev_res.get('nuevas_tumbas', 0)} tumbas] "
-                        f"de {ev_res.get('nuevas_camas', 0)} camas)"
+                        f" · Nuevos en TPSR: +{ev_res.get('nuevas_siembras', 0)} siembras nuevas, "
+                        f"+{ev_res.get('nuevas_podas', 0)} podas nuevas, "
+                        f"+{ev_res.get('nuevas_tumbas', 0)} tumbas{fix_txt}"
                     )
                 except Exception as e_ing:
                     print(f"[WARN] Error sincronizando eventos TPSR desde importador: {e_ing}")
+                    ev_msg = f" (⚠️ Aviso TPSR: {str(e_ing)[:140]})"
 
                 try:
                     from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache
@@ -445,16 +453,24 @@ def commit_preview():
         if file_type in ('ESTADO_CULTIVO', 'ESTADO_CULTIVO_COMPRA'):
             try:
                 from scripts.ingestar_semana_excel import ingestar_archivo
-                ev_res = ingestar_archivo(upload_path, target_week=target_week, sync_crop_state=False, engine=db.engine)
+                ev_res = ingestar_archivo(
+                    upload_path,
+                    target_week=target_week,
+                    sync_crop_state=False,
+                    engine=db.engine,
+                    sheet_name=sheet_name,
+                    header_row=header_row,
+                )
+                n_fix = ev_res.get('semanas_corregidas', 0)
+                fix_txt = f", {n_fix} sem. corregidas" if n_fix else ""
                 ev_msg = (
-                    f" (TPSR: +{ev_res.get('nuevos_eventos', 0)} eventos nuevos "
-                    f"[{ev_res.get('nuevas_siembras', 0)} siembras, "
-                    f"{ev_res.get('nuevas_podas', 0)} podas, "
-                    f"{ev_res.get('nuevas_tumbas', 0)} tumbas] "
-                    f"de {ev_res.get('nuevas_camas', 0)} camas)"
+                    f" · Nuevos en TPSR: +{ev_res.get('nuevas_siembras', 0)} siembras nuevas, "
+                    f"+{ev_res.get('nuevas_podas', 0)} podas nuevas, "
+                    f"+{ev_res.get('nuevas_tumbas', 0)} tumbas{fix_txt}"
                 )
             except Exception as e_ing:
                 print(f"[WARN] Error sincronizando eventos TPSR desde importador preview: {e_ing}")
+                ev_msg = f" (⚠️ Aviso TPSR: {str(e_ing)[:140]})"
 
             try:
                 from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache
