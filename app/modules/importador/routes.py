@@ -253,7 +253,8 @@ def upload():
                     )
                 except Exception as e_ing:
                     print(f"[WARN] Error sincronizando eventos TPSR desde importador: {e_ing}")
-                    ev_msg = f" (⚠️ Aviso TPSR: {str(e_ing)[:140]})"
+                    orig_err = getattr(e_ing, 'orig', e_ing)
+                    ev_msg = f" (⚠️ Aviso TPSR: {str(orig_err)[:220]})"
 
                 try:
                     from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache
@@ -470,7 +471,8 @@ def commit_preview():
                 )
             except Exception as e_ing:
                 print(f"[WARN] Error sincronizando eventos TPSR desde importador preview: {e_ing}")
-                ev_msg = f" (⚠️ Aviso TPSR: {str(e_ing)[:140]})"
+                orig_err = getattr(e_ing, 'orig', e_ing)
+                ev_msg = f" (⚠️ Aviso TPSR: {str(orig_err)[:220]})"
 
             try:
                 from app.shared.censo_sync import reconciliar_censo_vigente, invalidate_mrt_cache

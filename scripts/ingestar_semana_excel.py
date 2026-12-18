@@ -179,20 +179,20 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
 
         # Mantener métricas físicas de la cama sincronizadas con el archivo (particiones, cama estándar, metros)
         camas_a_sincronizar[id_cama] = {
-            'id_cama': id_cama,
-            'codigo_bloque': cod_bloque,
+            'id_cama': str(id_cama)[:50],
+            'codigo_bloque': str(cod_bloque)[:20],
             'id_finca': 1,
-            'blq': row['blq_clean'],
-            'sufijo': row['sufijo_clean'],
-            'num_cama': row['num_cama_int'],
+            'blq': str(row['blq_clean'])[:10],
+            'sufijo': str(row['sufijo_clean'])[:10],
+            'num_cama': int(row['num_cama_int']),
             'cama_estandar': float(pd.to_numeric(row.get('cama_estandar', 1.0), errors='coerce') or 1.0),
             'metros_netos': float(pd.to_numeric(row.get('metros_netos', 30.0), errors='coerce') or 30.0),
             'metros_brutos': float(pd.to_numeric(row.get('metros_brutos', 30.0), errors='coerce') or 30.0),
             'ha': float(pd.to_numeric(row.get('ha', 0.0), errors='coerce') or 0.0),
-            'zona': str(row.get('zona', 'SIN ZONA')).strip(),
-            'tecnico_de_riego': str(row.get('tecnico_de_riego', 'C1')).strip(),
-            'area_producto_comercial': area_prod_val,
-            'variedad_comercial': var_val
+            'zona': str(row.get('zona', 'SIN ZONA')).strip()[:50],
+            'tecnico_de_riego': str(row.get('tecnico_de_riego', 'C1')).strip()[:50],
+            'area_producto_comercial': str(area_prod_val)[:60],
+            'variedad_comercial': str(var_val)[:60]
         }
 
         # 1. SIEMBRA
@@ -204,19 +204,19 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
             if key_s not in existing_set:
                 existing_set.add(key_s)
                 nuevos_eventos.append({
-                    'id_cama': id_cama,
-                    'codigo_bloque': cod_bloque,
+                    'id_cama': str(id_cama)[:50],
+                    'codigo_bloque': str(cod_bloque)[:20],
                     'fecha_evento': f_siem_date,
-                    'semana_campo': sc_siem,
+                    'semana_campo': int(sc_siem),
                     'tipo_evento': 'SIEMBRA',
                     'num_poda': 0,
-                    'producto_maestro': prod_maestro,
-                    'variedad': variedad,
-                    'origen_evento': filename,
+                    'producto_maestro': str(prod_maestro)[:100],
+                    'variedad': str(variedad)[:100],
+                    'origen_evento': str(filename)[:100],
                     'estado_evento': 'ACTIVO'
                 })
             elif existing_sc_map.get(key_s) != sc_siem:
-                eventos_fix_sc.append({'ic': id_cama, 'te': 'SIEMBRA', 'fe': f_siem_date, 'np': 0, 'sc': sc_siem})
+                eventos_fix_sc.append({'ic': str(id_cama)[:50], 'te': 'SIEMBRA', 'fe': f_siem_date, 'np': 0, 'sc': int(sc_siem)})
 
         # 2. PODA
         if pd.notnull(f_poda) and ('PODA' in actividad or (not is_empty_or_tumba and pd.notnull(f_siem) and f_poda > f_siem)):
@@ -230,19 +230,19 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
             if key_p not in existing_set:
                 existing_set.add(key_p)
                 nuevos_eventos.append({
-                    'id_cama': id_cama,
-                    'codigo_bloque': cod_bloque,
+                    'id_cama': str(id_cama)[:50],
+                    'codigo_bloque': str(cod_bloque)[:20],
                     'fecha_evento': f_poda_date,
-                    'semana_campo': sc_poda,
+                    'semana_campo': int(sc_poda),
                     'tipo_evento': 'PODA',
-                    'num_poda': poda_num_val,
-                    'producto_maestro': prod_maestro,
-                    'variedad': variedad,
-                    'origen_evento': filename,
+                    'num_poda': int(poda_num_val),
+                    'producto_maestro': str(prod_maestro)[:100],
+                    'variedad': str(variedad)[:100],
+                    'origen_evento': str(filename)[:100],
                     'estado_evento': 'ACTIVO'
                 })
             elif existing_sc_map.get(key_p) != sc_poda:
-                eventos_fix_sc.append({'ic': id_cama, 'te': 'PODA', 'fe': f_poda_date, 'np': poda_num_val, 'sc': sc_poda})
+                eventos_fix_sc.append({'ic': str(id_cama)[:50], 'te': 'PODA', 'fe': f_poda_date, 'np': int(poda_num_val), 'sc': int(sc_poda)})
 
         # 3. TUMBA (Transición a VACIO respecto al estado previo en TPSR)
         estado_anterior = (estado_previo_camas.get(id_cama) or '').upper()
@@ -255,15 +255,15 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
             if key_t not in existing_set:
                 existing_set.add(key_t)
                 nuevos_eventos.append({
-                    'id_cama': id_cama,
-                    'codigo_bloque': cod_bloque,
+                    'id_cama': str(id_cama)[:50],
+                    'codigo_bloque': str(cod_bloque)[:20],
                     'fecha_evento': fecha_semana,
-                    'semana_campo': semana_campo_val,
+                    'semana_campo': int(semana_campo_val),
                     'tipo_evento': 'TUMBA',
-                    'num_poda': None,
+                    'num_poda': 0,
                     'producto_maestro': 'VACIO',
                     'variedad': 'ERRADICADO',
-                    'origen_evento': f"Transición a VACIO en {filename}",
+                    'origen_evento': f"Transición a VACIO en {filename}"[:100],
                     'estado_evento': 'ACTIVO'
                 })
 
@@ -283,24 +283,24 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                         existing_set.add(key_t)
                         b_cod = c_id.split('-')[0] if '-' in c_id else c_id
                         nuevos_eventos.append({
-                            'id_cama': c_id,
-                            'codigo_bloque': b_cod,
+                            'id_cama': str(c_id)[:50],
+                            'codigo_bloque': str(b_cod)[:20],
                             'fecha_evento': fecha_semana,
-                            'semana_campo': semana_campo_val,
+                            'semana_campo': int(semana_campo_val),
                             'tipo_evento': 'TUMBA',
-                            'num_poda': None,
+                            'num_poda': 0,
                             'producto_maestro': 'VACIO',
                             'variedad': 'ERRADICADO',
-                            'origen_evento': f"Bloque/Cama omitida (TUMBA) en {filename}",
+                            'origen_evento': f"Bloque/Cama omitida (TUMBA) en {filename}"[:100],
                             'estado_evento': 'ACTIVO'
                         })
                         # Asegurar que dim_camas también se actualice a VACIO
                         camas_a_sincronizar[c_id] = {
-                            'id_cama': c_id,
-                            'codigo_bloque': b_cod,
+                            'id_cama': str(c_id)[:50],
+                            'codigo_bloque': str(b_cod)[:20],
                             'id_finca': 1,
-                            'blq': b_cod.rstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
-                            'sufijo': b_cod[len(b_cod.rstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ')):] or 'A',
+                            'blq': str(b_cod.rstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))[:10],
+                            'sufijo': str(b_cod[len(b_cod.rstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ')):] or 'A')[:10],
                             'num_cama': int(re.findall(r'\d+', c_id.split('-')[-1])[0]) if re.findall(r'\d+', c_id.split('-')[-1]) else 1,
                             'cama_estandar': 1.0,
                             'metros_netos': 30.0,
@@ -357,15 +357,25 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
 
         if nuevos_eventos:
             print(f"  • Insertando {len(nuevos_eventos)} nuevos eventos en 'fact_eventos_cultivo'...")
-            df_new = pd.DataFrame(nuevos_eventos)
-            df_new.to_sql(
-                name="fact_eventos_cultivo",
-                con=conn,
-                if_exists="append",
-                index=False,
-                method="multi",
-                chunksize=1000
-            )
+            conn.execute(text("""
+                INSERT INTO fact_eventos_cultivo (
+                    id_cama, codigo_bloque, fecha_evento, semana_campo,
+                    tipo_evento, num_poda, producto_maestro, variedad,
+                    origen_evento, estado_evento
+                ) VALUES (
+                    :id_cama, :codigo_bloque, :fecha_evento, :semana_campo,
+                    :tipo_evento, :num_poda, :producto_maestro, :variedad,
+                    :origen_evento, :estado_evento
+                )
+                ON CONFLICT (id_cama, tipo_evento, fecha_evento, num_poda) DO UPDATE SET
+                    semana_campo = EXCLUDED.semana_campo,
+                    producto_maestro = EXCLUDED.producto_maestro,
+                    variedad = EXCLUDED.variedad,
+                    origen_evento = EXCLUDED.origen_evento,
+                    estado_evento = 'ACTIVO',
+                    fecha_anulacion = NULL,
+                    motivo_anulacion = NULL;
+            """), nuevos_eventos)
             print("    [OK] Nuevos eventos guardados exitosamente.")
         else:
             print("  • No se detectaron eventos nuevos (todos ya constan en la base).")
