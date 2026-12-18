@@ -6986,6 +6986,8 @@
                 pctAf = (st.plAf / baseMuest) * 100;
             } else if (st.countAf > 0 && st.sumPctAf > 0) {
                 pctAf = st.sumPctAf / st.countAf;
+            } else if (st.count > 0 && st.sumPts < st.count * 3) {
+                return Number(((st.sumPts / (st.count * 3.0)) * 100).toFixed(1));
             }
             return Number(Math.max(0, Math.min(100, 100 - pctAf)).toFixed(1));
         }
@@ -7320,14 +7322,25 @@
                     paramPrevSemMap = {};
                     (historialRecepciones || []).forEach(r => {
                         if (String(r.semana || "").trim() !== semAnteriorRadar || !esEstadoCalificado(r.estado_flujo)) return;
+                        const rPm = String(r.producto_maestro || "").trim().toUpperCase();
+                        if (pmsAlcanceSet.size && !pmsAlcanceSet.has(rPm)) return;
                         (r.variedades || []).forEach(v => {
+                            const vMuest = Number(v.total_plantas_a_revisar) || 0;
                             (v.parametros || []).forEach(p => {
                                 const ptsRaw = parseInt(p.puntaje, 10);
                                 const pts = (ptsRaw >= 1 && ptsRaw <= 3) ? ptsRaw : 3;
+                                const plAf = parseInt(p.plantas_afectadas, 10) || 0;
+                                const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                                 const pName = String(p.nombre || "Parámetro").trim();
-                                if (!paramPrevSemMap[pName]) paramPrevSemMap[pName] = { sumPts: 0, count: 0 };
+                                if (!paramPrevSemMap[pName]) paramPrevSemMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
                                 paramPrevSemMap[pName].sumPts += pts;
                                 paramPrevSemMap[pName].count += 1;
+                                paramPrevSemMap[pName].plAf += plAf;
+                                paramPrevSemMap[pName].muestVar += vMuest;
+                                if (plAf > 0 || pctAfRaw > 0 || pts < 3) {
+                                    paramPrevSemMap[pName].sumPctAf += pctAfRaw;
+                                    paramPrevSemMap[pName].countAf += 1;
+                                }
                             });
                         });
                     });
@@ -11579,7 +11592,7 @@ ${clon.outerHTML}
                     <button type="button" style="border:none; background:transparent; cursor:pointer; font-size:14px; font-weight:800; color:#64748B;" onclick="cerrarPopoverMultiReportes()">✕</button>
                 </div>
                 <div class="rep-multi-pop-body">
-                    <input type="text" id="rep-pop-search" class="rep-multi-pop-search" placeholder="🔍 Buscar..." oninput="_filtrarChecklistMultiRep(this.value)">
+                    <input type="text" id="rep-pop-search" class="rep-multi-pop-search" placeholder="🔍 Buscar y presionar Enter..." oninput="_filtrarChecklistMultiRep(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); _aplicarBusquedaEnterMultiRep('${tipo}');}">
                     ${opts.length ? `
                     <label class="rep-multi-check-item" style="font-weight:800; color:#0369A1; border-bottom:1px solid #F1F5F9; margin-bottom:4px;">
                         <input type="checkbox" id="rep-chk-all" ${allChecked ? "checked" : ""} onchange="_toggleTodosMultiRep(this.checked)">
@@ -11608,6 +11621,18 @@ ${clon.outerHTML}
 
             const searchEl = document.getElementById("rep-pop-search");
             if (searchEl) setTimeout(() => searchEl.focus(), 20);
+        }
+
+        function _aplicarBusquedaEnterMultiRep(tipo) {
+            const term = String(document.getElementById("rep-pop-search")?.value || "").trim().toLowerCase();
+            if (term) {
+                document.querySelectorAll("#rep-pop-list .rep-multi-check-item").forEach(el => {
+                    const chk = el.querySelector(".rep-opt-chk");
+                    if (!chk) return;
+                    chk.checked = (el.style.display !== "none");
+                });
+            }
+            aplicarFiltroMultiReportes(tipo);
         }
 
         function _filtrarChecklistMultiRep(q) {
@@ -12496,9 +12521,27 @@ ${clon.outerHTML}
             }
 
             // =========================================================================
-            // 4. RADAR DE PERFIL DE CALIDAD POR PARÁMETRO (ACTUAL VS SEMANA ANTERIOR)
+            // 4. RADAR DE PERFIL DE CALIDAD REAL POR PARÁMETRO (ACTUAL VS SEMANA ANTERIOR)
             // =========================================================================
-            const paramNombresRadar = Object.keys(paramDashMap).sort();
+            const semsCalifHist = Object.keys(paramPorSemanaMap).sort();
+            let semRefActual = null;
+            let semCompAnterior = null;
+            if (semSet.size === 1) {
+                semRefActual = REP_FILTROS_MULTI.semana[0];
+                const pos = semsCalifHist.indexOf(semRefActual);
+                if (pos > 0) semCompAnterior = semsCalifHist[pos - 1];
+            } else if (semsCalifHist.length >= 2) {
+                semRefActual = semsCalifHist[semsCalifHist.length - 1];
+                semCompAnterior = semsCalifHist[semsCalifHist.length - 2];
+            }
+            const semPrevObj = (semCompAnterior && paramPorSemanaMap[semCompAnterior]) ? paramPorSemanaMap[semCompAnterior] : null;
+            const mapPrev = semPrevObj ? (semPrevObj.params || semPrevObj) : {};
+            const muestPrev = semPrevObj ? (Number(semPrevObj._muestreadas) || 0) : 0;
+
+            const paramNombresRadar = Array.from(new Set([
+                ...Object.keys(paramDashMap),
+                ...Object.keys(mapPrev || {}),
+            ])).sort();
             const wrapRadar = document.getElementById("wrap-dash-radar");
             const vacioRadar = document.getElementById("dash-radar-vacio");
             const subRadar = document.getElementById("dash-radar-sub");
@@ -12518,21 +12561,8 @@ ${clon.outerHTML}
 
                 const dataRadarActual = paramNombresRadar.map(pn => {
                     const st = paramDashMap[pn];
-                    return _calcCalidadRealParamRadar(st, totalMuestreadasFiltro);
+                    return st ? _calcCalidadRealParamRadar(st, totalMuestreadasFiltro) : 100;
                 });
-
-                // Determinar semana anterior para comparativo en el radar
-                const semsCalifHist = Object.keys(paramPorSemanaMap).sort();
-                let semRefActual = null;
-                let semCompAnterior = null;
-                if (semSet.size === 1) {
-                    semRefActual = REP_FILTROS_MULTI.semana[0];
-                    const pos = semsCalifHist.indexOf(semRefActual);
-                    if (pos > 0) semCompAnterior = semsCalifHist[pos - 1];
-                } else if (semsCalifHist.length >= 2) {
-                    semRefActual = semsCalifHist[semsCalifHist.length - 1];
-                    semCompAnterior = semsCalifHist[semsCalifHist.length - 2];
-                }
 
                 const radarDatasets = [{
                     label: semSet.size === 1 ? `Sem ${semRefActual}` : `${etiquetaPeriodoDash}`,
@@ -12544,10 +12574,7 @@ ${clon.outerHTML}
                     pointRadius: 3.5,
                 }];
 
-                if (semCompAnterior && paramPorSemanaMap[semCompAnterior]) {
-                    const semPrevObj = paramPorSemanaMap[semCompAnterior];
-                    const mapPrev = semPrevObj.params || semPrevObj;
-                    const muestPrev = Number(semPrevObj._muestreadas) || 0;
+                if (semCompAnterior && semPrevObj) {
                     const dataRadarPrev = paramNombresRadar.map(pn => {
                         const st = mapPrev[pn];
                         return st ? _calcCalidadRealParamRadar(st, muestPrev) : null;
@@ -12580,6 +12607,7 @@ ${clon.outerHTML}
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
+                            interaction: { mode: "index", intersect: false },
                             plugins: {
                                 legend: {
                                     position: "bottom",
