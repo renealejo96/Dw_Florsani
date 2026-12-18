@@ -101,7 +101,7 @@ class RequisitionService:
         from app.modules.fertilizacion.services.drench_service import _semana_filter
 
         planned_totals = {}
-        executed_by_cat = {'TRICHOS': {}, 'DRENCH': {}}
+        executed_by_cat = {'TRICHOS': {}, 'DRENCH': {}, 'PRESIEMBRA': {}}
         details_by_code = {}
         total_liters = 0.0
 
@@ -123,13 +123,18 @@ class RequisitionService:
                 'total_liters': 0.0
             }
 
-        all_prods = preloaded_products if preloaded_products is not None else Product.query.filter_by(is_active=True).all()
+        # Usar siempre el mismo orden determinístico (activos primero, inactivos solo como respaldo)
+        all_prods = preloaded_products if preloaded_products is not None else Product.query.all()
         prod_map = {}
-        for p in all_prods:
+        for p in sorted(all_prods, key=lambda x: (0 if getattr(x, 'is_active', True) else 1, x.id or 0)):
             if p.commercial_name:
-                prod_map[p.commercial_name.strip().upper()] = p
+                k_cn = p.commercial_name.strip().upper()
+                if k_cn not in prod_map:
+                    prod_map[k_cn] = p
             if p.code:
-                prod_map[p.code.strip().upper()] = p
+                k_cd = p.code.strip().upper()
+                if k_cd not in prod_map:
+                    prod_map[k_cd] = p
 
         # Agrupar detalles por (p_code, category, mod_label, bomba_clean, crop_name, is_executed)
         grouped_details = {}
@@ -155,7 +160,7 @@ class RequisitionService:
 
             if es_presiembra:
                 v_cama = 0.0
-                category = 'DRENCH'
+                category = 'PRESIEMBRA'
                 mod_label = 'Presiembras (Fondo Seco)'
                 t_key = 'PRESIEMBRAS'
             elif es_moshe:
@@ -502,7 +507,7 @@ class RequisitionService:
             if req and rotation and req.rotation_id is None:
                 req.rotation_id = rotation.id
 
-        if req and req.status in ('APROBADO', 'APROBADA', 'CONFIRMADO'):
+        if req and req.status in ('APROBADO', 'APROBADA'):
             # Preserve approved/frozen requisition so purchase forecast is never overwritten!
             return req
 
@@ -516,6 +521,8 @@ class RequisitionService:
             )
             db.session.add(req)
             db.session.flush()
+        elif target_week and req.week != target_week:
+            req.week = target_week
 
         return cls._rebuild_requisition_items(
             req,
@@ -872,14 +879,15 @@ class RequisitionService:
         return results
 
     @classmethod
-    def get_consolidated_pivot_data(cls, week: str) -> dict:
+    def get_consolidated_pivot_data(cls, week: str, requisition=None) -> dict:
         """
         Builds a multi-module dynamic pivot table for a given week:
         Consolidates Demand across:
-        - 15-Day Purchase Order (Requisition forecast: Fumigación + Trichos + Sólidos/Drench + Adicionales)
+        - 15-Day Purchase Order (Requisition forecast: Fumigación + Drench/Sólidos + Trichos + Presiembra + Adicionales)
         - Fumigación Foliar (Weekly Rotation Orders + Spot Extra Applications)
-        - Drench / Sólidos / Presiembra (Moshe, Alcaplant, Sólidos, Presiembras, Extras Drench)
+        - Drench / Sólidos (Moshe, Alcaplant, Sólidos, Extras Drench)
         - Trichos (Biological inoculations & enraizantes)
+        - Presiembra (Espolvoreo seco / fondo de siembra edad 0)
         
         Garantiza que TODO producto con cantidad > 0 tenga desglose [+] de su origen/programa.
         """
@@ -893,24 +901,30 @@ class RequisitionService:
         ).all()
         rotation = all_rotations[0] if all_rotations else None
 
-        req = Requisition.query.filter(
-            Requisition.week == week
-        ).order_by(
-            db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), (Requisition.status == 'VALIDADO', 2), else_=3),
-            Requisition.id.asc()
-        ).first()
-
+        req = requisition
         if not req and rotation:
             req = Requisition.query.filter_by(rotation_id=rotation.id).first()
-            if not req:
-                req = cls.generate_or_update_forecast(rotation.id)
+        if not req:
+            req = Requisition.query.filter(
+                Requisition.week == week
+            ).order_by(
+                db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), else_=2),
+                Requisition.id.desc()
+            ).first()
+
+        if not req and rotation:
+            req = cls.generate_or_update_forecast(rotation.id)
+        elif req and req.status not in ('APROBADO', 'APROBADA'):
+            # Mientras la orden NO esté aprobada, mantenerla sincronizada con Fumigación + Trichos/Drench/Presiembra
+            req = cls._rebuild_requisition_items(req, rotation=rotation)
 
         all_prods_list = Product.query.all()
         products_by_code = {_norm_code(p.code): p for p in all_prods_list if p.code}
 
         forecast_by_code = {}
         if req:
-            for it in req.items:
+            req_items_fresh = RequisitionItem.query.filter_by(requisition_id=req.id).all()
+            for it in req_items_fresh:
                 c_key = _norm_code(it.product_code)
                 if not c_key:
                     continue
@@ -1036,16 +1050,19 @@ class RequisitionService:
                 fumi_by_code[c] = fumi_by_code.get(c, 0.0) + amt
                 fumi_details_by_code.setdefault(c, []).append(detail_entry)
 
-        # 2b. Programas Externos con Químicos (Fertilización: Trichos, Sólidos, Moshe, Alcaplant, Presiembras, y futuros módulos)
+        # 2b. Programas Externos con Químicos (Fertilización: Trichos, Sólidos/Moshe/Alcaplant, Presiembras, y futuros módulos)
         ext_demand = cls._collect_external_program_demands(week, preloaded_products=all_prods_list)
         ext_planned_totals = ext_demand.get('planned_totals', {})
         ext_exec = ext_demand.get('executed_by_cat', {})
         ext_details_by_code = ext_demand.get('details_by_code', {})
+        presiembra_by_code = {}
 
         for c, qty in ext_exec.get('DRENCH', {}).items():
             drench_by_code[c] = drench_by_code.get(c, 0.0) + qty
         for c, qty in ext_exec.get('TRICHOS', {}).items():
             trichos_by_code[c] = trichos_by_code.get(c, 0.0) + qty
+        for c, qty in ext_exec.get('PRESIEMBRA', {}).items():
+            presiembra_by_code[c] = presiembra_by_code.get(c, 0.0) + qty
 
         # 3. Planned details from Rotation Rounds (exact amounts per crop for unexecuted rounds)
         planned_details_by_code = {}
@@ -1162,6 +1179,7 @@ class RequisitionService:
             list(fumi_by_code.keys()) +
             list(drench_by_code.keys()) +
             list(trichos_by_code.keys()) +
+            list(presiembra_by_code.keys()) +
             list(ext_planned_totals.keys()) +
             list(ext_details_by_code.keys()) +
             list(planned_details_by_code.keys()) +
@@ -1194,19 +1212,25 @@ class RequisitionService:
             qty_fumi = fumi_by_code.get(code, 0.0)
             qty_drench = drench_by_code.get(code, 0.0)
             qty_trichos = trichos_by_code.get(code, 0.0)
+            qty_presiembra = presiembra_by_code.get(code, 0.0)
 
-            total_real = qty_fumi + qty_drench + qty_trichos
+            qty_forecast_r = round_product_amount(qty_forecast, unit)
+            qty_fumi_r = round_product_amount(qty_fumi, unit)
+            qty_drench_r = round_product_amount(qty_drench, unit)
+            qty_trichos_r = round_product_amount(qty_trichos, unit)
+            qty_presiembra_r = round_product_amount(qty_presiembra, unit)
+            total_real_r = round_product_amount(qty_fumi_r + qty_drench_r + qty_trichos_r + qty_presiembra_r, unit)
 
-            if qty_forecast > total_real:
+            if qty_forecast_r > total_real_r + 1e-6:
                 diff_type = 'SUPERAVIT'
-                diff_val = round_product_amount(qty_forecast - total_real, unit)
+                diff_val = round_product_amount(qty_forecast_r - total_real_r, unit)
                 diff_display = f"+{diff_val}"
                 diff_badge_text = f"+{diff_val} (Sobra)"
                 diff_cell_class = 'diff-cell-superavit'
                 status_label = f'SUPERÁVIT (+{diff_val} {unit})'
-            elif total_real > qty_forecast:
+            elif total_real_r > qty_forecast_r + 1e-6:
                 diff_type = 'DEFICIT'
-                diff_val = round_product_amount(total_real - qty_forecast, unit)
+                diff_val = round_product_amount(total_real_r - qty_forecast_r, unit)
                 diff_display = f"-{diff_val}"
                 diff_badge_text = f"-{diff_val} (Falta)"
                 diff_cell_class = 'diff-cell-deficit'
@@ -1258,6 +1282,8 @@ class RequisitionService:
                 row_programs.add('DRENCH')
             if qty_trichos > 0 or (ext_info and ext_info.get('category') == 'TRICHOS'):
                 row_programs.add('TRICHOS')
+            if qty_presiembra > 0 or (ext_info and ext_info.get('category') == 'PRESIEMBRA'):
+                row_programs.add('PRESIEMBRA')
             if purchase_extra_details_by_code.get(code):
                 row_programs.add('ADICIONAL')
             if not row_programs:
@@ -1267,11 +1293,12 @@ class RequisitionService:
                 'product_code': code,
                 'commercial_name': comm_name,
                 'unit': unit,
-                'quantity_forecast': round_product_amount(qty_forecast, unit),
-                'quantity_fumigacion': round_product_amount(qty_fumi, unit),
-                'quantity_drench': round_product_amount(qty_drench, unit),
-                'quantity_trichos': round_product_amount(qty_trichos, unit),
-                'total_real': round_product_amount(total_real, unit),
+                'quantity_forecast': qty_forecast_r,
+                'quantity_fumigacion': qty_fumi_r,
+                'quantity_drench': qty_drench_r,
+                'quantity_trichos': qty_trichos_r,
+                'quantity_presiembra': qty_presiembra_r,
+                'total_real': total_real_r,
                 'difference': diff_val,
                 'diff_type': diff_type,
                 'diff_display': diff_display,
@@ -1286,6 +1313,7 @@ class RequisitionService:
         total_fumi = sum(r['quantity_fumigacion'] for r in pivot_rows)
         total_drench = sum(r['quantity_drench'] for r in pivot_rows)
         total_trichos = sum(r['quantity_trichos'] for r in pivot_rows)
+        total_presiembra = sum(r['quantity_presiembra'] for r in pivot_rows)
         total_real_all = sum(r['total_real'] for r in pivot_rows)
 
         return {
@@ -1298,6 +1326,7 @@ class RequisitionService:
                 'total_fumigacion': round(total_fumi, 2),
                 'total_drench': round(total_drench, 2),
                 'total_trichos': round(total_trichos, 2),
+                'total_presiembra': round(total_presiembra, 2),
                 'total_real': round(total_real_all, 2)
             }
         }
@@ -1347,7 +1376,7 @@ class RequisitionService:
         """
         from openpyxl.styles import PatternFill, Font, Alignment
 
-        pivot_data = RequisitionService.get_consolidated_pivot_data(req_obj.week)
+        pivot_data = RequisitionService.get_consolidated_pivot_data(req_obj.week, requisition=req_obj)
 
         rows_comp = []
         rows_det = []
@@ -1363,6 +1392,7 @@ class RequisitionService:
                 'FUMIGACIÓN': int(round(r['quantity_fumigacion'])) if is_int else round(r['quantity_fumigacion'], 2),
                 'DRENCH / SÓLIDOS': int(round(r['quantity_drench'])) if is_int else round(r['quantity_drench'], 2),
                 'TRICHOS': int(round(r['quantity_trichos'])) if is_int else round(r['quantity_trichos'], 2),
+                'PRESIEMBRA': int(round(r.get('quantity_presiembra', 0.0))) if is_int else round(r.get('quantity_presiembra', 0.0), 2),
                 'TOTAL EJECUTANDO': int(round(r['total_real'])) if is_int else round(r['total_real'], 2),
                 'DIFERENCIA': r['diff_display']
             })

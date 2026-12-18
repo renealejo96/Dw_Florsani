@@ -18,10 +18,9 @@ orden_compra_bp = Blueprint('orden_compra', __name__)
 @permission_required('orden_compra')
 def index():
     now = datetime.datetime.now()
-    cur_year = now.year
-    cur_week = now.isocalendar()[1]
-    adv_week = cur_week + 2
-    default_week = f"{cur_year}-{adv_week:02d}"
+    adv_date = now.date() + datetime.timedelta(weeks=2)
+    adv_iso_y, adv_iso_w, _ = adv_date.isocalendar()
+    default_week = f"{adv_iso_y}-{adv_iso_w:02d}"
 
     # Get selected week from form POST or query string
     if request.method == 'POST':
@@ -338,8 +337,10 @@ def index():
         is_target = (i == 2)
         week_options.append({'value': val, 'label': label, 'is_target': is_target})
 
-    # Consolidated Dynamic Pivot Data (15-Day Purchase vs Foliar + Drench + Trichos)
-    pivot_data = RequisitionService.get_consolidated_pivot_data(selected_week)
+    # Consolidated Dynamic Pivot Data (15-Day Purchase vs Foliar + Drench + Trichos + Presiembra)
+    pivot_data = RequisitionService.get_consolidated_pivot_data(selected_week, requisition=requisition)
+    if not requisition and pivot_data.get('requisition'):
+        requisition = pivot_data['requisition']
 
     return render_template(
         'orden_compra/index_new.html',
