@@ -824,6 +824,7 @@ class CostService:
                     weekly_history[w_key] = {'week': w_key, 'total_cost': round(total_cost_all, 2), 'ha': round(sum(b['ha'] for b in block_totals.values()), 2), 'orders_count': orders_count}
 
         # Asegurar que el histórico semanal incluya semanas archivadas y requisiciones aprobadas sin recalcular cada vuelta desde cero
+        farm_ha_ref = cls.get_farm_cultivated_area(week) or 21.79
         try:
             arch_rows = db.session.execute(text("""
                 SELECT semana_iso, costo_total, ha_tratada, ordenes_count
@@ -836,7 +837,7 @@ class CostService:
                     weekly_history[a_wk] = {
                         'week': a_wk,
                         'total_cost': round(float(ar[1] or 0.0), 2),
-                        'ha': round(float(ar[2] or 19.99), 2),
+                        'ha': round(float(ar[2] or farm_ha_ref), 2),
                         'orders_count': int(ar[3] or 1)
                     }
 
@@ -862,23 +863,34 @@ class CostService:
                         weekly_history[wk_k] = {
                             'week': wk_k,
                             'total_cost': round(cst, 2),
-                            'ha': 19.99,
+                            'ha': round(farm_ha_ref, 2),
                             'orders_count': 2
                         }
         except Exception:
             db.session.rollback()
 
-        # Incorporar costos de Fertilización (Trichos, Sólidos, Moshe, Alcaplant, Presiembras)
+        # Incorporar costos de Fertilización oficiales/asignados (Trichos, Sólidos, Moshe, Alcaplant, Presiembras)
         try:
             from app.modules.fertilizacion.models import DrenchItem
             from app.modules.fertilizacion.routes import procesar_calibracion_fertilizacion
             drench_q = DrenchItem.query
             if week and str(week).strip().upper() != 'ALL':
                 drench_q = drench_q.filter(_build_week_filter(DrenchItem.semana, week))
+            # Contar solo programas oficiales (asignados/editados/ejecutados/completados o históricos sin estado)
+            drench_q = drench_q.filter(
+                db.or_(
+                    DrenchItem.completado == True,
+                    DrenchItem.estado_calibracion.is_(None),
+                    DrenchItem.estado_calibracion == '',
+                    DrenchItem.estado_calibracion.in_(['ASIGNADO', 'EDITADO', 'EJECUTADA'])
+                )
+            )
             drench_records = drench_q.all()
             if drench_records:
-                _, _, d_bombas = procesar_calibracion_fertilizacion(drench_records)
+                _, _, d_bombas = procesar_calibracion_fertilizacion(drench_records, semana=week)
                 for b_grp in d_bombas:
+                    grp_apar = (b_grp.get('apartado') or b_grp.get('tratamiento_key') or '').strip().upper()
+                    grp_desc = (b_grp.get('descripcion') or '').strip().upper()
                     for it in b_grp.get('items', []):
                         blk_clean = str(it.get('bloque', '')).replace('BL', '').strip().upper()
                         if not blk_clean:
@@ -921,8 +933,8 @@ class CostService:
                                 bodega_crops_map[bod_name][c_nom] = {'crop': c_nom, 'total_cost': 0.0}
                             bodega_crops_map[bod_name][c_nom]['total_cost'] += line_cost
 
-                            # Clasificación por Programa de Fertilizantes
-                            c_clas = (it.get('clasificacion') or 'TRICHOS').upper()
+                            # Clasificación exacta por Programa de Fertilización / Trichos
+                            c_clas = f"{grp_apar} {grp_desc} {(it.get('bomba') or '').upper()}"
                             if 'MOSHE' in c_clas:
                                 prog_ferti = 'MOSHE (Nutrición y Fondo Edáfico)'
                             elif 'ALCAPLANT' in c_clas:
@@ -931,8 +943,10 @@ class CostService:
                                 prog_ferti = 'PRESIEMBRAS (Abonos Edáficos de Siembra)'
                             elif any(k in c_clas for k in ['TRICHO', 'BIOLOG', 'ENRAIZ', 'DRENCH']):
                                 prog_ferti = 'TRICHOS & BIOLÓGICOS (Drench Radicular)'
+                            elif any(k in c_clas for k in ['SOLID', 'SÓLID', 'SULFATO']):
+                                prog_ferti = 'SÓLIDOS EDÁFICOS (Drench Suelo)'
                             else:
-                                prog_ferti = f"Fertilización ({c_clas})"
+                                prog_ferti = f"Fertilización ({grp_apar or 'DRENCH'})"
 
                             if bod_name not in bodega_programs_map:
                                 bodega_programs_map[bod_name] = {}
