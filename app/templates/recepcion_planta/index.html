@@ -2484,9 +2484,9 @@
                             <div id="kpi-rep-variedades-sub" style="font-size: 10px; color: #CBD5E1;">0 variedades</div>
                         </div>
                         <div class="rep-kpi-card" id="kpi-rep-ultsem-card">
-                            <div id="kpi-rep-ultsem-lbl" style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Última Semana</div>
-                            <div id="kpi-rep-ultsem-val" class="tabular" style="font-size: 17px; font-weight: 800; color: #10B981; margin-top: 2px;">—</div>
-                            <div id="kpi-rep-semanas" style="font-size: 10px; color: #CBD5E1;">0 fac · 0 pl</div>
+                            <div id="kpi-rep-ultsem-lbl" style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Plantas con Afectación</div>
+                            <div id="kpi-rep-ultsem-val" class="tabular" style="font-size: 17px; font-weight: 800; color: #F59E0B; margin-top: 2px;">0 pl</div>
+                            <div id="kpi-rep-semanas" style="font-size: 10px; color: #CBD5E1;">de 0 muest. (0.0%)</div>
                         </div>
                     </div>
                 </div>
@@ -7249,6 +7249,7 @@
                         varSemMap[varKey].sumaSimple += vPct;
                         varSemMap[varKey].nItems += 1;
 
+                        let maxAfVarPdf = 0;
                         (v.parametros || []).forEach(p => {
                             const ptsRaw = parseInt(p.puntaje, 10);
                             const pts = (ptsRaw >= 1 && ptsRaw <= 3) ? ptsRaw : 3;
@@ -7256,6 +7257,8 @@
                             const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                             const pName = String(p.nombre || "Parámetro").trim();
                             const vMuest = Number(v.total_plantas_a_revisar) || 0;
+
+                            if (plAf > maxAfVarPdf) maxAfVarPdf = plAf;
 
                             if (!paramSemMap[pName]) paramSemMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
                             paramSemMap[pName].sumPts += pts;
@@ -7270,7 +7273,6 @@
                             if (pts === 3) distVolSem.optimo += 1;
                             else if (pts === 2) distVolSem.regular += 1;
                             else distVolSem.grave += 1;
-                            totalPlAfSem += plAf;
 
                             if (pts < 3 || plAf > 0) {
                                 if (!defSemMap[pName]) defSemMap[pName] = { nombre: pName, plantasAfectadas: 0, incidencias: 0 };
@@ -7278,6 +7280,7 @@
                                 defSemMap[pName].incidencias += 1;
                             }
                         });
+                        totalPlAfSem += (vMuest > 0 ? Math.min(vMuest, maxAfVarPdf) : maxAfVarPdf);
                     });
                 } else {
                     const pl = Number(r.total_plantas_recibidas) || 0;
@@ -7411,10 +7414,10 @@
                                 <div style="font-size: 16px; font-weight: 800; color: #4ADE80; margin-top: 2px;">${recs.length} ${recs.length === 1 ? 'producto' : 'productos'}</div>
                                 <div style="font-size: 10px; color: #CBD5E1;">${totalVarsInforme} ${totalVarsInforme === 1 ? 'variedad' : 'variedades'}</div>
                             </div>
-                            <div class="rep-kpi-card" style="border-color: ${semWeek.solid};">
-                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">${esMultiSemana ? 'Calidad Período' : 'Calidad Sem ' + (semanaGuia || '')}</div>
-                                <div style="font-size: 16px; font-weight: 800; color: ${semWeek.solid}; margin-top: 2px;">${calidadSemana.toFixed(1)}%</div>
-                                <div style="font-size: 10px; color: #CBD5E1;">${facsSemSet.size || 1} fac · ${totalPlSem.toLocaleString()} pl</div>
+                            <div class="rep-kpi-card" style="border-color: ${pctDanoGlobalPdf > 15 ? '#EF4444' : (pctDanoGlobalPdf > 5 ? '#F59E0B' : '#10B981')};">
+                                <div style="font-size: 9.5px; color: #94A3B8; text-transform: uppercase; font-weight: 700;">Plantas con Afectación</div>
+                                <div style="font-size: 16px; font-weight: 800; color: ${pctDanoGlobalPdf > 15 ? '#F87171' : (pctDanoGlobalPdf > 5 ? '#FBBF24' : '#4ADE80')}; margin-top: 2px;">${totalPlAfSem.toLocaleString()} pl</div>
+                                <div style="font-size: 10px; color: #CBD5E1;">de ${(totalMuestSem || totalMuestreadas).toLocaleString()} muest. (${pctDanoGlobalPdf.toFixed(1)}%)</div>
                             </div>
                         </div>
                     </div>
@@ -11948,18 +11951,21 @@ ${clon.outerHTML}
                     heatmapRowsMap[hmKey].sumaSimple += vPct;
                     heatmapRowsMap[hmKey].nItems += 1;
 
+                    let maxAfVarDash = 0;
+                    const vMuestDash = Number(v.total_plantas_a_revisar) || 0;
                     (v.parametros || []).forEach(p => {
                         const ptsRaw = parseInt(p.puntaje, 10);
                         const pts = (ptsRaw >= 1 && ptsRaw <= 3) ? ptsRaw : 3;
                         const plAf = parseInt(p.plantas_afectadas, 10) || 0;
                         const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
                         const pName = String(p.nombre || "Parámetro").trim();
-                        const vMuest = Number(v.total_plantas_a_revisar) || 0;
+                        const vMuest = vMuestDash;
+
+                        if (plAf > maxAfVarDash) maxAfVarDash = plAf;
 
                         if (pts === 3) distVol.optimo += 1;
                         else if (pts === 2) distVol.regular += 1;
                         else distVol.grave += 1;
-                        totalPlantasAfectadasFiltro += plAf;
 
                         // Radar: % real de afectación por parámetro (cuadra con el reporte PDF)
                         if (!paramDashMap[pName]) paramDashMap[pName] = { sumPts: 0, count: 0, plAf: 0, muestVar: 0, sumPctAf: 0, countAf: 0 };
@@ -11992,6 +11998,7 @@ ${clon.outerHTML}
                             defDashMap[pName].incidencias += 1;
                         }
                     });
+                    totalPlantasAfectadasFiltro += (vMuestDash > 0 ? Math.min(vMuestDash, maxAfVarDash) : maxAfVarDash);
                 });
             });
 
@@ -12071,28 +12078,23 @@ ${clon.outerHTML}
             if (valProd) valProd.textContent = `${pmsFiltroSet.size} ${pmsFiltroSet.size === 1 ? 'producto' : 'productos'}`;
             if (subVar) subVar.textContent = `${varsFiltroSet.size} ${varsFiltroSet.size === 1 ? 'variedad' : 'variedades'}`;
 
-            // Tarjeta 4: Última semana con datos dentro del filtro (o la semana seleccionada)
-            const ultSemKey = semanasOrdenadas.length > 0 ? semanasOrdenadas[semanasOrdenadas.length - 1] : null;
-            const ultInfo = ultSemKey ? mapaSemanas[ultSemKey] : null;
-            const ultSemTieneCalif = Boolean(ultInfo && (ultInfo.plantasCalif > 0 || ultInfo.countSimple > 0));
-            const ultSemPct = ultSemTieneCalif
-                ? (ultInfo.plantasCalif > 0 ? (ultInfo.sumaPond / ultInfo.plantasCalif) : (ultInfo.sumaSimple / ultInfo.countSimple))
+            // Tarjeta 4: Plantas con Afectación reales (cota por variedad sin duplicar defectos sobre la misma muestra)
+            const pctDanoKpi = totalMuestreadasFiltro > 0
+                ? (totalPlantasAfectadasFiltro / totalMuestreadasFiltro) * 100
                 : 0;
-            const semUltColor = _colorSemaforoCalidad(ultSemPct);
+            const colDanoKpi = pctDanoKpi > 15 ? "#F87171" : (pctDanoKpi > 5 ? "#FBBF24" : "#4ADE80");
             const cardUlt = document.getElementById("kpi-rep-ultsem-card");
             const lblUlt = document.getElementById("kpi-rep-ultsem-lbl");
             const valUlt = document.getElementById("kpi-rep-ultsem-val");
             const subUlt = document.getElementById("kpi-rep-semanas");
-            if (lblUlt) lblUlt.textContent = ultSemKey ? `Calidad Sem ${ultSemKey}` : "Última Semana";
+            if (lblUlt) lblUlt.textContent = "Plantas con Afectación";
             if (valUlt) {
-                valUlt.textContent = ultSemTieneCalif ? `${ultSemPct.toFixed(1)}%` : "Pend.";
-                valUlt.style.color = ultSemTieneCalif ? semUltColor.solid : "#94A3B8";
+                valUlt.textContent = `${totalPlantasAfectadasFiltro.toLocaleString()} pl`;
+                valUlt.style.color = colDanoKpi;
             }
-            if (cardUlt) cardUlt.style.borderColor = ultSemTieneCalif ? semUltColor.solid : "rgba(255,255,255,0.18)";
+            if (cardUlt) cardUlt.style.borderColor = colDanoKpi;
             if (subUlt) {
-                subUlt.textContent = ultInfo
-                    ? `${ultInfo.facs.size || 1} fac · ${ultInfo.plantas.toLocaleString()} pl`
-                    : `${semanasOrdenadas.length} sem. · 0 pl`;
+                subUlt.textContent = `de ${totalMuestreadasFiltro.toLocaleString()} muest. (${pctDanoKpi.toFixed(1)}%)`;
             }
 
             // Destruir instancias previas de Chart.js del dashboard antes de redibujar
