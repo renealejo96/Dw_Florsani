@@ -110,9 +110,10 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
 
     # 2. Consultar eventos existentes y estado actual en la base de datos
     with engine.connect() as conn:
-        q_exist = text("SELECT id_cama, tipo_evento, fecha_evento, COALESCE(num_poda, 0) FROM fact_eventos_cultivo WHERE estado_evento = 'ACTIVO';")
+        q_exist = text("SELECT id_cama, tipo_evento, fecha_evento, COALESCE(num_poda, 0), semana_campo FROM fact_eventos_cultivo WHERE estado_evento = 'ACTIVO';")
         existing_rows = conn.execute(q_exist).fetchall()
-        existing_set = set((r[0], r[1], r[2], r[3]) for r in existing_rows)
+        existing_sc_map = {(r[0], r[1], r[2], r[3]): r[4] for r in existing_rows}
+        existing_set = set(existing_sc_map.keys())
 
         # Cargar camas existentes en dim_camas
         q_camas = text("SELECT id_cama FROM dim_camas;")
@@ -125,6 +126,7 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
     print(f"  • Eventos activos previamente en base de datos: {len(existing_set):,}")
 
     nuevos_eventos = []
+    eventos_fix_sc = []
     camas_a_sincronizar = {}
 
     for _, row in df.iterrows():
@@ -193,10 +195,11 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
         # 1. SIEMBRA
         if pd.notnull(f_siem):
             f_siem_date = f_siem.date()
+            iso_ys, iso_ws, _ = f_siem_date.isocalendar()
+            sc_siem = int(sem_siem_excel) if pd.notnull(sem_siem_excel) and 2000 <= int(sem_siem_excel) <= 3000 else ((iso_ys % 100) * 100 + iso_ws)
             key_s = (id_cama, 'SIEMBRA', f_siem_date, 0)
             if key_s not in existing_set:
                 existing_set.add(key_s)
-                sc_siem = int(sem_siem_excel) if pd.notnull(sem_siem_excel) and 2000 <= int(sem_siem_excel) <= 3000 else ((f_siem_date.year % 100) * 100 + int(f_siem_date.strftime("%W")))
                 nuevos_eventos.append({
                     'id_cama': id_cama,
                     'codigo_bloque': cod_bloque,
@@ -209,17 +212,20 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                     'origen_evento': filename,
                     'estado_evento': 'ACTIVO'
                 })
+            elif existing_sc_map.get(key_s) != sc_siem:
+                eventos_fix_sc.append({'ic': id_cama, 'te': 'SIEMBRA', 'fe': f_siem_date, 'np': 0, 'sc': sc_siem})
 
         # 2. PODA
         if pd.notnull(f_poda) and ('PODA' in actividad or (not is_empty_or_tumba and pd.notnull(f_siem) and f_poda > f_siem)):
             f_poda_date = f_poda.date()
             poda_digits = re.findall(r'\d+', num_poda_raw)
             poda_num_val = int(poda_digits[0]) if poda_digits else 1
+            iso_yp, iso_wp, _ = f_poda_date.isocalendar()
+            sc_poda = int(sem_poda_excel) if pd.notnull(sem_poda_excel) and 2000 <= int(sem_poda_excel) <= 3000 else ((iso_yp % 100) * 100 + iso_wp)
 
             key_p = (id_cama, 'PODA', f_poda_date, poda_num_val)
             if key_p not in existing_set:
                 existing_set.add(key_p)
-                sc_poda = int(sem_poda_excel) if pd.notnull(sem_poda_excel) and 2000 <= int(sem_poda_excel) <= 3000 else ((f_poda_date.year % 100) * 100 + int(f_poda_date.strftime("%W")))
                 nuevos_eventos.append({
                     'id_cama': id_cama,
                     'codigo_bloque': cod_bloque,
@@ -232,6 +238,8 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                     'origen_evento': filename,
                     'estado_evento': 'ACTIVO'
                 })
+            elif existing_sc_map.get(key_p) != sc_poda:
+                eventos_fix_sc.append({'ic': id_cama, 'te': 'PODA', 'fe': f_poda_date, 'np': poda_num_val, 'sc': sc_poda})
 
         # 3. TUMBA (Transición a VACIO respecto al estado previo en TPSR)
         estado_anterior = (estado_previo_camas.get(id_cama) or '').upper()
@@ -333,6 +341,17 @@ def ingestar_archivo(excel_path: str, target_week: str = None, sync_crop_state: 
                 """), c)
 
         # Insertar nuevos eventos
+        if eventos_fix_sc:
+            conn.execute(text("""
+                UPDATE fact_eventos_cultivo
+                SET semana_campo = :sc
+                WHERE id_cama = :ic
+                  AND tipo_evento = :te
+                  AND fecha_evento = :fe
+                  AND COALESCE(num_poda, 0) = :np
+                  AND estado_evento = 'ACTIVO';
+            """), eventos_fix_sc)
+
         if nuevos_eventos:
             print(f"  • Insertando {len(nuevos_eventos)} nuevos eventos en 'fact_eventos_cultivo'...")
             df_new = pd.DataFrame(nuevos_eventos)
