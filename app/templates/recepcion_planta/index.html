@@ -11389,7 +11389,7 @@ ${clon.outerHTML}
             const lista = historialRecepciones || [];
             const semSet = new Set(REP_FILTROS_MULTI.semana);
             const fecSet = new Set(REP_FILTROS_MULTI.fecha);
-            const pmSet = new Set(REP_FILTROS_MULTI.pm);
+            const pmSet = new Set(REP_FILTROS_MULTI.pm.map(x => String(x || "").trim().toUpperCase()));
 
             if (tipo === "semana") {
                 const map = {};
@@ -11665,7 +11665,7 @@ ${clon.outerHTML}
             const semSet = new Set(REP_FILTROS_MULTI.semana);
             const fecSet = new Set(REP_FILTROS_MULTI.fecha);
             const facSet = new Set(REP_FILTROS_MULTI.factura);
-            const pmSet = new Set(REP_FILTROS_MULTI.pm);
+            const pmSet = new Set(REP_FILTROS_MULTI.pm.map(x => String(x || "").trim().toUpperCase()));
             const varSet = new Set(REP_FILTROS_MULTI.variedad);
 
             const mapaSemanas = {};
@@ -11707,7 +11707,7 @@ ${clon.outerHTML}
 
                 if (fecSet.size && !fecSet.has(fKey)) return;
                 if (facSet.size && !facSet.has(nfKey)) return;
-                if (pmSet.size && !pmSet.has(pmKeyRaw)) return;
+                if (pmSet.size && !pmSet.has(pmKey)) return;
 
                 const esCalificada = (esEstadoCalificado(r.estado_flujo) || !r.estado_flujo);
                 const varsR = Array.isArray(r.variedades) ? r.variedades : [];
@@ -11746,15 +11746,36 @@ ${clon.outerHTML}
                     });
                 }
                 if (esCalificada) {
-                    if (!paramPorSemanaMap[sKey]) paramPorSemanaMap[sKey] = {};
+                    if (!paramPorSemanaMap[sKey]) paramPorSemanaMap[sKey] = { _muestreadas: 0, params: {} };
+                    let muestSemR = 0;
                     varsMatch.forEach(v => {
+                        const vMuest = Number(v.total_plantas_a_revisar) || 0;
+                        muestSemR += vMuest;
+                    });
+                    if (muestSemR <= 0 && !varSet.size) {
+                        muestSemR = Number(r.total_plantas_muestreadas) || 0;
+                    }
+                    paramPorSemanaMap[sKey]._muestreadas += muestSemR;
+                    varsMatch.forEach(v => {
+                        const vMuest = Number(v.total_plantas_a_revisar) || 0;
                         (v.parametros || []).forEach(p => {
                             const pName = String(p.nombre || "Parámetro").trim();
                             const pts = parseInt(p.puntaje, 10);
                             const ptsVal = (pts >= 1 && pts <= 3) ? pts : 3;
-                            if (!paramPorSemanaMap[sKey][pName]) paramPorSemanaMap[sKey][pName] = { sumPts: 0, count: 0 };
-                            paramPorSemanaMap[sKey][pName].sumPts += ptsVal;
-                            paramPorSemanaMap[sKey][pName].count += 1;
+                            const plAf = parseInt(p.plantas_afectadas, 10) || 0;
+                            const pctAfRaw = Number(p.porcentaje_afectacion) || 0;
+                            if (!paramPorSemanaMap[sKey].params[pName]) {
+                                paramPorSemanaMap[sKey].params[pName] = { sumPts: 0, count: 0, plAf: 0, sumPctAf: 0, countAf: 0, muestVar: 0 };
+                            }
+                            const pObj = paramPorSemanaMap[sKey].params[pName];
+                            pObj.sumPts += ptsVal;
+                            pObj.count += 1;
+                            pObj.plAf += plAf;
+                            pObj.muestVar += vMuest;
+                            if (plAf > 0 || pctAfRaw > 0 || ptsVal < 3) {
+                                pObj.sumPctAf += pctAfRaw;
+                                pObj.countAf += 1;
+                            }
                         });
                     });
                 }
@@ -12123,18 +12144,27 @@ ${clon.outerHTML}
                                         afterBody: (items) => {
                                             if (!items || !items.length) return [];
                                             const semKey = semanasGraf[items[0].dataIndex];
-                                            const pMap = paramPorSemanaMap[semKey] || {};
+                                            const semData = paramPorSemanaMap[semKey] || {};
+                                            const pMap = semData.params || {};
+                                            const totalMuestSem = Number(semData._muestreadas) || 0;
                                             const listaProbs = Object.entries(pMap)
-                                                .map(([nom, st]) => ({
-                                                    nom,
-                                                    pct: st.count > 0 ? (st.sumPts / (st.count * 3)) * 100 : 100,
-                                                }))
-                                                .filter(x => x.pct < 99.9)
-                                                .sort((a, b) => a.pct - b.pct);
+                                                .map(([nom, st]) => {
+                                                    let pctAf = 0;
+                                                    if (st.plAf > 0 && totalMuestSem > 0) {
+                                                        pctAf = (st.plAf / totalMuestSem) * 100;
+                                                    } else if (st.countAf > 0 && st.sumPctAf > 0) {
+                                                        pctAf = st.sumPctAf / st.countAf;
+                                                    } else if (st.count > 0 && st.sumPts < st.count * 3) {
+                                                        pctAf = (1 - (st.sumPts / (st.count * 3))) * 100;
+                                                    }
+                                                    return { nom, pctAf, plAf: st.plAf };
+                                                })
+                                                .filter(x => x.pctAf > 0.05)
+                                                .sort((a, b) => b.pctAf - a.pctAf);
                                             if (!listaProbs.length) return ["✅ Sin novedades en parámetros"];
-                                            const out = ["⚠️ Problemas (mayor a menor):"];
+                                            const out = ["⚠️ Afectación (mayor a menor):"];
                                             listaProbs.slice(0, 6).forEach(pr => {
-                                                out.push(`  • ${pr.nom}: ${pr.pct.toFixed(1)}%`);
+                                                out.push(`  • ${pr.nom}: ${pr.pctAf.toFixed(1)}%`);
                                             });
                                             return out;
                                         },
