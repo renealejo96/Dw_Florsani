@@ -6980,14 +6980,12 @@
 
         function _calcCalidadRealParamRadar(st, totalMuestBase = 0) {
             if (!st) return 100;
-            const baseMuest = totalMuestBase > 0 ? totalMuestBase : (st.muestVar || 0);
+            const baseMuest = (st.muestVar && st.muestVar > 0) ? st.muestVar : totalMuestBase;
             let pctAf = 0;
             if (st.plAf > 0 && baseMuest > 0) {
                 pctAf = (st.plAf / baseMuest) * 100;
             } else if (st.countAf > 0 && st.sumPctAf > 0) {
                 pctAf = st.sumPctAf / st.countAf;
-            } else if (st.count > 0 && st.sumPts < st.count * 3) {
-                pctAf = (1 - (st.sumPts / (st.count * 3.0))) * 100;
             }
             return Number(Math.max(0, Math.min(100, 100 - pctAf)).toFixed(1));
         }
