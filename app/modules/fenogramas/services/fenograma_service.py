@@ -19,6 +19,18 @@ def semanas_en_anio(anio: int) -> int:
     except Exception:
         return 52
 
+
+def diff_semanas_iso(yr_from: int, wk_from: int, yr_to: int, wk_to: int) -> int:
+    """Diferencia exacta en semanas ISO (soportando años de 53 semanas como 2026 -> 2027-01)."""
+    if yr_from == yr_to:
+        return wk_to - wk_from
+    if yr_to > yr_from:
+        total = semanas_en_anio(yr_from) - wk_from + wk_to
+        for y in range(yr_from + 1, yr_to):
+            total += semanas_en_anio(y)
+        return total
+    return -diff_semanas_iso(yr_to, wk_to, yr_from, wk_from)
+
 def load_mapeos_config():
     default_config = {
         "supervisor_aliases": {
@@ -956,11 +968,11 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
                 n_cama = int(r.num_cama)
                 if r.semana_campo_ultimo_evento:
                     yr_ev, wk_ev = _parse_week_code_to_tuple(r.semana_campo_ultimo_evento, anio)
-                    edad_proy = max(0, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                    edad_proy = max(0, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                 elif r.fecha_ultimo_evento:
                     dt = r.fecha_ultimo_evento
                     yr_ev, wk_ev = dt.isocalendar()[0], dt.isocalendar()[1]
-                    edad_proy = max(0, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                    edad_proy = max(0, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                 else:
                     edad_proy = max(0, int(r.edad_real or 0))
 
@@ -990,11 +1002,11 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
                     'raw': wr.week,
                     'year': yr_w,
                     'week_num': wk_w,
-                    'abs_val': yr_w * 52 + wk_w
+                    'abs_val': yr_w * 100 + wk_w
                 })
 
         if available_snapshots:
-            target_abs = anio * 52 + semana_corte
+            target_abs = anio * 100 + semana_corte
             if semana_base:
                 yr_b, wk_b = _parse_week_code_to_tuple(semana_base, anio)
                 chosen = next((s for s in available_snapshots if s['raw'] == str(semana_base) or s['week_num'] == wk_b), None)
@@ -1013,7 +1025,7 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
 
             if chosen:
                 semana_base_usada = chosen['week_num']
-                delta_semanas_aplicado = (anio - chosen['year']) * 52 + (semana_corte - chosen['week_num'])
+                delta_semanas_aplicado = diff_semanas_iso(chosen['year'], chosen['week_num'], anio, semana_corte)
                 fuente_usada = f"EXCEL Sem {chosen['year']}-{chosen['week_num']:02d}"
 
                 # Cargar eventos reales de campo registrados para cruzar por cama
@@ -1064,12 +1076,12 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
 
                     if ev_match and ev_match.semana_campo_ultimo_evento:
                         yr_ev, wk_ev = _parse_week_code_to_tuple(ev_match.semana_campo_ultimo_evento, anio)
-                        edad_proy = max(0, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                        edad_proy = max(0, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                         actividad = 'Poda' if 'PODA' in str(ev_match.ultimo_evento or '').upper() else 'Siembra'
                     elif ev_match and ev_match.fecha_ultimo_evento:
                         dt = ev_match.fecha_ultimo_evento
                         yr_ev, wk_ev = dt.isocalendar()[0], dt.isocalendar()[1]
-                        edad_proy = max(0, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                        edad_proy = max(0, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                         actividad = 'Poda' if 'PODA' in str(ev_match.ultimo_evento or '').upper() else 'Siembra'
                     else:
                         edad_proy = int(round(float(r.edad_base or 0))) + delta_semanas_aplicado
@@ -1132,11 +1144,11 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
                             act_name = 'Poda' if 'PODA' in (last_ev.tipo_evento or '').upper() else 'Siembra'
                             if last_ev.semana_campo:
                                 yr_ev, wk_ev = _parse_week_code_to_tuple(last_ev.semana_campo, anio)
-                                edad_proy = max(1, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                                edad_proy = max(1, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                             elif last_ev.fecha_evento:
                                 dt = last_ev.fecha_evento
                                 yr_ev, wk_ev = dt.isocalendar()[0], dt.isocalendar()[1]
-                                edad_proy = max(1, (anio - yr_ev) * 52 + (semana_corte - wk_ev))
+                                edad_proy = max(1, diff_semanas_iso(yr_ev, wk_ev, anio, semana_corte))
                             else:
                                 edad_proy = 1
                         else:
