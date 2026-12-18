@@ -12468,7 +12468,7 @@ ${clon.outerHTML}
                 }];
 
                 if (semCompAnterior && paramPorSemanaMap[semCompAnterior]) {
-                    const mapPrev = paramPorSemanaMap[semCompAnterior];
+                    const mapPrev = paramPorSemanaMap[semCompAnterior].params || paramPorSemanaMap[semCompAnterior];
                     const dataRadarPrev = paramNombresRadar.map(pn => {
                         const st = mapPrev[pn];
                         return st && st.count > 0 ? Number(((st.sumPts / (st.count * 3.0)) * 100).toFixed(1)) : null;
