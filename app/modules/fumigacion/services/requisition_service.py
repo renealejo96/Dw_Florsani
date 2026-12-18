@@ -1,4 +1,5 @@
 import io
+import json
 import datetime
 import pandas as pd
 from app.extensions import db
@@ -10,56 +11,454 @@ from app.shared.models import (
 from app.modules.fumigacion.services.calculation_engine import CalculationEngine
 from app.shared.utils import is_integer_unit, round_product_amount
 
+# Mapeo explícito de insumos de fertilización / trichos / sólidos (misma tabla oficial que módulo Fertilización)
+_FERT_EXPLICIT_MAP = {
+    'RAIZAL': 'RAIZAL',
+    'RAIZAL 400': 'RAIZAL',
+    'HUMI': 'HUMI',
+    'HUMISTAR': 'HUMI',
+    'KTIONIC': 'K-TIONIC',
+    'K-TIONIC': 'K-TIONIC',
+    'TURBO ROOT': 'TURBO ROOT',
+    'PILATUS': 'PILATUS',
+    'TRICHOEB': 'TRICHOEB',
+    'GLIOCEB': 'GLIOCEB',
+    'ARTHROEB': 'ARTHROEB',
+    'NEMATEB': 'NEMATEB',
+    'NEMATEB FULMINANTE': 'NEMATEB',
+    'FULMINANTE': 'FULMINANTE',
+    'ALCAPLANT': 'ALCAPLANT',
+    'MOSHE': 'FERT-MOSHE',
+    'SULFATO DE POTASIO': 'SULFATO DE POTASIO',
+    'SULFATO DE POTASIO SUELOS': 'SULFATO DE POTASIO SUELOS',
+    'SULFATO DE MAGNESIO AGRICOLA': 'SULFATO MAGNESIO AGRICOLA',
+    'SULFATO MAGNESIO AGRICOLA': 'SULFATO MAGNESIO AGRICOLA',
+    'SULFATO MAGNESIO TECNICO F': 'SULFATO MAGNESIO TECNICO F',
+    'SULFATO MAGNESIO TECNICO': 'SULFATO MAGNESIO TECNICO F',
+    'SULFATO DE CALCIO': 'SULFATO CALCIO',
+    'SULFATO CALCIO': 'SULFATO CALCIO',
+    'NITRATO DE CALCIO IMP': 'NITRATO DE CALCIO IMP',
+    'NITRATO DE CALCIO F': 'NITRATO DE CALCIO F',
+    'TRADECORP HIERRO': 'TRADECORP HIERRO',
+    'MURIATO DE POTASIO': 'MURIATO POTASIO',
+    'MURIATO POTASIO': 'MURIATO POTASIO',
+    'ABONO TRIPLE 15': 'ABONO TRIPLE 15',
+}
+
+
+def _norm_code(code: str) -> str:
+    return (code or '').strip().upper()
+
+
+def _resolve_chemical_product(p_name: str, prod_map: dict):
+    raw = (p_name or '').strip().upper()
+    if not raw:
+        return None
+    if raw in _FERT_EXPLICIT_MAP and _FERT_EXPLICIT_MAP[raw] in prod_map:
+        return prod_map[_FERT_EXPLICIT_MAP[raw]]
+    if raw in prod_map:
+        return prod_map[raw]
+
+    best_p = None
+    best_l = 0
+    for k, p_obj in prod_map.items():
+        if raw.startswith('RAIZAL') and 'RAIZA' in k and 'RAIZAL' not in k:
+            continue
+        if k == raw:
+            return p_obj
+        if (raw.startswith(k) or k.startswith(raw)) and len(k) > best_l:
+            best_p = p_obj
+            best_l = len(k)
+    if not best_p:
+        for k, p_obj in prod_map.items():
+            if raw.startswith('RAIZAL') and 'RAIZA' in k and 'RAIZAL' not in k:
+                continue
+            if (raw in k or k in raw) and len(k) > best_l:
+                best_p = p_obj
+                best_l = len(k)
+    return best_p
+
+
 class RequisitionService:
 
     @classmethod
-    def generate_or_update_forecast(cls, rotation_id: int, title: str = None, cached_crop_records=None) -> Requisition:
+    def _collect_fertilizacion_demand(cls, week: str, preloaded_products=None) -> dict:
         """
-        Generates or updates the 15-day advance purchase requisition from the rotation plan.
+        Recolecta la demanda química de TODOS los programas de Fertilización / Drench / Trichos / Sólidos / Presiembras
+        para la semana dada, usando exactamente las mismas reglas de dosis, volumen y resolución de productos
+        que `procesar_calibracion_fertilizacion`.
+
+        Retorna:
+          - planned_totals: {code: {product_id, product_code, commercial_name, dose, dose_unit, quantity, pest, category}}
+            (TODOS los ítems programados en la semana -> entran a Orden de Compra / Comprado 15 días)
+          - executed_by_cat: {'TRICHOS': {code: qty}, 'DRENCH': {code: qty}}
+            (Ítems asignados/editados/ejecutados/completados o históricos sin estado -> entran a Ejecutando)
+          - details_by_code: {code: [detail_entry, ...]}
+            (Consolidado limpio por Programa + Bomba + Cultivo para el despliegue [+])
+          - total_liters: float
         """
-        rotation = Rotation.query.get_or_404(rotation_id)
-        
+        from app.modules.fertilizacion.models import DrenchItem
+        from app.modules.fertilizacion.services.drench_service import _semana_filter
+
+        planned_totals = {}
+        executed_by_cat = {'TRICHOS': {}, 'DRENCH': {}}
+        details_by_code = {}
+        total_liters = 0.0
+
+        w_target = (week or '').strip()
+        if not w_target:
+            return {
+                'planned_totals': planned_totals,
+                'executed_by_cat': executed_by_cat,
+                'details_by_code': details_by_code,
+                'total_liters': 0.0
+            }
+
+        drench_items = DrenchItem.query.filter(_semana_filter(w_target)).all()
+        if not drench_items:
+            return {
+                'planned_totals': planned_totals,
+                'executed_by_cat': executed_by_cat,
+                'details_by_code': details_by_code,
+                'total_liters': 0.0
+            }
+
+        all_prods = preloaded_products if preloaded_products is not None else Product.query.filter_by(is_active=True).all()
+        prod_map = {}
+        for p in all_prods:
+            if p.commercial_name:
+                prod_map[p.commercial_name.strip().upper()] = p
+            if p.code:
+                prod_map[p.code.strip().upper()] = p
+
+        # Agrupar detalles por (p_code, category, mod_label, bomba_clean, crop_name, is_executed)
+        grouped_details = {}
+
+        for d_item in drench_items:
+            c_camas = float(d_item.cantidad_camas or 0.0)
+            if c_camas <= 0:
+                continue
+
+            b_name = (d_item.bomba or '').strip()
+            if not b_name:
+                continue
+            b_upper = b_name.upper()
+            clasif_upper = (d_item.clasificacion or '').upper()
+
+            es_presiembra = ('PRESIEMBRA' in b_upper or 'PRESIEMBRA' in clasif_upper or 'PRESIEMBRAS' in clasif_upper)
+            es_moshe = ('MOSHE' in clasif_upper or 'MOSHE' in b_upper)
+            es_alcaplant = ('ALCAPLANT' in clasif_upper or 'ALCAPLANT' in b_upper)
+            es_sol = es_moshe or es_alcaplant or any(
+                k in b_upper or k in clasif_upper
+                for k in ['SULFATO', 'POTASIO', 'MAGNESIO', 'CALCIO', 'SOLID', 'SÓLID']
+            )
+
+            if es_presiembra:
+                v_cama = 0.0
+                category = 'DRENCH'
+                mod_label = 'Presiembras (Fondo Seco)'
+                t_key = 'PRESIEMBRAS'
+            elif es_moshe:
+                v_cama = 30.0
+                category = 'DRENCH'
+                mod_label = 'Drench Sólidos (Moshe)'
+                t_key = 'MOSHE'
+            elif es_alcaplant:
+                v_cama = 30.0
+                category = 'DRENCH'
+                mod_label = 'Drench Sólidos (Alcaplant)'
+                t_key = 'ALCAPLANT'
+            elif es_sol:
+                v_cama = 30.0
+                category = 'DRENCH'
+                mod_label = 'Drench Sólidos'
+                t_key = 'SOLIDOS'
+            else:
+                v_cama = 41.7
+                category = 'TRICHOS'
+                mod_label = 'Trichos & Biológicos'
+                t_key = 'TRICHOS'
+
+            lits_it = 0.0 if es_presiembra else round(c_camas * v_cama, 1)
+            total_liters += lits_it
+
+            est_cal = (getattr(d_item, 'estado_calibracion', None) or '').strip().upper()
+            # Oficial/Ejecutando: asignado/editado/ejecutado, completado, o histórico legado sin estado_calibracion
+            is_executed = bool(
+                getattr(d_item, 'completado', False)
+                or est_cal in ('ASIGNADO', 'EDITADO', 'EJECUTADA', '')
+            )
+
+            crop_name = (d_item.cultivo or 'General').strip()
+            blq_str = (d_item.bloque or '').strip()
+
+            parts = [p.strip().upper() for p in b_name.split(',') if p.strip()]
+            for p_name in parts:
+                p_match = _resolve_chemical_product(p_name, prod_map)
+                p_code = _norm_code(p_match.code if p_match else p_name)
+                comm_name = (p_match.commercial_name if p_match else p_name) or p_code
+                unit = (p_match.unit if p_match else 'GR') or 'GR'
+
+                base_dose = None
+                if p_match:
+                    if es_presiembra or t_key == 'PRESIEMBRAS':
+                        base_dose = p_match.dose_presiembra or p_match.dose_solidos or p_match.dose_drench
+                    elif t_key == 'MOSHE':
+                        base_dose = p_match.dose_moshe or p_match.dose_solidos or p_match.dose_drench
+                    elif t_key == 'ALCAPLANT':
+                        base_dose = p_match.dose_alcaplant or p_match.dose_solidos or p_match.dose_drench
+                    elif es_sol:
+                        base_dose = p_match.dose_solidos or p_match.dose_drench
+                    else:
+                        base_dose = p_match.dose_trichos or p_match.dose_drench
+
+                if base_dose is None:
+                    if es_presiembra:
+                        base_dose = 100.0
+                    elif t_key == 'MOSHE':
+                        base_dose = 1.0
+                    elif t_key == 'ALCAPLANT':
+                        base_dose = 2.5
+                    else:
+                        base_dose = 0.05
+
+                diff_dose = getattr(d_item, 'dosis_diferenciada', None) or (p_match.dose_diferenciada if p_match else None)
+                eff_dose = float(diff_dose if diff_dose is not None else base_dose)
+
+                if es_presiembra:
+                    tot_qty = round(eff_dose * c_camas, 2)
+                else:
+                    tot_qty = round(eff_dose * lits_it, 2)
+
+                if tot_qty <= 0:
+                    continue
+
+                # 1. Sumar a la demanda proyectada (para Orden de Compra / Comprado 15 Días)
+                if p_code not in planned_totals:
+                    planned_totals[p_code] = {
+                        'product_id': p_match.id if p_match else None,
+                        'product_code': p_code,
+                        'commercial_name': comm_name,
+                        'dose': eff_dose,
+                        'dose_unit': unit,
+                        'quantity': 0.0,
+                        'pest': (p_match.pest if p_match and p_match.pest else mod_label),
+                        'category': category
+                    }
+                planned_totals[p_code]['quantity'] += tot_qty
+
+                # 2. Si está asignado/ejecutado, sumar a la columna real correspondiente (TRICHOS o DRENCH)
+                if is_executed:
+                    executed_by_cat[category][p_code] = executed_by_cat[category].get(p_code, 0.0) + tot_qty
+
+                # 3. Agrupar detalle consolidado para el botón [+]
+                det_mod = mod_label if is_executed else f"Planificación {mod_label} (Sin asignar)"
+                g_key = (p_code, det_mod, b_name, crop_name, unit)
+                if g_key not in grouped_details:
+                    grouped_details[g_key] = {
+                        'module': det_mod,
+                        'bomba': b_name,
+                        'crop_name': crop_name,
+                        'unit': unit,
+                        'beds': 0.0,
+                        'liters': 0.0,
+                        'amount': 0.0,
+                        'blocks': set(),
+                        'ages': set(),
+                        'is_executed': is_executed
+                    }
+                gd = grouped_details[g_key]
+                gd['beds'] += c_camas
+                gd['liters'] += lits_it
+                gd['amount'] += tot_qty
+                if blq_str:
+                    gd['blocks'].add(blq_str)
+                if d_item.edad is not None:
+                    gd['ages'].add(int(d_item.edad))
+
+        for (p_code, det_mod, b_name, crop_name, unit), gd in grouped_details.items():
+            if p_code not in details_by_code:
+                details_by_code[p_code] = []
+            n_blqs = len(gd['blocks'])
+            ages_sorted = sorted(gd['ages'])
+            age_txt = f"Edad {ages_sorted[0]}-{ages_sorted[-1]}" if len(ages_sorted) > 1 else (f"Edad {ages_sorted[0]}" if ages_sorted else "")
+            blq_txt = f"{n_blqs} blq" if n_blqs != 1 else f"Blq {next(iter(gd['blocks']))}"
+            prog_parts = [p for p in [b_name, age_txt, blq_txt] if p]
+            details_by_code[p_code].append({
+                'module': det_mod,
+                'program': " • ".join(prog_parts),
+                'crop_name': crop_name,
+                'beds': round(gd['beds'], 1),
+                'liters': round(gd['liters'], 1) if gd['liters'] > 0 else None,
+                'amount': round_product_amount(gd['amount'], unit),
+                'unit': unit
+            })
+
+        return {
+            'planned_totals': planned_totals,
+            'executed_by_cat': executed_by_cat,
+            'details_by_code': details_by_code,
+            'total_liters': round(total_liters, 1)
+        }
+
+    @classmethod
+    def _collect_external_program_demands(cls, week: str, preloaded_products=None) -> dict:
+        """
+        Punto central extensible para consolidar químicos de TODOS los módulos fuera de Fumigación Foliar.
+        Actualmente incluye:
+          - Fertilización (Trichos & Biológicos, Moshe, Alcaplant, Sólidos, Presiembras)
+        Cuando se implementen nuevos módulos (ej. Desinfecciones), basta con agregar su colector aquí
+        para que impacte automáticamente en Orden de Compra, Tabla Consolidada y Excel.
+        """
+        return cls._collect_fertilizacion_demand(week, preloaded_products=preloaded_products)
+
+    @classmethod
+    def _rebuild_requisition_items(cls, req: Requisition, rotation=None, budget_adjustments=None, cached_crop_records=None, preloaded_products=None) -> Requisition:
+        """
+        Reconstruye los RequisitionItem de una requisición NO aprobada consolidando:
+        1. Rotación de Fumigación Foliar (si existe)
+        2. Holguras / Camas de Presupuesto (budget_adjustments)
+        3. Todos los programas químicos externos (Trichos, Sólidos/Moshe/Alcaplant, Presiembras, y futuros módulos)
+        4. Compras Adicionales manuales (AdditionalApplication tipo COMPRA_ADICIONAL)
+        """
         product_totals = {}
         total_liters_all = 0.0
 
-        for r in rotation.rounds:
-            calc = CalculationEngine.calculate_round(r, cached_crop_records=cached_crop_records)
-            total_liters_all += calc['totals']['total_liters']
+        def _add_product(p_id, p_code, comm_name, dose, unit, qty, pest):
+            key = _norm_code(p_code)
+            if not key or qty <= 0:
+                return
+            if key not in product_totals:
+                product_totals[key] = {
+                    'product_id': p_id,
+                    'product_code': key,
+                    'commercial_name': comm_name or key,
+                    'dose': float(dose or 0.0),
+                    'dose_unit': (unit or 'CC').strip().upper(),
+                    'quantity_forecast': 0.0,
+                    'pest': pest or ''
+                }
+            product_totals[key]['quantity_forecast'] += float(qty)
 
-            for ps in calc['product_summaries']:
-                key = ps['product_code']
-                if key not in product_totals:
-                    product_totals[key] = {
-                        'product_id': ps['product_id'],
-                        'product_code': ps['product_code'],
-                        'commercial_name': ps['commercial_name'],
-                        'dose': ps['dose'],
-                        'dose_unit': ps['dose_unit'],
-                        'quantity_forecast': 0.0,
-                        'pest': ps['pest']
-                    }
-                product_totals[key]['quantity_forecast'] += ps['total_required_quantity']
+        # 1. Fumigación Foliar (Rotación)
+        if rotation:
+            for r in rotation.rounds:
+                calc = CalculationEngine.calculate_round(r, cached_crop_records=cached_crop_records)
+                total_liters_all += calc['totals']['total_liters']
+                for ps in calc['product_summaries']:
+                    _add_product(
+                        ps.get('product_id'),
+                        ps.get('product_code'),
+                        ps.get('commercial_name'),
+                        ps.get('dose'),
+                        ps.get('dose_unit'),
+                        ps.get('total_required_quantity', 0.0),
+                        ps.get('pest')
+                    )
 
-        # Find or create requisition
-        req = Requisition.query.filter_by(rotation_id=rotation.id).first()
-        if req and req.status in ('APROBADO', 'APROBADA', 'CONFIRMADO', 'VALIDADO'):
-            # Preserve approved/frozen requisition so purchase forecast is never overwritten!
-            return req
+        # 2. Holguras / Presupuesto
+        if budget_adjustments is None and req.budget_adjustments_json:
+            try:
+                budget_adjustments = json.loads(req.budget_adjustments_json)
+            except Exception:
+                budget_adjustments = []
 
-        if not req:
-            req = Requisition(
-                rotation_id=rotation.id,
-                week=rotation.week,
-                title=title or f"Requisición de Agroquímicos Semana {rotation.week}",
-                status="PEDIDO_INICIAL",
-                total_liters=round(total_liters_all, 1)
+        if rotation and budget_adjustments:
+            for adj in budget_adjustments:
+                crop_name = (adj.get('crop_name') or '').strip()
+                age = adj.get('age')
+                stage = (adj.get('stage') or 'VEGETATIVO').strip().upper()
+                try:
+                    beds = float(adj.get('beds', 0) or 0)
+                except (ValueError, TypeError):
+                    beds = 0.0
+                if not crop_name or beds <= 0:
+                    continue
+
+                liters_per_bed = None
+                if adj.get('liters_per_bed'):
+                    try:
+                        liters_per_bed = float(adj.get('liters_per_bed'))
+                    except (ValueError, TypeError):
+                        liters_per_bed = None
+
+                if not liters_per_bed or liters_per_bed <= 0:
+                    lit_calc, found = CalculationEngine.get_liters_per_bed(crop_name, age)
+                    if found and lit_calc > 0:
+                        liters_per_bed = lit_calc
+                    else:
+                        if 'VEG' in stage or (age is not None and float(age) < 10):
+                            liters_per_bed = 3.0
+                        elif 'PROD' in stage:
+                            liters_per_bed = 7.0
+                        else:
+                            liters_per_bed = 5.0
+                adj['liters_per_bed'] = liters_per_bed
+
+                matching_rounds_found = False
+                for r in rotation.rounds:
+                    round_items = [it for it in r.items if (it.crop_name or '').strip().upper() == crop_name.upper()]
+                    stage_matched = [it for it in round_items if (it.phenological_stage or '').strip().upper() == stage]
+                    target_items = stage_matched if stage_matched else round_items
+                    if target_items:
+                        matching_rounds_found = True
+                        round_liters = beds * liters_per_bed
+                        total_liters_all += round_liters
+                        for item in target_items:
+                            if not item.product:
+                                continue
+                            dose = float(item.dose_applied or 0.0)
+                            _add_product(
+                                item.product_id,
+                                item.product.code,
+                                item.product.commercial_name,
+                                dose,
+                                item.dose_unit or item.product.unit,
+                                dose * round_liters,
+                                item.product.pest
+                            )
+                if not matching_rounds_found:
+                    total_liters_all += beds * liters_per_bed
+
+        # 3. Programas externos (Trichos, Sólidos/Moshe/Alcaplant, Presiembras y futuros módulos)
+        ext_demand = cls._collect_external_program_demands(req.week, preloaded_products=preloaded_products)
+        total_liters_all += ext_demand.get('total_liters', 0.0)
+        for p_info in ext_demand.get('planned_totals', {}).values():
+            _add_product(
+                p_info['product_id'],
+                p_info['product_code'],
+                p_info['commercial_name'],
+                p_info['dose'],
+                p_info['dose_unit'],
+                p_info['quantity'],
+                p_info['pest']
             )
-            db.session.add(req)
-            db.session.flush()
-        else:
-            req.total_liters = round(total_liters_all, 1)
-            RequisitionItem.query.filter_by(requisition_id=req.id).delete()
-            db.session.flush()
+
+        # 4. Compras Adicionales manuales (COMPRA_ADICIONAL)
+        manual_adds = AdditionalApplication.query.filter_by(
+            week=req.week,
+            application_type='COMPRA_ADICIONAL'
+        ).all()
+        if manual_adds:
+            all_prods = preloaded_products if preloaded_products is not None else Product.query.all()
+            pmap_code = {_norm_code(p.code): p for p in all_prods if p.code}
+            for ma in manual_adds:
+                c_key = _norm_code(ma.product_code)
+                prod = pmap_code.get(c_key)
+                total_liters_all += float(ma.total_liters or 0.0)
+                _add_product(
+                    ma.product_id or (prod.id if prod else None),
+                    c_key,
+                    prod.commercial_name if prod else c_key,
+                    ma.dose_applied,
+                    ma.dose_unit or (prod.unit if prod else 'CC'),
+                    float(ma.total_product or 0.0),
+                    ma.reason or 'Compra Adicional'
+                )
+
+        req.total_liters = round(total_liters_all, 1)
+        RequisitionItem.query.filter_by(requisition_id=req.id).delete()
+        db.session.flush()
 
         for p_info in product_totals.values():
             qty_f = round_product_amount(p_info['quantity_forecast'], p_info['dose_unit'])
@@ -79,6 +478,50 @@ class RequisitionService:
 
         db.session.commit()
         return req
+
+    @classmethod
+    def generate_or_update_forecast(cls, rotation_id: int = None, title: str = None, cached_crop_records=None, week: str = None) -> Requisition:
+        """
+        Generates or updates the 15-day advance purchase requisition consolidating:
+        - Fumigación Foliar (Rotation plan)
+        - Fertilización / Trichos / Sólidos / Presiembras
+        - Compras Adicionales y Holguras
+        Si la requisición ya está APROBADA, se conserva inmutable.
+        """
+        rotation = Rotation.query.get_or_404(rotation_id) if rotation_id else None
+        target_week = (rotation.week if rotation else (week or '')).strip()
+
+        req = None
+        if rotation:
+            req = Requisition.query.filter_by(rotation_id=rotation.id).first()
+        if not req and target_week:
+            req = Requisition.query.filter_by(week=target_week).order_by(
+                db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'VALIDADO', 2), else_=3),
+                Requisition.id.asc()
+            ).first()
+            if req and rotation and req.rotation_id is None:
+                req.rotation_id = rotation.id
+
+        if req and req.status in ('APROBADO', 'APROBADA', 'CONFIRMADO'):
+            # Preserve approved/frozen requisition so purchase forecast is never overwritten!
+            return req
+
+        if not req:
+            req = Requisition(
+                rotation_id=rotation.id if rotation else None,
+                week=target_week,
+                title=title or f"Requisición de Agroquímicos Semana {target_week}",
+                status="PEDIDO_INICIAL",
+                total_liters=0.0
+            )
+            db.session.add(req)
+            db.session.flush()
+
+        return cls._rebuild_requisition_items(
+            req,
+            rotation=rotation,
+            cached_crop_records=cached_crop_records
+        )
 
     @classmethod
     def get_comparison_data(cls, rotation_id: int, cached_crop_records=None, preloaded_rotation=None, preloaded_requisition=None, preloaded_add_apps=None, preloaded_products=None):
@@ -433,12 +876,12 @@ class RequisitionService:
         """
         Builds a multi-module dynamic pivot table for a given week:
         Consolidates Demand across:
-        - 15-Day Purchase Order (Requisition forecast)
+        - 15-Day Purchase Order (Requisition forecast: Fumigación + Trichos + Sólidos/Drench + Adicionales)
         - Fumigación Foliar (Weekly Rotation Orders + Spot Extra Applications)
-        - Drench (Soil / Root applications)
-        - Trichos (Biological inoculations)
+        - Drench / Sólidos / Presiembra (Moshe, Alcaplant, Sólidos, Presiembras, Extras Drench)
+        - Trichos (Biological inoculations & enraizantes)
         
-        Outputs consolidated totals and itemized breakdowns per module and crop.
+        Garantiza que TODO producto con cantidad > 0 tenga desglose [+] de su origen/programa.
         """
         week = (week or '').strip()
         all_rotations = Rotation.query.filter(
@@ -449,11 +892,11 @@ class RequisitionService:
             Rotation.version.desc()
         ).all()
         rotation = all_rotations[0] if all_rotations else None
-        
+
         req = Requisition.query.filter(
             Requisition.week == week
         ).order_by(
-            db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'VALIDADO', 2), else_=3),
+            db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), (Requisition.status == 'VALIDADO', 2), else_=3),
             Requisition.id.asc()
         ).first()
 
@@ -461,14 +904,28 @@ class RequisitionService:
             req = Requisition.query.filter_by(rotation_id=rotation.id).first()
             if not req:
                 req = cls.generate_or_update_forecast(rotation.id)
-            
+
+        all_prods_list = Product.query.all()
+        products_by_code = {_norm_code(p.code): p for p in all_prods_list if p.code}
+
         forecast_by_code = {}
         if req:
-            forecast_by_code = {it.product_code: it for it in req.items}
+            for it in req.items:
+                c_key = _norm_code(it.product_code)
+                if not c_key:
+                    continue
+                if c_key not in forecast_by_code:
+                    forecast_by_code[c_key] = {
+                        'item': it,
+                        'quantity_forecast': float(it.quantity_forecast or 0.0)
+                    }
+                else:
+                    forecast_by_code[c_key]['quantity_forecast'] += float(it.quantity_forecast or 0.0)
 
         # 1. Fumigación Orders (Aggregated across ALL active rotations of this week with exact crop breakdown)
         fumi_by_code = {}
         fumi_details_by_code = {}
+        executed_rounds_by_code = {}
         if all_rotations:
             rot_ids = [rot.id for rot in all_rotations]
             orders = FumigationOrder.query.filter(
@@ -477,11 +934,11 @@ class RequisitionService:
 
             for ord in orders:
                 program_label = f"Vuelta {ord.round_number} ({ord.scheduled_day}) • {ord.order_number}"
-                
+
                 if ord.details and len(ord.details) > 0:
                     order_crop_map = {}
                     for d in ord.details:
-                        c = (d.product_code or '').strip()
+                        c = _norm_code(d.product_code)
                         if not c or c == 'SIN PRODUCTO':
                             continue
                         crop = (d.crop_name or 'General').strip()
@@ -500,11 +957,8 @@ class RequisitionService:
                         order_crop_map[key]['amount'] += float(d.product_amount or 0.0)
 
                     for (c, crop), info in order_crop_map.items():
-                        if c not in fumi_by_code:
-                            fumi_by_code[c] = 0.0
-                            fumi_details_by_code[c] = []
-                        fumi_by_code[c] += info['amount']
-                        fumi_details_by_code[c].append({
+                        fumi_by_code[c] = fumi_by_code.get(c, 0.0) + info['amount']
+                        fumi_details_by_code.setdefault(c, []).append({
                             'module': 'Fumigación Foliar',
                             'program': program_label,
                             'crop_name': crop,
@@ -513,16 +967,14 @@ class RequisitionService:
                             'amount': round_product_amount(info['amount'], info['unit']),
                             'unit': info['unit']
                         })
+                        executed_rounds_by_code.setdefault(c, set()).add(ord.round_number)
                 else:
                     for ps in ord.products_summary:
-                        c = (ps.product_code or '').strip()
+                        c = _norm_code(ps.product_code)
                         if not c:
                             continue
-                        if c not in fumi_by_code:
-                            fumi_by_code[c] = 0.0
-                            fumi_details_by_code[c] = []
-                        fumi_by_code[c] += ps.total_required_quantity
-                        fumi_details_by_code[c].append({
+                        fumi_by_code[c] = fumi_by_code.get(c, 0.0) + float(ps.total_required_quantity or 0.0)
+                        fumi_details_by_code.setdefault(c, []).append({
                             'module': 'Fumigación Foliar',
                             'program': program_label,
                             'crop_name': 'Rotación General',
@@ -531,16 +983,18 @@ class RequisitionService:
                             'amount': round_product_amount(ps.total_required_quantity, ps.dose_unit),
                             'unit': ps.dose_unit
                         })
+                        executed_rounds_by_code.setdefault(c, set()).add(ord.round_number)
 
-        # 2. Extras / Manchas / Drench / Trichos Applications
+        # 2. Extras / Manchas / Drench / Trichos / Compras Adicionales
         drench_by_code = {}
         drench_details_by_code = {}
         trichos_by_code = {}
         trichos_details_by_code = {}
+        purchase_extra_details_by_code = {}
 
         add_apps = AdditionalApplication.query.filter_by(week=week).all()
         for a in add_apps:
-            c = (a.product_code or '').strip()
+            c = _norm_code(a.product_code)
             if not c:
                 continue
             app_type = (a.application_type or 'FUMIGACION').strip().upper()
@@ -549,7 +1003,20 @@ class RequisitionService:
             beds = float(a.standard_beds or 0.0)
             liters = float(a.total_liters or 0.0)
             crop = (a.crop_name or 'Extra').strip()
-            
+
+            if app_type == 'COMPRA_ADICIONAL':
+                # Es un refuerzo de compra adicional, NO una fumigación ya ejecutada
+                purchase_extra_details_by_code.setdefault(c, []).append({
+                    'module': 'Compra Adicional (Pedido)',
+                    'program': f"Adicional ({a.reason or 'Refuerzo de Compra'})",
+                    'crop_name': crop,
+                    'beds': round(beds, 2) if beds else None,
+                    'liters': round(liters, 1) if liters else None,
+                    'amount': round_product_amount(amt, u),
+                    'unit': u
+                })
+                continue
+
             detail_entry = {
                 'module': 'Drench Radicular' if app_type == 'DRENCH' else ('Trichos Biológicos' if app_type == 'TRICHO' else 'Mancha / Extra'),
                 'program': f"Mancha Bloque {a.block_name} ({a.reason or 'Adicional'})",
@@ -560,130 +1027,84 @@ class RequisitionService:
                 'unit': u
             }
             if app_type == 'DRENCH':
-                if c not in drench_by_code:
-                    drench_by_code[c] = 0.0
-                    drench_details_by_code[c] = []
-                drench_by_code[c] += amt
-                drench_details_by_code[c].append(detail_entry)
+                drench_by_code[c] = drench_by_code.get(c, 0.0) + amt
+                drench_details_by_code.setdefault(c, []).append(detail_entry)
             elif app_type == 'TRICHO':
-                if c not in trichos_by_code:
-                    trichos_by_code[c] = 0.0
-                    trichos_details_by_code[c] = []
-                trichos_by_code[c] += amt
-                trichos_details_by_code[c].append(detail_entry)
+                trichos_by_code[c] = trichos_by_code.get(c, 0.0) + amt
+                trichos_details_by_code.setdefault(c, []).append(detail_entry)
             else:
-                if c not in fumi_by_code:
-                    fumi_by_code[c] = 0.0
-                    fumi_details_by_code[c] = []
-                fumi_by_code[c] += amt
-                fumi_details_by_code[c].append(detail_entry)
+                fumi_by_code[c] = fumi_by_code.get(c, 0.0) + amt
+                fumi_details_by_code.setdefault(c, []).append(detail_entry)
 
-        # 2b. Programación Real Calibrada de Fertilización: Trichos y Sólidos (DrenchItems)
-        from app.modules.fertilizacion.models import DrenchItem
-        w_target = str(week).strip()
-        w_clean = w_target.replace('-', '').replace('20', '', 1) if w_target.startswith('20') else w_target
-        drench_items = DrenchItem.query.filter(
-            db.or_(
-                DrenchItem.semana == w_target,
-                DrenchItem.semana == w_clean,
-                DrenchItem.semana == f"20{w_clean}" if len(w_clean) == 4 else False
-            )
-        ).all()
+        # 2b. Programas Externos con Químicos (Fertilización: Trichos, Sólidos, Moshe, Alcaplant, Presiembras, y futuros módulos)
+        ext_demand = cls._collect_external_program_demands(week, preloaded_products=all_prods_list)
+        ext_planned_totals = ext_demand.get('planned_totals', {})
+        ext_exec = ext_demand.get('executed_by_cat', {})
+        ext_details_by_code = ext_demand.get('details_by_code', {})
 
-        if drench_items:
-            all_prods = Product.query.filter_by(is_active=True).all()
-            prod_catalog = {}
-            for p in all_prods:
-                if p.commercial_name:
-                    prod_catalog[p.commercial_name.strip().upper()] = p
-                if p.code:
-                    prod_catalog[p.code.strip().upper()] = p
+        for c, qty in ext_exec.get('DRENCH', {}).items():
+            drench_by_code[c] = drench_by_code.get(c, 0.0) + qty
+        for c, qty in ext_exec.get('TRICHOS', {}).items():
+            trichos_by_code[c] = trichos_by_code.get(c, 0.0) + qty
 
-            for d_item in drench_items:
-                c_camas = float(d_item.cantidad_camas or 0.0)
-                if c_camas <= 0:
-                    continue
-                
-                es_sol = any(k in (d_item.bomba or '').upper() or k in (d_item.clasificacion or '').upper() for k in ['MOSHE', 'ALCAPLANT', 'SOLID', 'SÓLID', 'SULFATO'])
-                v_cama = 30.0 if es_sol else 41.7
-                mod_label = 'Sólidos Radiculares' if es_sol else 'Trichos Biológicos'
-                tot_liters = round(c_camas * v_cama, 1)
-
-                parts = [p.strip().upper() for p in (d_item.bomba or '').split(',') if p.strip()]
-                for p_name in parts:
-                    p_match = None
-                    for k, v in prod_catalog.items():
-                        if k == p_name or p_name in k or k in p_name:
-                            p_match = v
-                            break
-                    
-                    p_code = p_match.code if p_match else p_name
-                    u = (p_match.unit if p_match else 'GR') or 'GR'
-                    dose = None
-                    if p_match:
-                        dose = (p_match.dose_solidos if es_sol else p_match.dose_trichos) or p_match.dose_drench
-                    if dose is None:
-                        dose = 0.05
-                    
-                    tot_qty = round(float(dose) * v_cama * c_camas)
-                    if tot_qty <= 0:
-                        continue
-
-                    entry = {
-                        'module': mod_label,
-                        'program': f"Mesa {d_item.bloque} (Edad {d_item.edad}) • {d_item.bomba}",
-                        'crop_name': d_item.cultivo or 'Gypsophila',
-                        'beds': round(c_camas, 1),
-                        'liters': tot_liters,
-                        'amount': round_product_amount(tot_qty, u),
-                        'unit': u
-                    }
-
-                    if es_sol:
-                        if p_code not in drench_by_code:
-                            drench_by_code[p_code] = 0.0
-                            drench_details_by_code[p_code] = []
-                        drench_by_code[p_code] += tot_qty
-                        drench_details_by_code[p_code].append(entry)
-                    else:
-                        if p_code not in trichos_by_code:
-                            trichos_by_code[p_code] = 0.0
-                            trichos_details_by_code[p_code] = []
-                        trichos_by_code[p_code] += tot_qty
-                        trichos_details_by_code[p_code].append(entry)
-
-        # 3. Planned details from Rotation Rounds for products that haven't been executed yet (e.g. Tryclan, Undofloni in Vuelta 2)
+        # 3. Planned details from Rotation Rounds (exact amounts per crop for unexecuted rounds)
         planned_details_by_code = {}
-        seen_planned = set()
         if all_rotations:
             for rot in all_rotations:
                 for r in rot.rounds:
-                    for it in r.items:
-                        p = it.product
-                        p_code = (p.code if p else '').strip()
-                        if not p_code:
-                            continue
-                        
-                        crop_name = (it.crop_name or 'General').strip()
-                        plan_key = (p_code, r.round_number, crop_name.upper())
-                        if plan_key in seen_planned:
-                            continue
-                        seen_planned.add(plan_key)
+                    try:
+                        calc = CalculationEngine.calculate_round(r)
+                        segs = calc.get('segments', [])
+                    except Exception:
+                        segs = []
 
-                        # If already has executed orders for this specific round, don't duplicate
-                        already_has_executed = any(
-                            d.get('program', '').startswith(f"Vuelta {r.round_number}")
-                            for d in fumi_details_by_code.get(p_code, [])
-                        )
-                        if not already_has_executed:
-                            if p_code not in planned_details_by_code:
-                                planned_details_by_code[p_code] = []
-                            
+                    round_crop_map = {}
+                    for seg in segs:
+                        crop_name = (seg.get('crop_name') or 'General').strip()
+                        std_beds = float(seg.get('standard_beds') or 0.0)
+                        tot_liters = float(seg.get('total_liters') or 0.0)
+                        for pd_item in seg.get('products_detail', []):
+                            p_code = _norm_code(pd_item.get('product_code'))
+                            if not p_code:
+                                continue
+                            if r.round_number in executed_rounds_by_code.get(p_code, set()):
+                                continue
+                            u = pd_item.get('dose_unit') or 'CC'
+                            key = (p_code, crop_name)
+                            if key not in round_crop_map:
+                                round_crop_map[key] = {'beds': 0.0, 'liters': 0.0, 'amount': 0.0, 'unit': u}
+                            round_crop_map[key]['beds'] += std_beds
+                            round_crop_map[key]['liters'] += tot_liters
+                            round_crop_map[key]['amount'] += float(pd_item.get('product_amount') or 0.0)
+
+                    if round_crop_map:
+                        for (p_code, crop_name), info in round_crop_map.items():
+                            planned_details_by_code.setdefault(p_code, []).append({
+                                'module': f"Planificación Fumigación (Pendiente Vuelta {r.round_number})",
+                                'program': f"Vuelta {r.round_number} ({r.scheduled_day or 'Programado'})",
+                                'crop_name': crop_name,
+                                'beds': round(info['beds'], 2) if info['beds'] else None,
+                                'liters': round(info['liters'], 1) if info['liters'] else None,
+                                'amount': round_product_amount(info['amount'], info['unit']),
+                                'unit': info['unit']
+                            })
+                    else:
+                        # Fallback si el cálculo no arrojó segmentos (ej. sin camas asignadas aún)
+                        seen_fb = set()
+                        for it in r.items:
+                            p = it.product
+                            p_code = _norm_code(p.code if p else '')
+                            if not p_code or r.round_number in executed_rounds_by_code.get(p_code, set()):
+                                continue
+                            crop_name = (it.crop_name or 'General').strip()
+                            fb_key = (p_code, crop_name.upper())
+                            if fb_key in seen_fb:
+                                continue
+                            seen_fb.add(fb_key)
                             u = it.dose_unit or (p.unit if p else 'CC')
-                            f_amt = forecast_by_code.get(p_code).quantity_forecast if p_code in forecast_by_code else 0.0
-                            
-                            planned_details_by_code[p_code].append({
-                                'module': f"Planificación (Pendiente Vuelta {r.round_number})",
+                            f_amt = forecast_by_code[p_code]['quantity_forecast'] if p_code in forecast_by_code else 0.0
+                            planned_details_by_code.setdefault(p_code, []).append({
+                                'module': f"Planificación Fumigación (Pendiente Vuelta {r.round_number})",
                                 'program': f"Vuelta {r.round_number} ({r.scheduled_day or 'Programado'})",
                                 'crop_name': crop_name,
                                 'beds': None,
@@ -692,24 +1113,84 @@ class RequisitionService:
                                 'unit': u
                             })
 
-        # Combine all codes
-        all_codes = list(set(
-            list(forecast_by_code.keys()) + 
-            list(fumi_by_code.keys()) + 
-            list(drench_by_code.keys()) + 
+        # 3b. Holguras / Presupuesto guardadas en la Requisición
+        budget_details_by_code = {}
+        if req and req.budget_adjustments_json and rotation:
+            try:
+                b_adjs = json.loads(req.budget_adjustments_json)
+            except Exception:
+                b_adjs = []
+            for adj in b_adjs:
+                crop_name = (adj.get('crop_name') or '').strip()
+                stage = (adj.get('stage') or 'VEGETATIVO').strip().upper()
+                try:
+                    beds = float(adj.get('beds', 0) or 0)
+                    l_bed = float(adj.get('liters_per_bed', 0) or 0)
+                except (ValueError, TypeError):
+                    beds, l_bed = 0.0, 0.0
+                if not crop_name or beds <= 0:
+                    continue
+                if l_bed <= 0:
+                    l_bed = 3.0 if 'VEG' in stage else 7.0
+                for r in rotation.rounds:
+                    r_items = [it for it in r.items if (it.crop_name or '').strip().upper() == crop_name.upper()]
+                    s_items = [it for it in r_items if (it.phenological_stage or '').strip().upper() == stage]
+                    t_items = s_items if s_items else r_items
+                    if not t_items:
+                        continue
+                    r_lits = beds * l_bed
+                    for item in t_items:
+                        if not item.product:
+                            continue
+                        p_code = _norm_code(item.product.code)
+                        u = item.dose_unit or item.product.unit or 'CC'
+                        amt = float(item.dose_applied or 0.0) * r_lits
+                        if amt > 0:
+                            budget_details_by_code.setdefault(p_code, []).append({
+                                'module': 'Holgura / Presupuesto',
+                                'program': f"Vuelta {r.round_number} ({adj.get('reason') or 'Presupuesto'})",
+                                'crop_name': f"{crop_name} ({stage})",
+                                'beds': round(beds, 2),
+                                'liters': round(r_lits, 1),
+                                'amount': round_product_amount(amt, u),
+                                'unit': u
+                            })
+
+        # Combine all normalized codes
+        all_codes = sorted(set(
+            list(forecast_by_code.keys()) +
+            list(fumi_by_code.keys()) +
+            list(drench_by_code.keys()) +
             list(trichos_by_code.keys()) +
-            list(planned_details_by_code.keys())
+            list(ext_planned_totals.keys()) +
+            list(ext_details_by_code.keys()) +
+            list(planned_details_by_code.keys()) +
+            list(purchase_extra_details_by_code.keys())
         ))
-        all_codes.sort()
 
         pivot_rows = []
         for code in all_codes:
-            f_item = forecast_by_code.get(code)
-            prod = Product.query.filter_by(code=code).first()
-            comm_name = prod.commercial_name if prod else (f_item.commercial_name if f_item else code)
-            unit = prod.unit if prod else (f_item.unit if f_item else 'CC')
+            f_entry = forecast_by_code.get(code)
+            f_item = f_entry['item'] if f_entry else None
+            ext_info = ext_planned_totals.get(code)
+            prod = products_by_code.get(code)
 
-            qty_forecast = f_item.quantity_forecast if f_item else 0.0
+            comm_name = (
+                prod.commercial_name if prod and prod.commercial_name else
+                (f_item.commercial_name if f_item and f_item.commercial_name else
+                 (ext_info['commercial_name'] if ext_info else code))
+            )
+            unit = (
+                prod.unit if prod and prod.unit else
+                (f_item.unit if f_item and f_item.unit else
+                 (ext_info['dose_unit'] if ext_info else 'CC'))
+            )
+
+            qty_forecast = f_entry['quantity_forecast'] if f_entry else 0.0
+            # Si aún no hay requisición guardada pero sí programas externos proyectados, reflejar el proyectado
+            if not req and ext_info:
+                qty_forecast = ext_info['quantity']
+
             qty_fumi = fumi_by_code.get(code, 0.0)
             qty_drench = drench_by_code.get(code, 0.0)
             qty_trichos = trichos_by_code.get(code, 0.0)
@@ -738,14 +1219,49 @@ class RequisitionService:
                 diff_cell_class = 'diff-cell-neutral'
                 status_label = 'EXACTO (0.0)'
 
-            # Details list for dynamic child expansion
+            # Details list for dynamic child expansion [+]
             details_list = (
                 fumi_details_by_code.get(code, []) +
                 drench_details_by_code.get(code, []) +
                 trichos_details_by_code.get(code, []) +
-                planned_details_by_code.get(code, [])
+                ext_details_by_code.get(code, []) +
+                planned_details_by_code.get(code, []) +
+                budget_details_by_code.get(code, []) +
+                purchase_extra_details_by_code.get(code, [])
             )
+
+            # Garantía absoluta: si el producto tiene cantidad comprada/proyectada pero no encontró detalle
+            # (ej. producto aprobado en una rotación anterior luego modificada o retirada, como AVISO),
+            # siempre mostramos su origen de la Orden de Compra para que el botón [+] SIEMPRE esté disponible.
+            if not details_list and qty_forecast > 0:
+                req_title = (req.title if req and req.title else f"Orden de Compra Semana {week}")
+                req_status = (req.status if req else 'PROYECTADO')
+                notes_txt = f" • {f_item.notes}" if (f_item and getattr(f_item, 'notes', None)) else ""
+                pest_txt = (f_item.pest if (f_item and f_item.pest) else (prod.pest if prod and prod.pest else 'Pedido Inicial / Rotación Original'))
+                details_list.append({
+                    'module': 'Orden de Compra (Requisición)',
+                    'program': f"{req_title} ({req_status}){notes_txt}",
+                    'crop_name': pest_txt,
+                    'beds': None,
+                    'liters': None,
+                    'amount': round_product_amount(qty_forecast, unit),
+                    'unit': unit
+                })
+
             details_list.sort(key=lambda x: (x.get('module', ''), x.get('program', ''), x.get('crop_name', '')))
+
+            # Etiquetas de módulo para filtrado rápido en la vista
+            row_programs = set()
+            if qty_fumi > 0 or planned_details_by_code.get(code):
+                row_programs.add('FUMIGACION')
+            if qty_drench > 0 or (ext_info and ext_info.get('category') == 'DRENCH'):
+                row_programs.add('DRENCH')
+            if qty_trichos > 0 or (ext_info and ext_info.get('category') == 'TRICHOS'):
+                row_programs.add('TRICHOS')
+            if purchase_extra_details_by_code.get(code):
+                row_programs.add('ADICIONAL')
+            if not row_programs:
+                row_programs.add('FUMIGACION')
 
             pivot_rows.append({
                 'product_code': code,
@@ -762,6 +1278,7 @@ class RequisitionService:
                 'diff_badge_text': diff_badge_text,
                 'diff_cell_class': diff_cell_class,
                 'status_label': status_label,
+                'programs': sorted(row_programs),
                 'details': details_list
             })
 
@@ -823,59 +1340,62 @@ class RequisitionService:
     @staticmethod
     def export_requisition_to_excel(req_obj) -> io.BytesIO:
         """
-        Exports the purchase comparison and crop chemical allocation to an Excel workbook (.xlsx).
-        Sheet 1: Comparativa_Requisicion (Producto, Nombre Comercial, Origen, Comprado, Ejecutando, Diferencia, Unidad)
-        Sheet 2: Asignacion_Por_Cultivo (Desglose de químicos por cultivo y variedad)
+        Exports the consolidated multi-module purchase requisition (Fumigación + Drench/Sólidos + Trichos)
+        and full itemized breakdown by program/crop to an Excel workbook (.xlsx).
+        Sheet 1: Comparativa_<week> (consolidado de todos los módulos)
+        Sheet 2: Desglose_Por_Programa (todo el detalle del [+])
         """
-        from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+        from openpyxl.styles import PatternFill, Font, Alignment
 
-        comp_data = RequisitionService.get_comparison_data(req_obj.rotation_id)
-        variety_data = RequisitionService.get_variety_breakdown_data(req_obj.rotation_id)
+        pivot_data = RequisitionService.get_consolidated_pivot_data(req_obj.week)
 
         rows_comp = []
-        for r in comp_data['rows']:
+        rows_det = []
+        for r in pivot_data['rows']:
             u = r['unit']
             is_int = is_integer_unit(u)
             rows_comp.append({
                 'PRODUCTO QUÍMICO': r['product_code'],
                 'NOMBRE COMERCIAL': r['commercial_name'],
                 'UNIDAD': r['unit'],
-                'ORIGEN': r['origin_label'],
+                'PROGRAMAS': ', '.join(r.get('programs') or []),
                 'COMPRADO (15 DÍAS)': int(round(r['quantity_forecast'])) if is_int else round(r['quantity_forecast'], 2),
-                'EJECUTANDO (REAL)': int(round(r['total_real'])) if is_int else round(r['total_real'], 2),
+                'FUMIGACIÓN': int(round(r['quantity_fumigacion'])) if is_int else round(r['quantity_fumigacion'], 2),
+                'DRENCH / SÓLIDOS': int(round(r['quantity_drench'])) if is_int else round(r['quantity_drench'], 2),
+                'TRICHOS': int(round(r['quantity_trichos'])) if is_int else round(r['quantity_trichos'], 2),
+                'TOTAL EJECUTANDO': int(round(r['total_real'])) if is_int else round(r['total_real'], 2),
                 'DIFERENCIA': r['diff_display']
             })
-
-        rows_var = []
-        for v in variety_data:
-            u = v['unit']
-            is_int = is_integer_unit(u)
-            rows_var.append({
-                'CULTIVO / VARIEDAD': v['crop_name'],
-                'ESTADO FENOLÓGICO': v['stage'],
-                'CÓDIGO PRODUCTO': v['product_code'],
-                'NOMBRE COMERCIAL': v['commercial_name'],
-                'UNIDAD': v['unit'],
-                'CAMAS STD': v['standard_beds'],
-                'LITROS MEZCLA': v['total_liters'],
-                'CANTIDAD ASIGNADA': int(round(v['total_product'])) if is_int else round(v['total_product'], 2)
-            })
+            for d in r.get('details', []):
+                du = d.get('unit') or u
+                d_int = is_integer_unit(du)
+                amt_val = d.get('amount') or 0.0
+                rows_det.append({
+                    'CÓDIGO PRODUCTO': r['product_code'],
+                    'NOMBRE COMERCIAL': r['commercial_name'],
+                    'MÓDULO / ORIGEN': d.get('module', ''),
+                    'PROGRAMA / ORDEN': d.get('program', ''),
+                    'CULTIVO / VARIEDAD': d.get('crop_name', ''),
+                    'CAMAS STD': d.get('beds') if d.get('beds') is not None else '',
+                    'LITROS MEZCLA': d.get('liters') if d.get('liters') is not None else '',
+                    'CANTIDAD ASIGNADA': int(round(amt_val)) if d_int else round(amt_val, 2),
+                    'UNIDAD': du
+                })
 
         df_comp = pd.DataFrame(rows_comp)
-        df_var = pd.DataFrame(rows_var)
+        df_det = pd.DataFrame(rows_det)
 
         output = io.BytesIO()
         with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            sheet_comp_name = f"Comparativa_{req_obj.week}"
-            sheet_var_name = "Asignacion_Por_Cultivo"
+            sheet_comp_name = f"Comparativa_{req_obj.week}"[:31]
+            sheet_det_name = "Desglose_Por_Programa"
 
             df_comp.to_excel(writer, sheet_name=sheet_comp_name, index=False)
-            df_var.to_excel(writer, sheet_name=sheet_var_name, index=False)
+            df_det.to_excel(writer, sheet_name=sheet_det_name, index=False)
 
             ws_comp = writer.sheets[sheet_comp_name]
-            ws_var = writer.sheets[sheet_var_name]
+            ws_det = writer.sheets[sheet_det_name]
 
-            # Style Sheet 1: Comparativa
             fill_superavit = PatternFill(start_color="22C55E", end_color="22C55E", fill_type="solid")
             fill_deficit = PatternFill(start_color="EF4444", end_color="EF4444", fill_type="solid")
             font_white = Font(color="FFFFFF", bold=True)
@@ -888,33 +1408,31 @@ class RequisitionService:
                 cell.font = font_header
                 cell.alignment = Alignment(horizontal="center")
 
-            # Color difference column (Column 7 = DIFERENCIA)
-            for row_idx, r in enumerate(comp_data['rows'], start=2):
-                diff_cell = ws_comp.cell(row=row_idx, column=7)  # Diferencia column
+            diff_col_idx = len(df_comp.columns)
+            for row_idx, r in enumerate(pivot_data['rows'], start=2):
+                diff_cell = ws_comp.cell(row=row_idx, column=diff_col_idx)
                 if r['diff_type'] == 'SUPERAVIT':
                     diff_cell.fill = fill_superavit
                     diff_cell.font = font_white
                 elif r['diff_type'] == 'DEFICIT':
                     diff_cell.fill = fill_deficit
                     diff_cell.font = font_white
-                    diff_cell.font = font_white
 
             for col in ws_comp.columns:
                 max_len = max(len(str(cell.value or '')) for cell in col)
                 col_letter = col[0].column_letter
-                ws_comp.column_dimensions[col_letter].width = max(max_len + 3, 14)
+                ws_comp.column_dimensions[col_letter].width = max(min(max_len + 3, 42), 14)
 
-            # Style Sheet 2: Variety breakdown
-            for col_idx in range(1, len(df_var.columns) + 1):
-                cell = ws_var.cell(row=1, column=col_idx)
+            for col_idx in range(1, len(df_det.columns) + 1):
+                cell = ws_det.cell(row=1, column=col_idx)
                 cell.fill = fill_header
                 cell.font = font_header
                 cell.alignment = Alignment(horizontal="center")
 
-            for col in ws_var.columns:
+            for col in ws_det.columns:
                 max_len = max(len(str(cell.value or '')) for cell in col)
                 col_letter = col[0].column_letter
-                ws_var.column_dimensions[col_letter].width = max(max_len + 3, 14)
+                ws_det.column_dimensions[col_letter].width = max(min(max_len + 3, 45), 14)
 
         output.seek(0)
         return output
@@ -922,134 +1440,13 @@ class RequisitionService:
     @classmethod
     def recalculate_with_budget(cls, requisition_id: int, budget_adjustments: list):
         """
-        Recalcula la requisición sumando las camas de presupuesto.
-        
-        Args:
-            requisition_id: ID de la requisición
-            budget_adjustments: Lista de ajustes [{crop_name, age, stage, beds, reason}, ...]
+        Recalcula la requisición consolidando Fumigación + Holguras de Presupuesto +
+        Programas de Fertilización (Trichos/Sólidos/Presiembras) + Compras Adicionales.
         """
         requisition = Requisition.query.get_or_404(requisition_id)
-        rotation = Rotation.query.get_or_404(requisition.rotation_id)
-        
-        # First, regenerate base requisition from rotation (without budget)
-        product_totals = {}
-        total_liters_all = 0.0
-        
-        # Calculate from rotation rounds
-        for r in rotation.rounds:
-            calc = CalculationEngine.calculate_round(r)
-            total_liters_all += calc['totals']['total_liters']
-            
-            for ps in calc['product_summaries']:
-                key = ps['product_code']
-                if key not in product_totals:
-                    product_totals[key] = {
-                        'product_id': ps['product_id'],
-                        'product_code': ps['product_code'],
-                        'commercial_name': ps['commercial_name'],
-                        'dose': ps['dose'],
-                        'dose_unit': ps['dose_unit'],
-                        'quantity_forecast': 0.0,
-                        'pest': ps['pest']
-                    }
-                product_totals[key]['quantity_forecast'] += ps['total_required_quantity']
-        
-        # Now add budget adjustments
-        # For each adjustment, calculate additional product needs
-        for adj in budget_adjustments:
-            crop_name = (adj.get('crop_name') or '').strip()
-            age = adj.get('age')
-            stage = (adj.get('stage') or 'VEGETATIVO').strip().upper()
-            try:
-                beds = float(adj.get('beds', 0) or 0)
-            except (ValueError, TypeError):
-                beds = 0.0
-            
-            if not crop_name or beds <= 0:
-                continue
-            
-            # Resolve liters_per_bed (default 3.0 for VEG, 7.0 for PROD, 5.0 general)
-            liters_per_bed = None
-            if adj.get('liters_per_bed'):
-                try:
-                    liters_per_bed = float(adj.get('liters_per_bed'))
-                except (ValueError, TypeError):
-                    liters_per_bed = None
-            
-            if not liters_per_bed or liters_per_bed <= 0:
-                lit_calc, found = CalculationEngine.get_liters_per_bed(crop_name, age)
-                if found and lit_calc > 0:
-                    liters_per_bed = lit_calc
-                else:
-                    if 'VEG' in stage or (age is not None and float(age) < 10):
-                        liters_per_bed = 3.0
-                    elif 'PROD' in stage:
-                        liters_per_bed = 7.0
-                    else:
-                        liters_per_bed = 5.0
-            
-            adj['liters_per_bed'] = liters_per_bed
-
-            # Find matching rounds where this crop is sprayed
-            matching_rounds_found = False
-            for r in rotation.rounds:
-                round_items = [
-                    it for it in r.items 
-                    if it.crop_name.strip().upper() == crop_name.upper()
-                ]
-                stage_matched_items = [
-                    it for it in round_items 
-                    if it.phenological_stage.strip().upper() == stage
-                ]
-                target_items = stage_matched_items if stage_matched_items else round_items
-                
-                if target_items:
-                    matching_rounds_found = True
-                    round_liters = beds * liters_per_bed
-                    total_liters_all += round_liters
-                    
-                    for item in target_items:
-                        key = item.product.code
-                        dose = item.dose_applied
-                        add_qty = dose * round_liters
-                        
-                        if key not in product_totals:
-                            product_totals[key] = {
-                                'product_id': item.product_id,
-                                'product_code': item.product.code,
-                                'commercial_name': item.product.commercial_name,
-                                'dose': dose,
-                                'dose_unit': item.dose_unit,
-                                'quantity_forecast': 0.0,
-                                'pest': item.product.pest
-                            }
-                        product_totals[key]['quantity_forecast'] += add_qty
-            
-            if not matching_rounds_found:
-                general_liters = beds * liters_per_bed
-                total_liters_all += general_liters
-        
-        # Update requisition
-        requisition.total_liters = round(total_liters_all, 1)
-        
-        # Delete old items and create new ones with updated quantities
-        RequisitionItem.query.filter_by(requisition_id=requisition.id).delete()
-        db.session.flush()
-        
-        for p_info in product_totals.values():
-            item = RequisitionItem(
-                requisition_id=requisition.id,
-                product_id=p_info['product_id'],
-                product_code=p_info['product_code'],
-                commercial_name=p_info['commercial_name'],
-                average_dose=p_info['dose'],
-                unit=p_info['dose_unit'],
-                quantity_forecast=round(p_info['quantity_forecast'], 2),
-                quantity_final=round(p_info['quantity_forecast'], 2),
-                difference=0.0,
-                pest=p_info['pest']
-            )
-            db.session.add(item)
-        
-        db.session.commit()
-        return requisition
+        rotation = Rotation.query.get(requisition.rotation_id) if requisition.rotation_id else None
+        return cls._rebuild_requisition_items(
+            requisition,
+            rotation=rotation,
+            budget_adjustments=budget_adjustments
+        )

@@ -88,12 +88,20 @@ def index():
         except Exception:
             bed_configuration = []
 
-    # If no rotation exists for this week yet, find latest or create draft
+    # Sincronizar o recuperar requisición de la semana (Fumigación + Trichos/Sólidos/Presiembras + Adicionales)
+    # Si la orden ya está APROBADA, generate_or_update_forecast la conserva 100% inmutable.
     requisition = None
     if rotation:
-        requisition = Requisition.query.filter_by(rotation_id=rotation.id).first()
-        if not requisition:
-            requisition = RequisitionService.generate_or_update_forecast(rotation.id)
+        requisition = RequisitionService.generate_or_update_forecast(rotation.id)
+    else:
+        existing_req = Requisition.query.filter_by(week=selected_week).order_by(
+            db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), else_=2),
+            Requisition.id.asc()
+        ).first()
+        ext_check = RequisitionService._collect_external_program_demands(selected_week)
+        has_add_apps = AdditionalApplication.query.filter_by(week=selected_week).first() is not None
+        if existing_req or ext_check.get('planned_totals') or has_add_apps:
+            requisition = RequisitionService.generate_or_update_forecast(rotation_id=None, week=selected_week)
 
     # Calculate summary per variety / crop (Base from bed configuration)
     variety_summary = {}
@@ -382,13 +390,21 @@ def exportar_excel():
         db.case((Rotation.status == 'APROBADA', 1), else_=2),
         Rotation.version.desc()
     ).first()
-    if not rot:
-        flash(f"No se encontró rotación para la semana {week}.", "warning")
-        return redirect(url_for('orden_compra.index'))
 
-    req = Requisition.query.filter_by(rotation_id=rot.id).first()
-    if not req:
+    if rot:
         req = RequisitionService.generate_or_update_forecast(rot.id)
+    else:
+        req = Requisition.query.filter_by(week=week).order_by(
+            db.case((Requisition.status == 'APROBADO', 1), (Requisition.status == 'APROBADA', 1), else_=2),
+            Requisition.id.asc()
+        ).first()
+        if not req:
+            ext_check = RequisitionService._collect_external_program_demands(week)
+            if ext_check.get('planned_totals'):
+                req = RequisitionService.generate_or_update_forecast(rotation_id=None, week=week)
+        if not req:
+            flash(f"No se encontraron programas químicos (Fumigación ni Trichos) para la semana {week}.", "warning")
+            return redirect(url_for('orden_compra.index', week=week))
 
     excel_stream = RequisitionService.export_requisition_to_excel(req)
     filename = f"Orden_Compra_Agroquimicos_15Dias_{req.week}.xlsx"
@@ -441,34 +457,39 @@ def recalculate_with_budget():
 @login_required
 @permission_required('orden_compra')
 def approve_order():
-    """Aprueba y congela la orden de compra"""
+    """Aprueba y congela la orden de compra (Fumigación + Trichos/Sólidos + Adicionales)"""
     try:
         data = request.get_json() if request.is_json else request.form
-        week = data.get('week')
+        week = (data.get('week') or '').strip()
         rotation_id = data.get('rotation_id')
-        
-        if not rotation_id:
-            return jsonify({'success': False, 'error': 'No se especificó la rotación'}), 400
-        
-        rotation = Rotation.query.get(rotation_id)
-        if not rotation:
-            return jsonify({'success': False, 'error': 'Rotación no encontrada'}), 404
-        
-        requisition = Requisition.query.filter_by(rotation_id=rotation.id).first()
+
+        rotation = Rotation.query.get(rotation_id) if rotation_id else None
+        requisition = None
+        if rotation:
+            requisition = Requisition.query.filter_by(rotation_id=rotation.id).first()
+            week = week or rotation.week
+        if not requisition and week:
+            requisition = Requisition.query.filter_by(week=week).order_by(Requisition.id.asc()).first()
+        if not requisition and (rotation or week):
+            requisition = RequisitionService.generate_or_update_forecast(
+                rotation_id=rotation.id if rotation else None,
+                week=week
+            )
+
         if not requisition:
             return jsonify({'success': False, 'error': 'No existe requisición para aprobar'}), 404
-        
+
         # Approve requisition (frozen state)
         user_name = session.get('username') or session.get('name') or 'Ing. Agrónomo'
         requisition.status = 'APROBADO'
         requisition.approved_by = user_name
         requisition.approved_at = get_local_now()
-        
+
         db.session.commit()
-        record_audit('ORDEN_COMPRA', 'APPROVE', 'Requisition', requisition.id, details={'week': rotation.week, 'user': user_name, 'total_liters': requisition.total_liters})
-        
-        return jsonify({'success': True, 'message': f'Orden de compra aprobada exitosamente para la Semana {rotation.week}.'})
-        
+        record_audit('ORDEN_COMPRA', 'APPROVE', 'Requisition', requisition.id, details={'week': requisition.week, 'user': user_name, 'total_liters': requisition.total_liters})
+
+        return jsonify({'success': True, 'message': f'Orden de compra aprobada exitosamente para la Semana {requisition.week}.'})
+
     except Exception as e:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -488,16 +509,12 @@ def eliminar_orden():
 
         data = request.get_json() if request.is_json else request.form
         rotation_id = data.get('rotation_id')
-        week = data.get('week')
+        week = (data.get('week') or '').strip()
 
-        if not rotation_id:
-            return jsonify({'success': False, 'error': 'No se especificó la rotación'}), 400
-
-        rotation = Rotation.query.get(rotation_id)
-        if not rotation:
-            return jsonify({'success': False, 'error': 'Rotación no encontrada'}), 404
-
-        requisition = Requisition.query.filter_by(rotation_id=rotation.id).first()
+        rotation = Rotation.query.get(rotation_id) if rotation_id else None
+        requisition = Requisition.query.filter_by(rotation_id=rotation.id).first() if rotation else None
+        if not requisition and week:
+            requisition = Requisition.query.filter_by(week=week).order_by(Requisition.id.asc()).first()
         if not requisition:
             return jsonify({'success': False, 'error': 'No existe orden de compra para eliminar'}), 404
 

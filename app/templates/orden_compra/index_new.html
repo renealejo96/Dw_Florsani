@@ -80,10 +80,12 @@
             </select>
         </form>
 
-        {% if rotation %}
-        <a href="{{ url_for('orden_compra.exportar_excel', week=selected_week) }}" class="btn btn-outline-success btn-sm fw-semibold" title="Exportar Requisición a Excel">
+        {% if rotation or (pivot_data and pivot_data.rows) %}
+        <a href="{{ url_for('orden_compra.exportar_excel', week=selected_week) }}" class="btn btn-outline-success btn-sm fw-semibold" title="Exportar Requisición Consolidada a Excel">
             <i class="fa-solid fa-file-excel me-1"></i> Excel
         </a>
+        {% endif %}
+        {% if rotation %}
         <a href="{{ url_for('fumigacion.rotacion_detalle', rotation_id=rotation.id) }}" class="btn btn-outline-primary btn-sm fw-semibold" title="Ver detalle de la rotación semanal">
             <i class="fa-solid fa-eye me-1"></i> Ver Rotación
         </a>
@@ -112,7 +114,19 @@
     </div>
 </div>
 
-{% if rotation %}
+{% if rotation or (pivot_data and pivot_data.rows) %}
+{% if not rotation %}
+<div class="alert alert-warning shadow-xs py-2 px-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+        <strong>Sin rotación de Fumigación Foliar para Semana {{ selected_week }}.</strong>
+        <span class="small text-muted ms-1">Mostrando los demás programas químicos activos (Trichos / Drench / Adicionales).</span>
+    </div>
+    <a href="{{ url_for('fumigacion.rotacion_crear') }}?week={{ selected_week }}" class="btn btn-warning btn-sm fw-bold">
+        <i class="fa-solid fa-plus me-1"></i> Crear Rotación
+    </a>
+</div>
+{% endif %}
 <!-- KPI Indicators Strip -->
 <div class="row g-2 mb-3">
     <div class="col-6 col-md-3 col-xl">
@@ -175,6 +189,12 @@
         
         <!-- Filter Pills & Search -->
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="btn-group btn-group-sm" role="group" title="Filtrar por programa / origen">
+                <button type="button" class="btn btn-primary btn-filter-pivot-program active" data-program="ALL">Todos Prog.</button>
+                <button type="button" class="btn btn-outline-primary btn-filter-pivot-program" data-program="FUMIGACION">🌿 Fumi</button>
+                <button type="button" class="btn btn-outline-info btn-filter-pivot-program" data-program="DRENCH">💧 Drench</button>
+                <button type="button" class="btn btn-outline-success btn-filter-pivot-program" data-program="TRICHOS">🧪 Trichos</button>
+            </div>
             <div class="btn-group btn-group-sm" role="group">
                 <button type="button" class="btn btn-outline-secondary btn-filter-pivot-status active" data-status="ALL">Todos</button>
                 <button type="button" class="btn btn-outline-success btn-filter-pivot-status" data-status="SUPERAVIT">🟢 Superávit</button>
@@ -214,7 +234,7 @@
                 <tbody>
                     {% for r in pivot_data.rows %}
                     {% set child_id = 'pivot-detail-' ~ loop.index %}
-                    <tr class="pivot-main-row" data-diff-type="{{ r.diff_type }}" data-code="{{ r.product_code|upper }}" data-name="{{ r.commercial_name|upper }}" data-child-id="{{ child_id }}">
+                    <tr class="pivot-main-row" data-diff-type="{{ r.diff_type }}" data-programs="{{ (r.programs|join(',')) if r.programs else '' }}" data-code="{{ r.product_code|upper }}" data-name="{{ r.commercial_name|upper }}" data-child-id="{{ child_id }}">
                         <td class="text-center p-1">
                             {% if r.details %}
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-toggle-pivot-details" data-target="{{ child_id }}" title="Ver desglose por origen y cultivo">
@@ -260,7 +280,7 @@
                                             {% for d in r.details %}
                                             <tr>
                                                 <td>
-                                                    <span class="badge {% if 'Foliar' in d.module %}bg-primary-subtle text-primary border border-primary{% elif 'Drench' in d.module %}bg-info-subtle text-info border border-info{% elif 'Planific' in d.module or 'Pedido' in d.module %}bg-warning-subtle text-dark border border-warning{% elif 'Tricho' in d.module %}bg-success-subtle text-success border border-success{% else %}bg-secondary-subtle text-secondary border{% endif %}">
+                                                    <span class="badge {% if 'Foliar' in d.module %}bg-primary-subtle text-primary border border-primary{% elif 'Drench' in d.module or 'Presiembra' in d.module %}bg-info-subtle text-info border border-info{% elif 'Tricho' in d.module %}bg-success-subtle text-success border border-success{% elif 'Holgura' in d.module or 'Compra' in d.module or 'Orden de Compra' in d.module %}bg-warning-subtle text-dark border border-warning{% elif 'Planific' in d.module or 'Pedido' in d.module %}bg-warning-subtle text-dark border border-warning{% else %}bg-secondary-subtle text-secondary border{% endif %}">
                                                         {{ d.module }}
                                                     </span>
                                                 </td>
@@ -298,7 +318,8 @@
 </div>
 {% endif %}
 
-<!-- Beds & Variety Summary Section -->
+<!-- Beds & Variety Summary Section (exclusivo cuando existe rotación foliar) -->
+{% if rotation %}
 <div class="card shadow-xs mb-3">
     <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center border-bottom flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
@@ -552,11 +573,12 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 {% else %}
 <div class="alert alert-warning shadow-xs py-3">
     <i class="fa-solid fa-triangle-exclamation me-2"></i>
-    <strong>No existe rotación para la Semana {{ selected_week }}.</strong>
+    <strong>No existen programas químicos (ni Rotación de Fumigación ni Trichos/Drench) para la Semana {{ selected_week }}.</strong>
     <div class="mt-2">
         <a href="{{ url_for('fumigacion.rotacion_crear') }}?week={{ selected_week }}" class="btn btn-warning btn-sm fw-bold">
             <i class="fa-solid fa-plus me-1"></i> Crear Rotación para Semana {{ selected_week }}
@@ -1099,8 +1121,29 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Filter dynamic pivot table by Status
+    // Filter dynamic pivot table by Status & Program
     let activeFilter = 'ALL';
+    let activeProgramFilter = 'ALL';
+
+    document.querySelectorAll('.btn-filter-pivot-program').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.btn-filter-pivot-program').forEach(b => {
+                b.classList.remove('active');
+                const p = b.getAttribute('data-program');
+                if (p === 'TRICHOS') b.className = 'btn btn-outline-success btn-filter-pivot-program';
+                else if (p === 'DRENCH') b.className = 'btn btn-outline-info btn-filter-pivot-program';
+                else b.className = 'btn btn-outline-primary btn-filter-pivot-program';
+            });
+            const pSel = this.getAttribute('data-program');
+            if (pSel === 'TRICHOS') this.className = 'btn btn-success btn-filter-pivot-program active';
+            else if (pSel === 'DRENCH') this.className = 'btn btn-info text-white btn-filter-pivot-program active';
+            else this.className = 'btn btn-primary btn-filter-pivot-program active';
+
+            activeProgramFilter = pSel;
+            applyPivotFilters();
+        });
+    });
+
     document.querySelectorAll('.btn-filter-pivot-status').forEach(btn => {
         btn.addEventListener('click', function() {
             document.querySelectorAll('.btn-filter-pivot-status').forEach(b => {
@@ -1132,15 +1175,17 @@ document.addEventListener('DOMContentLoaded', function() {
         const query = (document.getElementById('search-pivot-chem')?.value || '').trim().toUpperCase();
         document.querySelectorAll('.pivot-main-row').forEach(row => {
             const diffType = row.getAttribute('data-diff-type') || '';
+            const programs = (row.getAttribute('data-programs') || '').split(',').filter(Boolean);
             const code = row.getAttribute('data-code') || '';
             const name = row.getAttribute('data-name') || '';
             const childId = row.getAttribute('data-child-id');
             const childRow = document.getElementById(childId);
 
             const matchesStatus = (activeFilter === 'ALL' || diffType === activeFilter);
+            const matchesProgram = (activeProgramFilter === 'ALL' || programs.includes(activeProgramFilter));
             const matchesSearch = (!query || code.includes(query) || name.includes(query));
 
-            if (matchesStatus && matchesSearch) {
+            if (matchesStatus && matchesProgram && matchesSearch) {
                 row.style.display = '';
             } else {
                 row.style.display = 'none';
