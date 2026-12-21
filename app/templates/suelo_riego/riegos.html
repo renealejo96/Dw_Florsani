@@ -1192,7 +1192,11 @@ async function cargarPlanillaZona() {
 
         const clima = d.clima || { precipitacion_mm: 0, evaporacion_mm: 0, fecha: '', fuente_clima: '' };
         document.getElementById('pl-zona-titulo').textContent = zonaSel || '-';
-        document.getElementById('pl-bloques-count').textContent = `(${filasZonaActual.length} bloques activos)`;
+        const nAct = filasZonaActual.filter(f => f.activo_erp !== false).length;
+        const nInact = filasZonaActual.length - nAct;
+        document.getElementById('pl-bloques-count').textContent = nInact > 0
+            ? `(${nAct} activos · ${nInact} en descanso/recién sembrados)`
+            : `(${filasZonaActual.length} bloques activos)`;
         document.getElementById('pl-lluvia-input').value = Number(clima.precipitacion_mm || 0).toFixed(2);
         document.getElementById('pl-evap-input').value = Number(clima.evaporacion_mm || 0).toFixed(2);
         document.getElementById('pl-clima-info').innerHTML =
@@ -1211,17 +1215,21 @@ async function cargarPlanillaZona() {
             const hasMin = Number(f.min_goteo) > 0;
             const hasIrr = (hasMin || Number(f.veces_caminos) > 0);
             const tipoVal = (hasMin && f.tipo_riego === 'FERTIRRIEGO') ? 'FERTIRRIEGO' : 'SOLO_AGUA';
+            const esInactivo = (f.activo_erp === false);
+            const tagInactivo = esInactivo
+                ? ' <span class="badge bg-warning-subtle text-dark border border-warning" style="font-size:0.65rem;" title="Figura vacío/tumbado en el último Estado de Cultivo. Si ya se sembró, puedes registrar su riego normalmente; si queda en 0 no afecta promedios.">Vacío / Recién sembrado</span>'
+                : '';
             const badge = f.guardado
                 ? `<span class="badge ${f.origen === 'FORMULARIO_WEB' ? 'bg-success' : 'bg-secondary'}">${f.origen === 'FORMULARIO_WEB' ? '✅ Web' : 'Hist.'}</span>`
-                : '<span class="badge bg-light text-muted border">Pend.</span>';
+                : (esInactivo ? '<span class="badge bg-light text-secondary border">Opcional</span>' : '<span class="badge bg-light text-muted border">Pend.</span>');
 
             return `
-                <tr id="pl-row-${sb}" class="${hasIrr ? 'rg-row-irrigated' : ''}" data-bloque="${f.bloque}">
+                <tr id="pl-row-${sb}" class="${hasIrr ? 'rg-row-irrigated' : (esInactivo ? 'table-light' : '')}" data-bloque="${f.bloque}">
                     <td class="fw-bold rg-blq-cell">
                         <div>${f.bloque}${f.es_modelo ? ' <span class="text-warning" title="Bloque Modelo">★</span>' : ''}</div>
-                        <div class="d-sm-none rg-mob-cultivo" title="${f.cultivo || ''}">${f.cultivo || ''}</div>
+                        <div class="d-sm-none rg-mob-cultivo" title="${f.cultivo || ''}">${f.cultivo || ''}${tagInactivo}</div>
                     </td>
-                    <td class="d-none d-sm-table-cell"><span class="small fw-semibold">${f.cultivo}</span></td>
+                    <td class="d-none d-sm-table-cell"><span class="small fw-semibold">${f.cultivo}</span>${tagInactivo}</td>
                     <td class="text-end d-none d-md-table-cell">${Number(f.camas_activas || 0).toFixed(1)}</td>
                     <td class="text-center">
                         <div class="rg-goteo-wrap">

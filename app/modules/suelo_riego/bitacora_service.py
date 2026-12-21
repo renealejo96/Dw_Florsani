@@ -654,25 +654,39 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
             'ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)',
             'Muestra', 'Tipo Gotero', 'Pase (min)',
             'Aforo (mL)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
-            'CE (mS/cm)', 'CE Inicio', 'CE Medio', 'CE Final',
-            'pH', 'pH Inicio', 'pH Medio', 'pH Final',
-            'NHO2', 'NHO3', 'Estado CE', 'Origen', 'Responsable', 'Observaciones',
+            'Parametro', 'Valor', 'Inicio', 'Medio', 'Final',
+            'Estado', 'Origen', 'Responsable', 'Observaciones',
         ]
-        rows_data = [
-            [
+        rows_data = []
+        for r in items:
+            est_map = r.get('estado_ideal') or r.get('estados') or {}
+            base_prefix = [
                 r.get('id'), r.get('semana'), r.get('fecha'), r.get('zona'), r.get('codigo_bloque'),
                 r.get('producto_maestro'), r.get('variedad') or '', r.get('edad_semanas'),
                 r.get('tipo_muestra'),
                 TIPOS_GOTERO_LABELS.get(r.get('tipo_gotero'), r.get('tipo_gotero') or ''),
                 r.get('tiempo_riego_min'),
                 r.get('aforo'), r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'),
-                r.get('ce'), r.get('ce_inicio'), r.get('ce_medio'), r.get('ce_final'),
-                r.get('ph'), r.get('ph_inicio'), r.get('ph_medio'), r.get('ph_final'),
-                r.get('nho2'), r.get('nho3'),
-                r.get('estado_ce'), r.get('origen'), r.get('responsable') or '', r.get('observaciones') or '',
             ]
-            for r in items
-        ]
+            base_suffix = [
+                r.get('origen'), r.get('responsable') or '', r.get('observaciones') or '',
+            ]
+            # Orden exacto solicitado por fila agrupada: pH, CE, NHO2, NHO3
+            params_orden = [
+                ('pH', r.get('ph'), r.get('ph_inicio'), r.get('ph_medio'), r.get('ph_final'), est_map.get('ph') or ''),
+                ('CE', r.get('ce'), r.get('ce_inicio'), r.get('ce_medio'), r.get('ce_final'), est_map.get('ce') or r.get('estado_ce') or ''),
+                ('NHO2', r.get('nho2'), None, None, None, est_map.get('nho2') or ''),
+                ('NHO3', r.get('nho3'), None, None, None, est_map.get('nho3') or ''),
+            ]
+            added_any = False
+            for p_lbl, p_val, p_ini, p_med, p_fin, p_est in params_orden:
+                if p_val is None and p_ini is None and p_med is None and p_fin is None:
+                    continue
+                rows_data.append(base_prefix + [p_lbl, p_val, p_ini, p_med, p_fin, p_est] + base_suffix)
+                added_any = True
+            # Si una lectura solo tuvo aforo sin valores químicos, conservar 1 fila para no perder el registro
+            if not added_any:
+                rows_data.append(base_prefix + ['Aforo', r.get('aforo'), r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'), ''] + base_suffix)
     else:
         headers = ['ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)', 'Prof (cm)', 'Tensión (cb)', 'Estado', 'DPV Día', 'Lluvia (mm)', 'Origen', 'Responsable', 'Observaciones']
         rows_data = [

@@ -277,8 +277,155 @@ def _mapa_bloques_vivo(id_finca: int = 1) -> dict[str, dict]:
     return bloques
 
 
+def _mapa_bloques_todos(id_finca: int = 1) -> dict[str, dict]:
+    """
+    Retorna TODOS los bloques físicos de la finca para la planilla de registro de riegos:
+    - Todos los bloques productivos activos de `_mapa_bloques_vivo()` con `activo_erp=True`.
+    - También los bloques que aún figuran como VACIO / TUMBA o cobertura en `mrt_estado_cultivo_actual`,
+      `riego_bloques_catalogo` o `dim_bloques` con `activo_erp=False`, para permitir registrar riegos
+      en bloques recién sembrados (ej. 51C) antes de cargar el nuevo Excel de Estado de Cultivo,
+      SIN alterar el denominador `:n_activos` de los promedios ni el avance de zonas.
+    """
+    vivos = _mapa_bloques_vivo(id_finca=id_finca)
+    todos: dict[str, dict] = {}
+    for b_up, info in vivos.items():
+        todos[b_up] = {**info, 'activo_erp': True}
+
+    # 1. Respaldo desde riego_bloques_catalogo (para recuperar cultivo histórico de bloques tumbados)
+    cat_map = {}
+    try:
+        rows_cat = db.session.execute(
+            text("SELECT bloque, zona, cultivo, camas_activas::float AS camas_activas, es_modelo, semana_ref FROM riego_bloques_catalogo")
+        ).mappings().all()
+        for r in rows_cat:
+            b_orig = str(r['bloque'] or '').strip()
+            if not b_orig:
+                continue
+            cat_map[b_orig.upper()] = {
+                'bloque': b_orig,
+                'zona': (r['zona'] or 'SIN ZONA').strip(),
+                'cultivo': (r['cultivo'] or 'SIN CULTIVO').strip(),
+                'camas_activas': round(float(r['camas_activas'] or 0.0), 2),
+                'es_modelo': bool(r['es_modelo']),
+                'semana_ref': int(r['semana_ref'] or 0),
+            }
+    except Exception:
+        db.session.rollback()
+
+    # 2. Bloques físicos en mrt_estado_cultivo_actual que quedaron fuera de _mapa_bloques_vivo (TUMBA/VACIO/cobertura)
+    try:
+        rows_inact = db.session.execute(
+            text(
+                """
+                SELECT
+                    COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) AS bloque,
+                    MAX(COALESCE(NULLIF(TRIM(zona), ''), 'SIN ZONA')) AS zona,
+                    MAX(UPPER(COALESCE(NULLIF(TRIM(producto_actual), ''), 'VACIO'))) AS producto,
+                    SUM(COALESCE(cama_estandar, 0))::float AS camas
+                FROM mrt_estado_cultivo_actual
+                WHERE id_finca = :fid
+                  AND COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) IS NOT NULL
+                  AND COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) <> ''
+                GROUP BY 1
+                """
+            ),
+            {'fid': int(id_finca or 1)},
+        ).mappings().all()
+        for r in rows_inact:
+            b_orig = str(r['bloque'] or '').strip()
+            b_up = b_orig.upper()
+            if not b_up or b_up in todos:
+                continue
+            cat_prev = cat_map.get(b_up, {})
+            prod_raw = (r['producto'] or 'VACIO').strip().upper()
+            # Si el ERP dice VACIO/TUMBA, mostrar referencia útil sin engañar al operario
+            cultivo_lbl = prod_raw if prod_raw not in ('', 'VACIO', 'TUMBA') else (cat_prev.get('cultivo') or 'VACIO / RECIÉN SEMBRADO')
+            camas_val = round(float(r['camas'] or 0.0), 2)
+            if camas_val <= 0:
+                camas_val = float(cat_prev.get('camas_activas') or 0.0)
+            todos[b_up] = {
+                'bloque': b_orig,
+                'zona': (r['zona'] or cat_prev.get('zona') or 'SIN ZONA').strip(),
+                'cultivo': cultivo_lbl,
+                'camas_activas': camas_val,
+                'es_modelo': bool(cat_prev.get('es_modelo', False)),
+                'semana_ref': cat_prev.get('semana_ref', 0),
+                'fuente': 'ERP_INACTIVO',
+                'activo_erp': False,
+            }
+    except Exception:
+        db.session.rollback()
+
+    # 3. Cualquier bloque restante en riego_bloques_catalogo
+    for b_up, cinfo in cat_map.items():
+        if b_up not in todos:
+            todos[b_up] = {**cinfo, 'fuente': 'CATALOGO', 'activo_erp': False}
+
+    # 4. Cualquier bloque restante en dim_bloques
+    try:
+        rows_db = db.session.execute(
+            text(
+                """
+                SELECT COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) AS bloque,
+                       MAX(COALESCE(NULLIF(TRIM(zona), ''), 'SIN ZONA')) AS zona
+                FROM dim_bloques
+                WHERE id_finca = :fid
+                  AND COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) IS NOT NULL
+                  AND COALESCE(NULLIF(TRIM(blq), ''), TRIM(codigo_bloque)) <> ''
+                GROUP BY 1
+                """
+            ),
+            {'fid': int(id_finca or 1)},
+        ).mappings().all()
+        for r in rows_db:
+            b_orig = str(r['bloque'] or '').strip()
+            b_up = b_orig.upper()
+            if not b_up or b_up in todos:
+                continue
+            todos[b_up] = {
+                'bloque': b_orig,
+                'zona': (r['zona'] or 'SIN ZONA').strip(),
+                'cultivo': 'VACIO / RECIÉN SEMBRADO',
+                'camas_activas': 0.0,
+                'es_modelo': False,
+                'semana_ref': 0,
+                'fuente': 'DIM_BLOQUES',
+                'activo_erp': False,
+            }
+    except Exception:
+        db.session.rollback()
+
+    return todos
+
+
+def _sort_bloques_key(item):
+    b = item['bloque']
+    num = ''
+    for ch in b:
+        if ch.isdigit():
+            num += ch
+        else:
+            break
+    return (item['zona'], int(num) if num else 99999, b)
+
+
 def listar_bloques_activos(cultivo: str | None = None, zona: str | None = None, id_finca: int = 1) -> list[dict]:
     mapa = _mapa_bloques_vivo(id_finca=id_finca)
+    out = [{**v, 'activo_erp': True} for v in mapa.values()]
+    if cultivo and cultivo.upper() != 'TODOS':
+        c_up = cultivo.strip().upper()
+        out = [b for b in out if (b['cultivo'] or '').upper() == c_up]
+    if zona and zona.upper() != 'TODAS':
+        z_up = zona.strip().upper()
+        out = [b for b in out if (b['zona'] or '').upper() == z_up]
+
+    out.sort(key=_sort_bloques_key)
+    return out
+
+
+def listar_bloques_planilla(cultivo: str | None = None, zona: str | None = None, id_finca: int = 1) -> list[dict]:
+    """Lista TODOS los bloques físicos de la zona/finca (activos + en tumba/recién sembrados) para la planilla de registro."""
+    mapa = _mapa_bloques_todos(id_finca=id_finca)
     out = list(mapa.values())
     if cultivo and cultivo.upper() != 'TODOS':
         c_up = cultivo.strip().upper()
@@ -287,17 +434,7 @@ def listar_bloques_activos(cultivo: str | None = None, zona: str | None = None, 
         z_up = zona.strip().upper()
         out = [b for b in out if (b['zona'] or '').upper() == z_up]
 
-    def _sort_key(item):
-        b = item['bloque']
-        num = ''
-        for ch in b:
-            if ch.isdigit():
-                num += ch
-            else:
-                break
-        return (item['zona'], int(num) if num else 99999, b)
-
-    out.sort(key=_sort_key)
+    out.sort(key=_sort_bloques_key)
     return out
 
 
@@ -353,12 +490,13 @@ def obtener_resumen() -> dict:
 def obtener_planilla_dia(semana: int, dia: str, zona: str | None = None, cultivo: str | None = None) -> dict:
     """
     Devuelve la planilla de trabajo diaria para carga masiva de operarios por zona/cultivo:
-    incluye todos los bloques activos + lo que ya esté guardado en `riego_diario` para esa fecha.
+    incluye TODOS los bloques físicos de la zona (activos + en descanso/recién sembrados)
+    + lo que ya esté guardado en `riego_diario` para esa fecha.
     """
     dia_n = normalizar_dia(dia)
     sem_i = int(semana)
     clima = obtener_clima_fecha(sem_i, dia_n)
-    bloques = listar_bloques_activos(cultivo=cultivo, zona=zona)
+    bloques = listar_bloques_planilla(cultivo=cultivo, zona=zona)
 
     existentes_rows = db.session.execute(
         text(
@@ -435,7 +573,7 @@ def guardar_riego_diario(
     # Caminos siempre va con agua; tipo_riego (Agua vs Comida/Fertilizante) aplica al goteo
     tipo_norm = normalizar_tipo_riego(tipo_riego) if mins_num > 0 else 'SOLO_AGUA'
 
-    mapa_blq = mapa_bloques_cache if mapa_bloques_cache is not None else _mapa_bloques_vivo()
+    mapa_blq = mapa_bloques_cache if mapa_bloques_cache is not None else _mapa_bloques_todos()
     info_blq = mapa_blq.get(bloque_norm.upper(), {})
     zona = info_blq.get('zona') or 'SIN ZONA'
     cultivo = info_blq.get('cultivo') or 'SIN CULTIVO'
@@ -542,27 +680,50 @@ def guardar_lote_riegos(
 ) -> dict:
     sem_i = int(semana)
     dia_n = normalizar_dia(dia)
-    mapa_blq = _mapa_bloques_vivo()
+    mapa_blq = _mapa_bloques_todos()
     clima = obtener_clima_fecha(sem_i, dia_n)
+
+    # Identificar bloques que ya tenían registro guardado ese día (para permitir ponerlos en 0 si se corrige)
+    existentes_dia = set(
+        str(r[0]).strip().upper()
+        for r in db.session.execute(
+            text("SELECT bloque FROM riego_diario WHERE semana = :s AND dia = :d"),
+            {'s': sem_i, 'd': dia_n},
+        ).all()
+        if r[0]
+    )
+
     guardados = []
     omitidos_inactivos = []
     for it in items:
         blq = (it.get('bloque') or '').strip()
         if not blq:
             continue
-        if mapa_blq and blq.upper() not in mapa_blq:
+        b_up = blq.upper()
+        info_b = mapa_blq.get(b_up)
+        veces_val = parsear_numero_campo(it.get('veces_caminos'), 0.0)
+        mins_val = parsear_numero_campo(it.get('min_goteo'), 0.0)
+        obs_val = (it.get('observaciones') or '').strip()
+
+        # Regla anti-distorsión: si el bloque figura vacío/tumbado en el último censo (`activo_erp=False`)
+        # y NO tiene riego ni observaciones ni registro previo ese día, no insertamos fila en cero
+        # para no alterar promedios ni indicadores de la zona. Si SÍ recibió riego (ej. 51C recién sembrado),
+        # se guarda normalmente!
+        es_activo = bool(info_b.get('activo_erp', True)) if info_b else False
+        if not es_activo and veces_val <= 0 and mins_val <= 0 and not obs_val and b_up not in existentes_dia:
             omitidos_inactivos.append(blq)
             continue
+
         reg = guardar_riego_diario(
             semana=sem_i,
             bloque=blq,
             dia=dia_n,
-            veces_caminos=parsear_numero_campo(it.get('veces_caminos'), 0.0),
-            min_goteo=parsear_numero_campo(it.get('min_goteo'), 0.0),
+            veces_caminos=veces_val,
+            min_goteo=mins_val,
             tipo_riego=it.get('tipo_riego') or 'SOLO_AGUA',
             precipitacion_mm=parsear_numero_campo(precipitacion_mm, 0.0) if precipitacion_mm is not None else clima['precipitacion_mm'],
             evaporacion_mm=parsear_numero_campo(evaporacion_mm, 0.0) if evaporacion_mm is not None else clima['evaporacion_mm'],
-            observaciones=it.get('observaciones'),
+            observaciones=obs_val or None,
             usuario=usuario,
             commit=False,
             mapa_bloques_cache=mapa_blq,
@@ -684,7 +845,7 @@ def _mapa_camas_bloques_m3(id_finca: int = 1) -> dict[str, float]:
     except Exception:
         db.session.rollback()
 
-    vivo = _mapa_bloques_vivo(id_finca=id_finca)
+    vivo = _mapa_bloques_todos(id_finca=id_finca)
     for b_up, info in vivo.items():
         c_val = float(info.get('camas_activas') or 0.0)
         if c_val > 0:
