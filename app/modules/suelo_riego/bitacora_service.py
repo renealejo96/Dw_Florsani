@@ -649,21 +649,33 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
     fill = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
     font = Font(color='FFFFFF', bold=True)
 
+    _DIAS_ES = ('LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO')
+
+    def _dia_texto_mayus(f_val):
+        f_obj = parse_fecha(f_val) if not isinstance(f_val, date) else f_val
+        if not f_obj:
+            return ''
+        return _DIAS_ES[f_obj.weekday()]
+
     if t == 'CONDUCTIVIDADES':
         headers = [
-            'ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)',
-            'Muestra', 'Tipo Gotero', 'Pase (min)',
+            'ID', 'Semana', 'Fecha', 'Dia', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)',
+            'Muestra', 'Parametro', 'Valor',
+            'Tipo Gotero', 'Pase (min)',
             'Aforo (mL)', 'Aforo Inicio', 'Aforo Medio', 'Aforo Final',
-            'Parametro', 'Valor', 'Inicio', 'Medio', 'Final',
+            'Inicio', 'Medio', 'Final',
             'Estado', 'Origen', 'Responsable', 'Observaciones',
         ]
         rows_data = []
         for r in items:
             est_map = r.get('estado_ideal') or r.get('estados') or {}
-            base_prefix = [
-                r.get('id'), r.get('semana'), r.get('fecha'), r.get('zona'), r.get('codigo_bloque'),
+            prefix_before_param = [
+                r.get('id'), r.get('semana'), r.get('fecha'), _dia_texto_mayus(r.get('fecha')),
+                r.get('zona'), r.get('codigo_bloque'),
                 r.get('producto_maestro'), r.get('variedad') or '', r.get('edad_semanas'),
                 r.get('tipo_muestra'),
+            ]
+            mid_gotero_aforo = [
                 TIPOS_GOTERO_LABELS.get(r.get('tipo_gotero'), r.get('tipo_gotero') or ''),
                 r.get('tiempo_riego_min'),
                 r.get('aforo'), r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'),
@@ -682,16 +694,29 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
             for p_lbl, p_val, p_ini, p_med, p_fin, p_est in params_orden:
                 if p_val is None and p_ini is None and p_med is None and p_fin is None:
                     continue
-                rows_data.append(base_prefix + [p_lbl, p_val, p_ini, p_med, p_fin, p_est] + base_suffix)
+                rows_data.append(
+                    prefix_before_param
+                    + [p_lbl, p_val]
+                    + mid_gotero_aforo
+                    + [p_ini, p_med, p_fin, p_est]
+                    + base_suffix
+                )
                 added_any = True
             # Si una lectura solo tuvo aforo sin valores químicos, conservar 1 fila para no perder el registro
             if not added_any:
-                rows_data.append(base_prefix + ['Aforo', r.get('aforo'), r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'), ''] + base_suffix)
+                rows_data.append(
+                    prefix_before_param
+                    + ['Aforo', r.get('aforo')]
+                    + mid_gotero_aforo
+                    + [r.get('aforo_inicio'), r.get('aforo_medio'), r.get('aforo_final'), '']
+                    + base_suffix
+                )
     else:
-        headers = ['ID', 'Semana', 'Fecha', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)', 'Prof (cm)', 'Tensión (cb)', 'Estado', 'DPV Día', 'Lluvia (mm)', 'Origen', 'Responsable', 'Observaciones']
+        headers = ['ID', 'Semana', 'Fecha', 'Dia', 'Zona', 'Bloque', 'Cultivo', 'Variedad', 'Edad (sem)', 'Prof (cm)', 'Tensión (cb)', 'Estado', 'DPV Día', 'Lluvia (mm)', 'Origen', 'Responsable', 'Observaciones']
         rows_data = [
             [
-                r.get('id'), r.get('semana'), r.get('fecha'), r.get('zona'), r.get('codigo_bloque'),
+                r.get('id'), r.get('semana'), r.get('fecha'), _dia_texto_mayus(r.get('fecha')),
+                r.get('zona'), r.get('codigo_bloque'),
                 r.get('producto_maestro'), r.get('variedad') or '', r.get('edad_semanas'),
                 r.get('profundidad_cm'), r.get('tension_kpa'), r.get('estado_tension'),
                 r.get('dpv_kpa'), r.get('precipitacion_mm'), r.get('origen'),
@@ -714,7 +739,26 @@ def exportar_excel_bitacora(tipo: str, args: dict) -> tuple[BytesIO, str]:
         max_len = max((len(str(c.value or '')) for c in col), default=10)
         ws.column_dimensions[col[0].column_letter].width = min(max_len + 3, 30)
 
+    # Nombre del archivo con el rango de fechas seleccionadas (o semana / rango real exportado)
+    f_des_raw = (args.get('fecha_desde') or '').strip()[:10]
+    f_has_raw = (args.get('fecha_hasta') or '').strip()[:10]
+    sem_raw = (args.get('semana') or '').strip()
+    if f_des_raw and f_has_raw:
+        sufijo_fecha = f_des_raw if f_des_raw == f_has_raw else f"{f_des_raw}_a_{f_has_raw}"
+    elif f_des_raw:
+        sufijo_fecha = f"desde_{f_des_raw}"
+    elif f_has_raw:
+        sufijo_fecha = f"hasta_{f_has_raw}"
+    elif sem_raw and sem_raw.upper() != 'TODAS':
+        sufijo_fecha = f"sem_{sem_raw}"
+    else:
+        fechas_items = sorted(str(r.get('fecha'))[:10] for r in items if r.get('fecha'))
+        if fechas_items:
+            sufijo_fecha = fechas_items[0] if fechas_items[0] == fechas_items[-1] else f"{fechas_items[0]}_a_{fechas_items[-1]}"
+        else:
+            sufijo_fecha = 'historico'
+
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
-    return buf, f"bitacora_{t.lower()}.xlsx"
+    return buf, f"bitacora_{t.lower()}_{sufijo_fecha}.xlsx"
