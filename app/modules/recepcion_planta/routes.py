@@ -255,12 +255,12 @@ def serializar_recepcion(guia: RecepcionGuia) -> dict:
             'id': v.id,
             'variedad': v.variedad,
             'tipo_contenedor': v.tipo_contenedor,
-            'plantas_factura': v.plantas_factura or v.plantas_recibidas,
+            'plantas_factura': v.plantas_factura if v.plantas_factura is not None else v.plantas_recibidas,
             'plantas_recibidas': v.plantas_recibidas,
-            'diferencia_plantas': v.plantas_recibidas - (v.plantas_factura or v.plantas_recibidas),
-            'contenedores_factura': v.contenedores_factura or v.contenedores_recibidos,
+            'diferencia_plantas': v.plantas_recibidas - (v.plantas_factura if v.plantas_factura is not None else v.plantas_recibidas),
+            'contenedores_factura': v.contenedores_factura if v.contenedores_factura is not None else v.contenedores_recibidos,
             'contenedores_recibidos': v.contenedores_recibidos,
-            'diferencia_contenedores': v.contenedores_recibidos - (v.contenedores_factura or v.contenedores_recibidos),
+            'diferencia_contenedores': v.contenedores_recibidos - (v.contenedores_factura if v.contenedores_factura is not None else v.contenedores_recibidos),
             'lotes': lotes_parsed,
             'plantas_por_contenedor': v.plantas_por_contenedor,
             'muestreo_diez_porciento_exacto': v.muestreo_diez_porciento_exacto,
@@ -764,11 +764,12 @@ def api_guardar_recepcion():
         }), 403
 
     # Separación estricta de permisos por módulo (Recepción vs Calidad)
+    # Calidad NO puede manipular ni editar el conteo físico del descargador (EN_CONTEO / VALIDADO_DESCARGUE)
     if not es_admin_req:
         if estado_flujo in ('COMPLETADA', 'CERRADA') and not user.has_permission('calidad_planta'):
             return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para calificar o cerrar calidad de planta.'}), 403
-        if estado_flujo == 'EN_CONTEO' and not user.has_permission('recepcion_planta'):
-            return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para modificar conteos de recepción/furgón.'}), 403
+        if estado_flujo in ('EN_CONTEO', 'VALIDADO_DESCARGUE') and not user.has_permission('recepcion_planta'):
+            return jsonify({'ok': False, 'error': 'Solo el descargador (Recepción) o Administrador puede modificar el conteo del furgón.'}), 403
 
     recepcion_id = payload.get('recepcion_id')
     recepcion_ids_por_pm = payload.get('recepcion_ids_por_pm') or {}
@@ -860,7 +861,7 @@ def api_guardar_recepcion():
                 es_semana_pasada = bool(guia.semana and semana_actual_hoy and str(guia.semana) < str(semana_actual_hoy))
                 esta_cerrada = (guia.estado_flujo == 'CERRADA')
                 tiene_perm_modulo = es_admin_req or (
-                    user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA', 'VALIDADO_DESCARGUE')
+                    user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA')
                     else user.has_permission('recepcion_planta')
                 )
                 if (esta_cerrada or es_semana_pasada) and not (tiene_perm_modulo and modo_edicion_admin):
@@ -994,16 +995,13 @@ def api_guardar_recepcion():
                 if tipo_contenedor not in ('BANDEJA', 'GAVETA', 'MIXTO'):
                     tipo_contenedor = 'BANDEJA'
 
-                # En estado EN_CONTEO (carga inicial de factura) permitir guardar variedades aunque aún no se cuenten las bandejas/gavetas
-                if estado_flujo == 'EN_CONTEO':
-                    if plantas_recibidas <= 0 and contenedores_recibidos <= 0:
-                        continue
-                else:
-                    if plantas_recibidas <= 0 or contenedores_recibidos <= 0:
-                        continue
-
                 plantas_factura = int(item.get('plantas_factura') or item.get('plantas_guia') or plantas_recibidas or 0)
                 contenedores_factura = int(item.get('contenedores_factura') or item.get('contenedores_guia') or contenedores_recibidos or 0)
+
+                # Permitir guardar con 0 recibidas si la variedad SÍ viene en factura (registra faltante 100% y permite editar conteo luego)
+                tiene_en_factura = (plantas_factura > 0 or contenedores_factura > 0)
+                if plantas_recibidas <= 0 and contenedores_recibidos <= 0 and not tiene_en_factura:
+                    continue
 
                 eval_var = RecepcionEvaluacionVariedad(
                     recepcion_id=guia.id,
@@ -1113,7 +1111,7 @@ def api_guardar_recepcion():
             db.session.rollback()
             return jsonify({
                 'ok': False,
-                'error': 'Las variedades deben tener cantidades mayores a 0 en plantas y gavetas/bandejas.',
+                'error': 'Debe existir al menos una variedad con cantidad facturada o recibida mayor a 0.',
             }), 400
 
         db.session.commit()

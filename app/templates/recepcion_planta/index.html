@@ -3153,10 +3153,10 @@
                 itemVar.plantas_factura = sumaPlantas;
                 itemVar.contenedores_factura = sumaCont;
             } else {
-                if ((!itemVar.plantas_recibidas || itemVar.plantas_recibidas === 0) && sumaPlantas > 0) {
+                if ((itemVar.plantas_recibidas === null || itemVar.plantas_recibidas === undefined) && sumaPlantas > 0) {
                     itemVar.plantas_recibidas = sumaPlantas;
                 }
-                if ((!itemVar.contenedores_recibidos || itemVar.contenedores_recibidos === 0) && sumaCont > 0) {
+                if ((itemVar.contenedores_recibidos === null || itemVar.contenedores_recibidos === undefined) && sumaCont > 0) {
                     itemVar.contenedores_recibidos = sumaCont;
                 }
                 if (!itemVar.plantas_factura || itemVar.plantas_factura === 0) {
@@ -4788,8 +4788,8 @@
                 if (!v.contenedores_factura || v.contenedores_factura === 0) {
                     v.contenedores_factura = v.contenedores_recibidos || 1;
                 }
-                if (!v.contenedores_recibidos || v.contenedores_recibidos === 0) {
-                    v.contenedores_recibidos = v.contenedores_factura || 1;
+                if (v.contenedores_recibidos === null || v.contenedores_recibidos === undefined) {
+                    v.contenedores_recibidos = v.contenedores_factura || 0;
                 }
 
                 if (v.contenedores_recibidos !== v.contenedores_factura || v.plantas_recibidas !== v.plantas_factura) {
@@ -8303,19 +8303,21 @@ ${clon.outerHTML}
                                     ${f.tiene_novedades ? `<div style="font-size: 11px; color: #D97706; font-weight: 700; margin-top: 4px;">⚠️ Novedad reportada</div>` : ''}
                                 </div>
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px solid #F1F5F9; padding-top: 10px; flex-wrap: wrap;">
+                                    ${(ES_ADMIN || PUEDE_RECEPCION) ? `
                                     <button type="button" class="btn-action"
-                                        style="height: 36px; padding: 0 12px; font-size: 12px; font-weight: 800; background: #0284C7; color: #FFFFFF; border-radius: 8px; flex: 1; justify-content: center;"
+                                        style="height: 36px; padding: 0 12px; font-size: 12px; font-weight: 800; background: ${f.estado_flujo === 'VALIDADO_DESCARGUE' ? '#0F766E' : '#0284C7'}; color: #FFFFFF; border-radius: 8px; flex: 1; justify-content: center;"
                                         onclick="irADescargueDeFactura('${numEsc}', '${semEsc}')">
-                                        📦 Conteo Furgón →
+                                        ${f.estado_flujo === 'VALIDADO_DESCARGUE' ? '✏️ Editar Conteo Furgón' : '📦 Conteo Furgón →'}
                                     </button>
-                                    ${f.estado_flujo === "EN_CONTEO" ? `
+                                    ${(f.estado_flujo === "EN_CONTEO" || f.estado_flujo === "VALIDADO_DESCARGUE") ? `
                                     <button type="button" class="btn-action"
                                         style="height: 36px; padding: 0 10px; font-size: 11.5px; font-weight: 700; background: #F1F5F9; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px;"
-                                        title="Re-abrir en el editor de 2 etapas para corregir nombres, sumar envíos o anexar faltantes"
+                                        title="Re-abrir en el editor de 2 etapas para corregir variedades, sumar envíos o anexar faltantes"
                                         onclick="reabrirFacturaEnBorrador('${numEsc}', '${semEsc}')">
-                                        ✏️ Editar
+                                        ✏️ Editar Guía
                                     </button>
                                     ` : ''}
+                                    ` : `<span style="font-size: 11.5px; color: #64748B; font-weight: 700;">🔒 Solo lectura (Conteo del descargador)</span>`}
                                     ${puedeEliminarFacturaObjeto(f) ? `
                                     <button type="button" class="btn-remove"
                                         style="height: 36px; padding: 0 10px; font-size: 11.5px; font-weight: 800; border-radius: 8px;"
@@ -8533,10 +8535,10 @@ ${clon.outerHTML}
                         producto_maestro: r.producto_maestro || obtenerProductoMaestroDeVariedad(v.variedad),
                         tipo_contenedor: v.tipo_contenedor || "BANDEJA",
                         lotes: lotesArr,
-                        plantas_factura: v.plantas_factura || v.plantas_recibidas,
-                        plantas_recibidas: v.plantas_recibidas,
-                        contenedores_factura: v.contenedores_factura || v.contenedores_recibidos,
-                        contenedores_recibidos: v.contenedores_recibidos,
+                        plantas_factura: (v.plantas_factura != null ? v.plantas_factura : v.plantas_recibidas),
+                        plantas_recibidas: (v.plantas_recibidas != null ? v.plantas_recibidas : 0),
+                        contenedores_factura: (v.contenedores_factura != null ? v.contenedores_factura : v.contenedores_recibidos),
+                        contenedores_recibidos: (v.contenedores_recibidos != null ? v.contenedores_recibidos : 0),
                         parametros: paramsMap,
                         _orden_factura: ordenFac,
                         _idx_origen: todasVars.length,
@@ -9324,7 +9326,7 @@ ${clon.outerHTML}
                         mostrarToast(`⚠️ Pulsa el botón ✓ OK en la variedad en naranja ("${v.texto_leido || 'Sin confirmar'}") antes de continuar.`, true);
                         return false;
                     }
-                    if (v.plantas_recibidas <= 0) {
+                    if (v.plantas_recibidas < 0 || (v.plantas_recibidas === 0 && (v.plantas_factura || 0) <= 0)) {
                         mostrarToast(`⚠️ Verifica la cantidad de plantas en "${v.variedad}".`, true);
                         return false;
                     }

@@ -218,7 +218,9 @@ class RecepcionGuia(db.Model):
         self.total_contenedores_muestreados = sum(v.contenedores_a_revisar for v in variedades)
         self.total_plantas_muestreadas = sum(v.total_plantas_a_revisar for v in variedades)
 
-        promedio_simple = sum(v.calificacion_variedad for v in variedades) / len(variedades)
+        vars_con_planta = [v for v in variedades if (v.plantas_recibidas or 0) > 0]
+        base_prom = vars_con_planta if vars_con_planta else variedades
+        promedio_simple = sum(v.calificacion_variedad for v in base_prom) / len(base_prom)
         self.calificacion_producto_maestro = round(promedio_simple, 2)
 
         if self.total_plantas_recibidas > 0:

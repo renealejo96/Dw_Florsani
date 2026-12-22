@@ -569,6 +569,11 @@ def api_calificar():
                     'success': False,
                     'error': 'No se puede calificar ni registrar observaciones en un bloque sin labor programada. Use "+" para asignar una labor primero.'
                 }), 400
+        elif not (calif.supervisor or nuevo_sup or '').strip() and not (calif.auxiliar or nuevo_aux or '').strip():
+            return jsonify({
+                'success': False,
+                'error': 'Esta labor no tiene supervisor ni auxiliar asignado. Asígnele un responsable antes de calificar.'
+            }), 400
 
         if nueva_labor and nueva_labor != calif.labor:
             existing = Calificacion.query.filter_by(
@@ -680,6 +685,7 @@ def api_calificar_lote():
     updated_count = 0
     deleted_count = 0
     reconciled_ids = {}
+    skipped_sin_labor = []
     now_utc = datetime.utcnow()
     try:
         # Procesar eliminaciones offline
@@ -918,23 +924,34 @@ def api_calificar_lote():
                     calif.fecha_calificacion = now_utc
                     reconciled_ids[str(item_id)] = calif.id
             else:
+                es_sin_actividad = (not calif.labor or calif.labor in ('No hay actividad', ''))
+                sin_responsables = (not (calif.supervisor or '').strip() and not (calif.auxiliar or '').strip())
+                if es_sin_actividad or sin_responsables:
+                    # Omitir filas sin labor programada o sin supervisor/auxiliar para no dañar el Dashboard
+                    # ni trabar la sincronización offline del resto de calificaciones válidas de la tablet
+                    skipped_sin_labor.append({
+                        'id': str(item_id),
+                        'bloque': calif.bloque,
+                        'motivo': 'Sin labor programada' if es_sin_actividad else 'Sin supervisor ni auxiliar asignado',
+                    })
+                    continue
+
                 calif.cumplido = cumplido
                 calif.observacion = obs
-                # Si el bloque está vacío / sin labor ('No hay actividad'), guardar la observación
-                # pero no marcar tiene_evaluacion = True a menos que tenga labor o calificación explícita
-                es_sin_actividad = (not calif.labor or calif.labor in ('No hay actividad', ''))
-                if es_sin_actividad and cumplido is None:
-                    calif.tiene_evaluacion = False
-                else:
-                    calif.tiene_evaluacion = True
+                calif.tiene_evaluacion = True
                 calif.fecha_calificacion = now_utc
                 reconciled_ids[str(item_id)] = calif.id
 
             updated_count += 1
 
         db.session.commit()
-        record_audit('FENOGRAMAS', 'BATCH_EVALUATE', 'Calificacion', None, user=session.get('username'), details={'count': updated_count, 'total_sent': len(items)})
-        return jsonify({'success': True, 'updated': updated_count, 'reconciled_ids': reconciled_ids})
+        record_audit('FENOGRAMAS', 'BATCH_EVALUATE', 'Calificacion', None, user=session.get('username'), details={'count': updated_count, 'total_sent': len(items), 'skipped': len(skipped_sin_labor)})
+        return jsonify({
+            'success': True,
+            'updated': updated_count,
+            'reconciled_ids': reconciled_ids,
+            'skipped_sin_labor': skipped_sin_labor,
+        })
     except Exception as e:
         db.session.rollback()
         return jsonify({'success': False, 'error': f'Error guardando calificaciones en servidor: {str(e)}'}), 500
