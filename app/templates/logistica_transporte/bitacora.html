@@ -406,6 +406,68 @@
                 </div>
             </div>
         </div>
+
+        <!-- SECCIÓN CONTROL DE TRACTOR EXTERNO EN DASHBOARD DE LOGÍSTICA -->
+        <div class="lt-chart-card mt-3">
+            <div class="lt-chart-header py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark" style="font-size:0.95rem;">⏱️ Control de Tractor Externo — Eficiencia de Jornada (8h) y Tiempos Muertos</h6>
+                    <div class="small text-muted" style="font-size:0.74rem;">Sincronizado con los mismos filtros de semana, rango de fechas y zona del tablero superior.</div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-dark border fw-bold" id="tr-dash-dias">0 días · 0 registros</span>
+                    <a href="{{ url_for('logistica_transporte.tractor_mapa') }}" class="btn btn-outline-primary btn-sm fw-bold">
+                        <i class="fa-solid fa-map-location-dot me-1"></i> Abrir Mapa Satelital Tractor
+                    </a>
+                </div>
+            </div>
+            <div class="p-3">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded border bg-light text-center">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.67rem;">Horas Productivas</div>
+                            <div class="fs-5 fw-bold text-success" id="tr-dash-h-prod">0.00 h</div>
+                            <div class="small text-muted" id="tr-dash-ef">0% eficiencia sobre 8h/día</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded border bg-light text-center">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.67rem;">Tiempos Muertos</div>
+                            <div class="fs-5 fw-bold text-warning" id="tr-dash-h-muerto">0.00 h</div>
+                            <div class="small text-muted" id="tr-dash-pct-muerto">0% de la jornada base</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded border bg-light text-center">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.67rem;">Sin Justificar (de 8h/día)</div>
+                            <div class="fs-5 fw-bold text-danger" id="tr-dash-h-nojust">0.00 h</div>
+                            <div class="small text-muted" id="tr-dash-base">Base: 0.00 h</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded border bg-light text-center">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.67rem;">Costo Prod. vs Muerto</div>
+                            <div class="fs-5 fw-bold text-dark" id="tr-dash-costo">$0 / $0</div>
+                            <div class="small text-muted">Según tarifa $/h registrada</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <div class="small fw-bold text-secondary mb-1">🚜 Horas por Labor Productiva</div>
+                        <div style="height: 195px; position: relative;">
+                            <canvas id="chart-tractor-labores"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="small fw-bold text-secondary mb-1">⏸️ Minutos por Motivo de Tiempo Muerto</div>
+                        <div style="height: 195px; position: relative;">
+                            <canvas id="chart-tractor-muertos"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- =================================================================== -->
@@ -594,6 +656,8 @@ let LT_CHART_TOOL = 'ZOOM';     // 'ZOOM' | 'PAN'
 let chartLtLinea = null;
 let chartLtMaterial = null;
 let chartLtCarreta = null;
+let chartTrLabores = null;
+let chartTrMuertos = null;
 function nombreUnidad(c) {
     const s = String(c ?? '').trim();
     return s.toUpperCase() === 'CAMION' ? 'Camión' : `Carreta ${s}`;
@@ -752,10 +816,11 @@ async function cargarDashboardSeries() {
             ? flt.por_carreta.map(c => `<span class="badge bg-light text-dark border me-1 mb-1">${nombreUnidadCorto(c.carreta)}: ${c.viajes}v · ${c.m3.toFixed(1)}m³</span>`).join('')
             : '—';
 
-        // 3. Renderizar gráfica principal (por defecto corte semanal) + gráficas complementarias
+        // 3. Renderizar gráfica principal (por defecto corte semanal) + gráficas complementarias + Control de Tractor
         const granInicial = (LT_GRAN_MODO === 'DIA') ? 'DIA' : 'SEMANA';
         renderGraficaLineaLt(granInicial, null);
         renderGraficasSecundariasLt(flt);
+        renderDashboardTractorLt(d.tractor || {});
     } catch (e) {
         console.error('Error cargando dashboard logística:', e);
     }
@@ -1354,6 +1419,97 @@ function renderGraficasSecundariasLt(flt) {
                     ctx.restore();
                 },
             }],
+        });
+    }
+}
+
+function renderDashboardTractorLt(tr) {
+    const dias = Number(tr.dias_activos || 0);
+    const evs = Number(tr.total_eventos || 0);
+    const hProd = Number(tr.horas_productivo || 0);
+    const hMuerto = Number(tr.horas_muerto || 0);
+    const hNoJust = Number(tr.horas_no_justificado || 0);
+    const hBase = Number(tr.horas_jornada_base || 0);
+    const pctEf = Number(tr.pct_eficiencia || 0);
+    const pctMue = Number(tr.pct_muerto || 0);
+    const cProd = Number(tr.costo_productivo || 0);
+    const cMue = Number(tr.costo_muerto || 0);
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('tr-dash-dias', `${dias} día(s) · ${evs} registros`);
+    setTxt('tr-dash-h-prod', `${hProd.toFixed(2)} h`);
+    setTxt('tr-dash-ef', `${pctEf.toFixed(1)}% eficiencia sobre 8h/día`);
+    setTxt('tr-dash-h-muerto', `${hMuerto.toFixed(2)} h`);
+    setTxt('tr-dash-pct-muerto', `${pctMue.toFixed(1)}% de jornada base`);
+    setTxt('tr-dash-h-nojust', `${hNoJust.toFixed(2)} h`);
+    setTxt('tr-dash-base', `Base: ${hBase.toFixed(1)} h (${dias}d × 8h)`);
+    setTxt('tr-dash-costo', `$${cProd.toFixed(2)} / $${cMue.toFixed(2)}`);
+
+    const cLab = document.getElementById('chart-tractor-labores');
+    if (cLab) {
+        if (chartTrLabores) chartTrLabores.destroy();
+        const items = tr.por_labor || [];
+        chartTrLabores = new Chart(cLab.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: items.length ? items.map(x => x.label) : ['Sin registros'],
+                datasets: [{
+                    label: 'Horas',
+                    data: items.length ? items.map(x => Number(x.horas || 0)) : [0],
+                    backgroundColor: '#16A34A',
+                    borderRadius: 6,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => items.length
+                                ? ` ${Number(ctx.raw).toFixed(2)} h (${items[ctx.dataIndex].minutos} min)`
+                                : ' Sin labores registradas',
+                        },
+                    },
+                },
+                scales: { x: { beginAtZero: true, title: { display: true, text: 'Horas', font: { size: 10 } } } },
+            },
+        });
+    }
+
+    const cMueEl = document.getElementById('chart-tractor-muertos');
+    if (cMueEl) {
+        if (chartTrMuertos) chartTrMuertos.destroy();
+        const itemsM = tr.por_muerto || [];
+        chartTrMuertos = new Chart(cMueEl.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: itemsM.length ? itemsM.map(x => x.label) : ['Sin tiempos muertos'],
+                datasets: [{
+                    label: 'Minutos',
+                    data: itemsM.length ? itemsM.map(x => Number(x.minutos || 0)) : [0],
+                    backgroundColor: '#D97706',
+                    borderRadius: 6,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => itemsM.length
+                                ? ` ${Number(ctx.raw).toFixed(1)} min (${itemsM[ctx.dataIndex].horas} h)`
+                                : ' Sin tiempos muertos registrados',
+                        },
+                    },
+                },
+                scales: { x: { beginAtZero: true, title: { display: true, text: 'Minutos', font: { size: 10 } } } },
+            },
         });
     }
 }

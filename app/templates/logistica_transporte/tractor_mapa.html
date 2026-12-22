@@ -1,0 +1,449 @@
+{% extends "base.html" %}
+{% block title %}Mapa Satelital Tractor | Logística{% endblock %}
+{% block page_header %}Mapa Satelital Pygan &bull; Recorrido GPS, Bloques Trabajados y Paradas del Tractor{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+.tr-card { background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+#tr-mapa-pygan { height: 560px; width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; z-index: 1; }
+.tr-legend-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+.tr-blq-tag { background:#f59e0b; color:#111827; border:1.5px solid #fff; border-radius:4px; padding:1px 5px; font-size:.7rem; font-weight:800; box-shadow:0 1px 4px rgba(0,0,0,.45); }
+.tr-blq-item { cursor:pointer; border-radius:6px; transition:background .12s; }
+.tr-blq-item:hover { background:#fef3c7; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+            <i class="fa-solid fa-map-location-dot text-success"></i> Mapa Satelital Pygan — Auditoría GPS de Tractor
+        </h4>
+        <div class="text-muted small">Vista satelital independiente de NDVI con los 250 bloques de Pygan, traza GPS continua (Traccar Client), sellos de labores y paradas detectadas.</div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="date" id="tr-mapa-fecha" class="form-control form-control-sm fw-bold" value="{{ hoy_str }}" style="width:155px;" onchange="cargarMapaPyganTractor()">
+        <div class="btn-group btn-group-sm" role="group" title="Zoom rápido para laptop/touchpad">
+            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="if(trMap) trMap.zoomIn()" title="Acercar">
+                <i class="fa-solid fa-magnifying-glass-plus"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="if(trMap) trMap.zoomOut()" title="Alejar">
+                <i class="fa-solid fa-magnifying-glass-minus"></i>
+            </button>
+        </div>
+        <button type="button" class="btn btn-outline-dark btn-sm fw-bold" onclick="centrarFincaPygan()" title="Volver a ver toda la finca">
+            <i class="fa-solid fa-crosshairs me-1"></i> Centrar Finca
+        </button>
+        <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="cargarMapaPyganTractor()">
+            <i class="fa-solid fa-rotate me-1"></i> Actualizar
+        </button>
+        <a id="btn-export-mapa-excel" href="{{ url_for('logistica_transporte.tractor_exportar_excel', fecha=hoy_str) }}" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="fa-solid fa-file-excel me-1"></i> Excel Jornada
+        </a>
+    </div>
+</div>
+
+<div id="tr-mapa-toast" class="alert alert-success py-2 px-3 mb-3 small fw-semibold d-none"></div>
+
+<div class="row g-3">
+    <div class="col-lg-9">
+        <div class="tr-card p-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="small text-muted d-flex flex-wrap gap-3">
+                    <span><span class="tr-legend-dot" style="background:#f59e0b;border:2px solid #fef08a;"></span><strong>Bloque trabajado</strong> (clic para detalle)</span>
+                    <span><span class="tr-legend-dot" style="background:#0ea5e9;border:1px solid #38bdf8;"></span>Bloques finca</span>
+                    <span><span class="tr-legend-dot" style="background:#ff007f;border:2px solid #ffffff;box-shadow:0 0 2px #000;"></span><strong>Ruta GPS continua</strong></span>
+                    <span><span class="tr-legend-dot" style="background:#16a34a;"></span>Sello en bloque</span>
+                    <span><span class="tr-legend-dot" style="background:#dc2626;"></span>Sello fuera de bloque</span>
+                    <span><span class="tr-legend-dot" style="background:#fde047;border:2px solid #991b1b;"></span>Parada (&ge;5 min)</span>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="badge bg-success-subtle text-success border" id="map-badge-blq">0 bloques trabajados</span>
+                    <span class="badge bg-primary-subtle text-primary border" id="map-badge-pts">0 puntos GPS</span>
+                    <span class="badge bg-danger-subtle text-danger border" id="map-badge-par">0 paradas</span>
+                </div>
+            </div>
+            <div id="tr-mapa-pygan"></div>
+        </div>
+
+        <!-- CUADRO COMPARATIVO DE AUDITORÍA: REPORTADO VS REAL GPS -->
+        <div class="tr-card p-3 mt-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-scale-balanced text-primary me-1"></i> Comparativo: Reportado (Control Tractor) vs. Real GPS (Traccar)</h6>
+                    <div class="small text-muted">Cruza automáticamente los minutos declarados por el tractorista contra el tiempo real detectado por GPS en cada bloque, traslados y paradas.</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap small" id="tr-comp-badges"></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.82rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Bloque / Concepto</th>
+                            <th class="text-end">👷 Reportado (min)</th>
+                            <th class="text-end">📡 Real GPS (min)</th>
+                            <th class="text-end">⚖️ Diferencia</th>
+                            <th class="text-center">Auditoría</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tr-comp-tbody">
+                        <tr><td colspan="5" class="text-center text-muted py-3">Sin datos para comparar en esta fecha.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-3">
+        <div class="tr-card p-3 mb-3">
+            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-location-crosshairs text-danger me-1"></i> Paradas Detectadas (&ge;5 min)</h6>
+            <div id="tr-mapa-paradas-list" class="small text-muted">Cargando...</div>
+        </div>
+
+        <div class="tr-card p-3 mb-3">
+            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-tractor text-success me-1"></i> Bloques Trabajados</h6>
+            <div id="tr-mapa-bloques-list" class="small text-muted">Cargando...</div>
+        </div>
+
+        <div class="tr-card p-3 border-primary-subtle">
+            <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i> Traccar Client (iPhone / Android)</h6>
+            <div class="small text-muted mb-2">
+                App gratuita en <strong>App Store (iPhone)</strong> y <strong>Google Play (Android)</strong>. Envía puntos GPS en segundo plano con pantalla bloqueada y guarda offline sin señal.
+            </div>
+            <label class="small fw-bold text-secondary mb-1">URL del servidor:</label>
+            <div class="input-group input-group-sm mb-2">
+                <input type="text" id="tr-traccar-url" class="form-control font-monospace" readonly value="">
+                <button type="button" class="btn btn-primary fw-bold" onclick="copiarUrlTraccar()" title="Copiar URL">
+                    <i class="fa-regular fa-copy"></i>
+                </button>
+            </div>
+            <ul class="small text-muted ps-3 mb-0">
+                <li><strong>ID dispositivo:</strong> ej. <code>tractor-1</code></li>
+                <li><strong>Frecuencia:</strong> <code>30</code> segundos</li>
+                <li><strong>Precisión:</strong> Alta (GPS)</li>
+                <li><strong>Almacenamiento offline:</strong> Activado</li>
+                <li><strong>Permiso ubicación (iPhone):</strong> Siempre</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let trMap = null;
+let trLayerPolys = null;
+let trLayerRuta = null;
+let trLayerMarcadores = null;
+let trLayersByBloque = {};
+let trFincaBbox = [[0.139019, -78.405976], [0.146912, -78.385791]];
+let trFincaCentro = [0.14224, -78.393675];
+
+function centrarFincaPygan() {
+    if (!trMap) return;
+    if (trFincaBbox) trMap.fitBounds(trFincaBbox, { padding: [20, 20] });
+    else trMap.setView(trFincaCentro, 16);
+}
+
+function _buildPopupBloque(p, info) {
+    if (!info) {
+        return `<div style="min-width:190px;font-size:.82rem;">
+            <div class="fw-bold text-dark">Bloque ${p.bloque}</div>
+            <div class="text-muted">Área: ${p.area_ha} ha</div>
+            <div class="mt-1 text-secondary">Sin labores de tractor registradas en esta fecha.</div>
+        </div>`;
+    }
+    const filas = (info.detalle || []).map(ev => {
+        const gpsBadge = ev.gps_ini_estado === 'EN_BLOQUE'
+            ? '<span style="color:#15803d;font-weight:700;">✅ GPS en bloque</span>'
+            : (ev.gps_ini_estado === 'FUERA_BLOQUE'
+                ? '<span style="color:#dc2626;font-weight:700;">⚠️ GPS fuera</span>'
+                : '<span style="color:#64748b;">Sin GPS</span>');
+        const durTxt = ev.en_curso
+            ? '<span style="color:#2563eb;font-weight:700;">EN CURSO</span>'
+            : `<strong>${ev.duracion_min} min</strong> (${ev.duracion_horas} h)`;
+        const costoTxt = ev.costo_estimado ? ` · <strong>$${Number(ev.costo_estimado).toFixed(2)}</strong>` : '';
+        const obsTxt = ev.observaciones ? `<div style="color:#475569;margin-top:2px;">📝 ${ev.observaciones}</div>` : '';
+        return `<div style="border-top:1px solid #e2e8f0;padding-top:5px;margin-top:5px;">
+            <div style="font-weight:700;color:#0f172a;">${ev.labor}</div>
+            <div style="color:#334155;">🕒 ${ev.hora_inicio} → ${ev.hora_fin} · ${durTxt}${costoTxt}</div>
+            <div style="font-size:.75rem;color:#475569;">👷 ${ev.tractorista || '-'} · ${gpsBadge}</div>
+            ${obsTxt}
+        </div>`;
+    }).join('');
+    const costoTot = info.costo > 0 ? ` · Costo: <strong>$${Number(info.costo).toFixed(2)}</strong>` : '';
+    return `<div style="min-width:240px;max-width:300px;font-size:.8rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:.92rem;color:#b45309;">🚜 Bloque ${p.bloque}${info.zona ? ` (${info.zona})` : ''}</strong>
+            <span style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:4px;padding:1px 6px;font-weight:700;">${info.minutos} min (${info.horas}h)</span>
+        </div>
+        <div style="font-size:.74rem;color:#64748b;margin-top:2px;">Área: ${p.area_ha} ha · ${info.eventos} labor(es)${costoTot}</div>
+        ${filas}
+    </div>`;
+}
+
+function enfocarBloqueMapa(blq) {
+    const lyr = trLayersByBloque[blq];
+    if (!lyr || !trMap) return;
+    try {
+        trMap.fitBounds(lyr.getBounds().pad(0.8), { maxZoom: 18 });
+        lyr.openPopup();
+    } catch {}
+}
+
+function mostrarAvisoMapa(txt) {
+    const el = document.getElementById('tr-mapa-toast');
+    if (!el) return;
+    el.textContent = txt;
+    el.classList.remove('d-none');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('d-none'), 5000);
+}
+
+function _initLeafletPygan(centroide) {
+    if (trMap) return;
+    trMap = L.map('tr-mapa-pygan', {
+        zoomControl: true,
+        scrollWheelZoom: true,
+        doubleClickZoom: true,
+        touchZoom: true,
+        maxZoom: 21,
+    }).setView(centroide || trFincaCentro, 16);
+
+    const gSat = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+        maxNativeZoom: 20, maxZoom: 21, attribution: 'Google Satélite'
+    });
+    const gHyb = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+        maxNativeZoom: 20, maxZoom: 21, attribution: 'Google Híbrido'
+    });
+    const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 17, maxZoom: 21, attribution: 'Esri Satelital'
+    });
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxNativeZoom: 19, maxZoom: 21, attribution: '&copy; OpenStreetMap'
+    });
+    gSat.addTo(trMap);
+    L.control.layers(
+        { '🛰️ Google Satélite': gSat, '🛰️ Google Híbrido': gHyb, '🌍 Esri Satelital': esriSat, '🗺️ Calles (OSM)': osm },
+        null,
+        { position: 'topright' }
+    ).addTo(trMap);
+    trLayerPolys = L.layerGroup().addTo(trMap);
+    trLayerRuta = L.layerGroup().addTo(trMap);
+    trLayerMarcadores = L.layerGroup().addTo(trMap);
+}
+
+async function cargarMapaPyganTractor() {
+    const fecha = document.getElementById('tr-mapa-fecha').value;
+    const btnEx = document.getElementById('btn-export-mapa-excel');
+    if (btnEx) btnEx.href = `/logistica-transporte/tractor/exportar.xlsx?fecha=${encodeURIComponent(fecha)}`;
+
+    try {
+        const res = await fetch(`/logistica-transporte/api/tractor/mapa-datos?fecha=${encodeURIComponent(fecha)}`).then(r => r.json());
+        if (!res.ok) return;
+
+        const urlInp = document.getElementById('tr-traccar-url');
+        if (urlInp && res.traccar_url) urlInp.value = res.traccar_url;
+        if (res.bbox) trFincaBbox = res.bbox;
+        if (res.centroide) trFincaCentro = res.centroide;
+
+        _initLeafletPygan(res.centroide);
+        trMap.invalidateSize();
+
+        trLayerPolys.clearLayers();
+        trLayerRuta.clearLayers();
+        trLayerMarcadores.clearLayers();
+        trLayersByBloque = {};
+
+        const blqTrab = res.bloques_trabajados || {};
+        const boundsPts = [];
+        const trabajadosLayers = [];
+
+        // 1. 250 Polígonos Pygan (alto contraste sobre satelital)
+        (res.poligonos || []).forEach(p => {
+            const info = blqTrab[p.bloque];
+            const style = info
+                ? { color: '#fef08a', weight: 3, fillColor: '#f59e0b', fillOpacity: 0.72 }
+                : { color: '#38bdf8', weight: 1, fillColor: '#0ea5e9', fillOpacity: 0.14 };
+            const layer = L.geoJSON(p.geojson, { style });
+            const tip = info
+                ? `<strong>🚜 Bloque ${p.bloque}</strong> · ${info.labores.join(', ')}<br>⏱️ ${info.minutos} min (${info.horas} h) <em>(clic para detalle)</em>`
+                : `Bloque ${p.bloque} (${p.area_ha} ha)`;
+            layer.bindTooltip(tip, { sticky: true });
+            layer.bindPopup(_buildPopupBloque(p, info), { maxWidth: 320 });
+            layer.on('mouseover', () => {
+                if (!info) layer.setStyle({ weight: 2, color: '#ffffff', fillOpacity: 0.22 });
+                else layer.setStyle({ weight: 4, color: '#ffffff', fillOpacity: 0.85 });
+            });
+            layer.on('mouseout', () => layer.setStyle(style));
+            layer.addTo(trLayerPolys);
+            trLayersByBloque[p.bloque] = layer;
+
+            if (info) {
+                trabajadosLayers.push({ layer, p, info });
+                try {
+                    const b = layer.getBounds();
+                    if (b.isValid()) {
+                        boundsPts.push(b.getSouthWest());
+                        boundsPts.push(b.getNorthEast());
+                        // Etiqueta permanente visible sobre el bloque trabajado
+                        L.tooltip({ permanent: true, direction: 'center', className: 'tr-blq-tag', interactive: false })
+                            .setLatLng(b.getCenter())
+                            .setContent(`${p.bloque} · ${info.minutos}m`)
+                            .addTo(trLayerMarcadores);
+                    }
+                } catch {}
+            }
+        });
+        // Traer bloques trabajados al frente para que su borde brillante nunca quede tapado
+        trabajadosLayers.forEach(x => { try { x.layer.bringToFront(); } catch {} });
+
+        // 2. Ruta GPS continua (Traccar Client) en fucsia/magenta; separa tramos si hay cortes > 10 min (ej. almuerzo)
+        const ruta = res.ruta || [];
+        if (ruta.length >= 2) {
+            const segmentos = [];
+            let segActual = [[ruta[0].lat, ruta[0].lng]];
+            for (let i = 1; i < ruta.length; i++) {
+                const tPrev = Date.parse(ruta[i - 1].timestamp);
+                const tCur = Date.parse(ruta[i].timestamp);
+                if (Number.isFinite(tPrev) && Number.isFinite(tCur) && (tCur - tPrev) > 10 * 60 * 1000) {
+                    if (segActual.length >= 2) segmentos.push(segActual);
+                    segActual = [[ruta[i].lat, ruta[i].lng]];
+                } else {
+                    segActual.push([ruta[i].lat, ruta[i].lng]);
+                }
+            }
+            if (segActual.length >= 2) segmentos.push(segActual);
+
+            segmentos.forEach(latlngs => {
+                L.polyline(latlngs, { color: '#ffffff', weight: 7, opacity: 0.9 }).addTo(trLayerRuta);
+                L.polyline(latlngs, { color: '#ff007f', weight: 4, opacity: 1.0 }).addTo(trLayerRuta);
+            });
+            ruta.forEach(pt => boundsPts.push([pt.lat, pt.lng]));
+
+            // Puntos intermedios clicables para auditar hora exacta, velocidad y bloque en cada tramo
+            ruta.slice(1, -1).forEach(pt => {
+                L.circleMarker([pt.lat, pt.lng], { radius: 4, color: '#ffffff', weight: 1.5, fillColor: '#ff007f', fillOpacity: 0.95 })
+                    .bindTooltip(`${pt.hora} · Blq ${pt.bloque_detectado || '-'} · ${pt.velocidad_kmh} km/h`, { direction: 'top' })
+                    .addTo(trLayerMarcadores);
+            });
+
+            const pIni = ruta[0];
+            const pFin = ruta[ruta.length - 1];
+            L.circleMarker([pIni.lat, pIni.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 })
+                .bindPopup(`<strong>🟢 Inicio GPS</strong><br>${pIni.hora} · ${pIni.bloque_detectado || 'Finca'}`).addTo(trLayerMarcadores);
+            L.circleMarker([pFin.lat, pFin.lng], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#dc2626', fillOpacity: 1 })
+                .bindPopup(`<strong>📍 Última posición</strong><br>${pFin.hora} · ${pFin.velocidad_kmh} km/h · ${pFin.bloque_detectado || 'Finca'}${pFin.bateria != null ? `<br>🔋 ${pFin.bateria}%` : ''}`).addTo(trLayerMarcadores);
+        } else if (ruta.length === 1) {
+            const p0 = ruta[0];
+            L.circleMarker([p0.lat, p0.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 })
+                .bindPopup(`<strong>📍 Punto GPS</strong><br>${p0.hora} · ${p0.bloque_detectado || 'Finca'}`).addTo(trLayerMarcadores);
+            boundsPts.push([p0.lat, p0.lng]);
+        }
+
+        // 3. Sellos GPS inicio/fin
+        (res.sellos || []).forEach(s => {
+            const col = s.estado === 'EN_BLOQUE' ? '#16a34a' : (s.estado === 'FUERA_BLOQUE' ? '#dc2626' : '#0284c7');
+            L.circleMarker([s.lat, s.lng], { radius: 6, color: '#fff', weight: 2, fillColor: col, fillOpacity: 0.95 })
+                .bindPopup(`<strong>${s.tipo} · ${s.labor}</strong><br>Bloque: ${s.bloque || '-'} · Hora: ${s.hora}<br>Estado: ${s.estado}${s.dist_m != null ? ` (${s.dist_m} m)` : ''}`)
+                .addTo(trLayerMarcadores);
+            boundsPts.push([s.lat, s.lng]);
+        });
+
+        // 4. Paradas detectadas (>=5 min)
+        const paradas = res.paradas || [];
+        paradas.forEach(p => {
+            L.circleMarker([p.lat, p.lng], { radius: 8, color: '#991b1b', weight: 2, fillColor: '#facc15', fillOpacity: 0.95 })
+                .bindPopup(`<strong>⏸️ Parada ${p.duracion_min} min</strong><br>${p.hora_inicio} → ${p.hora_fin}<br>Zona/Bloque: ${p.bloque}`)
+                .addTo(trLayerMarcadores);
+            boundsPts.push([p.lat, p.lng]);
+        });
+
+        const blqList = Object.values(blqTrab);
+        document.getElementById('map-badge-blq').textContent = `${blqList.length} bloques trabajados`;
+        document.getElementById('map-badge-pts').textContent = `${ruta.length} puntos GPS`;
+        document.getElementById('map-badge-par').textContent = `${paradas.length} paradas`;
+
+        document.getElementById('tr-mapa-paradas-list').innerHTML = paradas.length
+            ? paradas.map(p => `<div class="border-bottom py-1"><strong>${p.duracion_min} min</strong> · ${p.hora_inicio}–${p.hora_fin}<div class="text-muted">${p.bloque}</div></div>`).join('')
+            : 'Sin paradas GPS (&ge;5 min) registradas para esta fecha.';
+
+        document.getElementById('tr-mapa-bloques-list').innerHTML = blqList.length
+            ? blqList.sort((a, b) => b.minutos - a.minutos).map(b =>
+                `<div class="border-bottom p-1 tr-blq-item" onclick="enfocarBloqueMapa('${b.bloque}')" title="Clic para enfocar bloque en el mapa">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong style="color:#b45309;">🚜 Bloque ${b.bloque}</strong>
+                        <span class="badge bg-warning text-dark">${b.minutos} min (${b.horas}h)</span>
+                    </div>
+                    <div class="text-muted">${b.labores.join(', ')}</div>
+                </div>`
+            ).join('')
+            : 'Sin labores en bloque registradas para esta fecha.';
+
+        if (boundsPts.length >= 2) {
+            trMap.fitBounds(L.latLngBounds(boundsPts).pad(0.18), { maxZoom: 18 });
+        } else if (trFincaBbox) {
+            trMap.fitBounds(trFincaBbox, { padding: [20, 20], maxZoom: 17 });
+        } else if (res.centroide) {
+            trMap.setView(res.centroide, 16);
+        }
+
+        // Renderizar cuadro comparativo Reportado vs Real GPS
+        const rg = res.resumen_gps || {};
+        const badgesEl = document.getElementById('tr-comp-badges');
+        if (badgesEl) {
+            badgesEl.innerHTML =
+                `<span class="badge bg-success-subtle text-success border">👷 Prod. reportado: ${rg.min_reportado_prod || 0} min</span>` +
+                `<span class="badge bg-primary-subtle text-primary border">📡 GPS en bloques: ${rg.min_en_bloques || 0} min</span>` +
+                `<span class="badge bg-warning-subtle text-dark border">🛣️ GPS traslado: ${rg.min_traslado || 0} min</span>` +
+                `<span class="badge bg-danger-subtle text-danger border">⏸️ GPS parado: ${rg.min_paradas || 0} min</span>`;
+        }
+        const compRows = res.comparativo_gps || [];
+        const compTb = document.getElementById('tr-comp-tbody');
+        if (compTb) {
+            if (!compRows.length) {
+                compTb.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Sin registros de tractor ni recorrido GPS para comparar en esta fecha.</td></tr>';
+            } else {
+                compTb.innerHTML = compRows.map(c => {
+                    const diffSign = c.diferencia_min > 0 ? `+${c.diferencia_min}` : `${c.diferencia_min}`;
+                    const estMap = {
+                        'OK': '<span class="badge bg-success">✅ Coincide</span>',
+                        'SOLO_GPS': '<span class="badge bg-info text-dark">📡 Detectado por GPS (sin reporte)</span>',
+                        'SOLO_REPORTADO': '<span class="badge bg-warning text-dark">⚠️ Reportado sin huella GPS</span>',
+                        'DIFERENCIA': '<span class="badge bg-danger">⚠️ Revisar diferencia</span>',
+                    };
+                    const clickAttr = c.bloque ? `style="cursor:pointer;" onclick="enfocarBloqueMapa('${c.bloque}')"` : '';
+                    return `<tr ${clickAttr}>
+                        <td class="fw-bold">${c.concepto}</td>
+                        <td class="text-end font-monospace">${c.reportado_min} min</td>
+                        <td class="text-end font-monospace fw-bold text-primary">${c.gps_min} min</td>
+                        <td class="text-end font-monospace ${Math.abs(c.diferencia_min) > 10 ? 'text-danger fw-bold' : 'text-muted'}">${diffSign} min</td>
+                        <td class="text-center">${estMap[c.estado] || c.estado}</td>
+                    </tr>`;
+                }).join('');
+            }
+        }
+    } catch (e) {
+        console.error('Error cargando mapa Pygan:', e);
+    }
+}
+
+function copiarUrlTraccar() {
+    const inp = document.getElementById('tr-traccar-url');
+    if (!inp || !inp.value) return;
+    navigator.clipboard?.writeText(inp.value).then(() => {
+        mostrarAvisoMapa('✅ URL de Traccar Client copiada. Pégala en URL del servidor en tu iPhone o Android.');
+    }).catch(() => {
+        inp.select();
+        document.execCommand('copy');
+        mostrarAvisoMapa('✅ URL copiada al portapapeles.');
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    cargarMapaPyganTractor();
+});
+</script>
+{% endblock %}

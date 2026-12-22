@@ -1,0 +1,1497 @@
+{% extends "base.html" %}
+{% block title %}Control de Luces | Fotoperíodo{% endblock %}
+{% block page_header %}Control de Luces &bull; Fotoperíodo{% endblock %}
+
+{% block extra_css %}
+<style>
+.luz-card { background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+.luz-kpi { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:.65rem .85rem; text-align:center; }
+.luz-kpi .lbl { font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; color:#64748b; font-weight:700; }
+.luz-kpi .val { font-size:1.25rem; font-weight:800; color:#0f172a; line-height:1.2; }
+.zona-strip { display:flex; gap:.45rem; overflow-x:auto; padding-bottom:.35rem; }
+.zona-btn {
+    border:1px solid #cbd5e1; background:#fff; color:#1e293b; border-radius:8px;
+    padding:.45rem .75rem; font-size:.8rem; font-weight:700; white-space:nowrap;
+    display:flex; flex-direction:column; align-items:center; min-width:96px; transition:all .15s;
+}
+.zona-btn:hover { border-color:#f59e0b; background:#fffbeb; }
+.zona-btn.active { background:#0f172a; color:#fff; border-color:#0f172a; }
+.zona-btn.done { border-color:#16a34a; }
+.zona-btn .z-sub { font-size:.68rem; font-weight:600; opacity:.85; }
+.est-btn-group .btn { font-size:.74rem; padding:.22rem .5rem; font-weight:700; }
+.row-alerta-apagado { background-color:#fef2f2 !important; }
+.row-alerta-lamparas { background-color:#fffbeb !important; }
+.row-arrastre { background-color:#fff7ed !important; }
+
+/* Selector de Día estilo Riegos (LUN / MAR / MIÉ / JUE / VIE / SÁB / DOM) */
+.luz-day-hero {
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    border: 2px solid #16a34a;
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+}
+.luz-day-hero.not-today {
+    border-color: #f59e0b;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+}
+.luz-day-hero.is-future {
+    border-color: #dc2626;
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+}
+.luz-week-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding: 2px 2px 6px 2px;
+    scrollbar-width: thin;
+}
+.luz-day-btn {
+    flex: 1 0 82px;
+    min-width: 82px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 10px;
+    padding: 6px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+.luz-day-btn:hover { border-color: #0284c7; background: #f0f9ff; }
+.luz-day-btn.active {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    border-color: #0369a1 !important;
+    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35);
+}
+.luz-day-btn.is-today:not(.active) { border-color: #16a34a; background: #f0fdf4; }
+.luz-day-btn.is-future { opacity: 0.65; }
+.luz-day-btn .d-dow { font-size: .7rem; font-weight: 800; text-transform: uppercase; display: block; }
+.luz-day-btn .d-num { font-size: 1.05rem; font-weight: 900; line-height: 1.15; display: block; }
+.luz-day-btn .d-tag { font-size: .63rem; font-weight: 800; display: inline-block; padding: 1px 5px; border-radius: 4px; margin-top: 2px; }
+
+/* Timeline de Trazabilidad por Bloque */
+.traza-chip {
+    border-radius: 8px; padding: 6px 9px; font-size: .75rem; min-width: 112px;
+    border: 1.5px solid #e2e8f0; background: #fff;
+}
+.traza-chip.ok { border-color: #16a34a; background: #f0fdf4; }
+.traza-chip.lamp { border-color: #f59e0b; background: #fffbeb; }
+.traza-chip.apag { border-color: #dc2626; background: #fef2f2; }
+.crit-row { cursor: pointer; }
+.crit-row:hover { background: #fef3c7 !important; }
+
+/* ====== RESPONSIVE MÓVIL (90% uso en teléfono) ====== */
+@media (max-width: 767.98px) {
+    #lucesTabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+    #lucesTabs .nav-link { white-space: nowrap; font-size: .78rem; padding: .4rem .65rem; }
+    .luz-day-btn { flex: 0 0 68px; min-width: 68px; padding: 5px 4px; }
+    .luz-mobile-table thead { display: none; }
+    .luz-mobile-table, .luz-mobile-table tbody, .luz-mobile-table tr, .luz-mobile-table td {
+        display: block; width: 100%;
+    }
+    .luz-mobile-table tr {
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 10px;
+        margin-bottom: 10px;
+        padding: 8px 10px;
+        box-shadow: 0 1px 4px rgba(15,23,42,.06);
+    }
+    .luz-mobile-table tr.d-none { display: none !important; }
+    .luz-mobile-table td {
+        border: none !important;
+        padding: 4px 0 !important;
+        text-align: left !important;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .luz-mobile-table td::before {
+        content: attr(data-label);
+        font-size: .7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: #64748b;
+        flex: 0 0 auto;
+    }
+    .luz-mobile-table td.mob-full {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .luz-mobile-table td.mob-full::before { margin-bottom: 3px; }
+    .luz-mobile-table .est-btn-group { width: 100%; display: flex; }
+    .luz-mobile-table .est-btn-group .btn { flex: 1; padding: .45rem .35rem; font-size: .8rem; }
+    #btn-guardar-ronda { width: 100%; padding: .55rem; font-size: .9rem; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set vista_act = vista or 'operacion' %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+            {% if vista_act == 'dashboard' %}
+            <i class="fa-solid fa-chart-line text-primary"></i> Dashboard &amp; Trazabilidad de Luces
+            {% elif vista_act == 'config' %}
+            <i class="fa-solid fa-sliders text-warning"></i> Parámetros &amp; Alturas de Fotoperíodo
+            {% else %}
+            <i class="fa-solid fa-lightbulb text-warning"></i> Control de Luces &amp; Ronda Nocturna
+            {% endif %}
+        </h4>
+        <div class="text-muted small">
+            {% if vista_act == 'dashboard' %}
+            Indicadores gerenciales, ranking de bloques críticos y trazabilidad histórica día por día.
+            {% elif vista_act == 'config' %}
+            Configuración de semanas de ingreso/salida por cultivo y estándares de altura por variedad.
+            {% else %}
+            Ronda nocturna por zonas y control de ingresos/salidas con arrastre semanal.
+            {% endif %}
+        </div>
+    </div>
+    {% if vista_act == 'operacion' %}
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="input-group input-group-sm" style="width:auto;">
+            <span class="input-group-text fw-bold bg-light">Semana Corte</span>
+            <select id="luz-semana-select" class="form-select form-select-sm fw-bold" onchange="cargarTablero()">
+                {% for s in semanas_opts %}
+                <option value="{{ s }}" {% if s == semana_actual %}selected{% endif %}>Sem {{ s }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <a id="btn-export-luces" href="{{ url_for('luces.exportar_xlsx', semana=semana_actual) }}" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="fa-solid fa-file-excel me-1"></i> Excel
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Pestañas operativas (solo en vista de operación; Dashboard y Config tienen su propia pantalla en el menú lateral) -->
+{% if vista_act == 'operacion' %}
+<ul class="nav nav-pills mb-3 gap-2" id="lucesTabs" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link active fw-bold btn-sm" id="tab-ronda-btn" data-bs-toggle="pill" data-bs-target="#pane-ronda" type="button" onclick="cargarRonda()">
+            <i class="fa-solid fa-moon me-1"></i> Ronda Nocturna (Zonas)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link fw-bold btn-sm" id="tab-ciclos-btn" data-bs-toggle="pill" data-bs-target="#pane-ciclos" type="button" onclick="cargarTablero()">
+            <i class="fa-solid fa-calendar-check me-1"></i> Ingresos &amp; Salidas de Luz
+            <span class="badge bg-warning text-dark ms-1" id="badge-ingresos-cnt">0</span>
+        </button>
+    </li>
+</ul>
+{% endif %}
+
+<div class="tab-content">
+    <!-- ================= PESTAÑA 1: RONDA NOCTURNA POR ZONAS ================= -->
+    <div class="tab-pane fade {% if vista_act == 'operacion' %}show active{% endif %}" id="pane-ronda">
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Bloques Revisados</div><div class="val text-primary" id="rk-rev">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Encendidas OK</div><div class="val text-success" id="rk-ok">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Lámparas Menos</div><div class="val text-warning" id="rk-lamp">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Bloques Apagados</div><div class="val text-danger" id="rk-apag">0</div></div></div>
+        </div>
+
+        <div class="luz-card p-3 mb-3">
+            <!-- Selector visual de Fecha Ronda estilo Riegos (LUN MAR MIÉ JUE VIE SÁB DOM) -->
+            <div id="ronda-day-hero" class="luz-day-hero">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="fw-bold text-dark" style="font-size:1.05rem;" id="ronda-day-titulo">🌙 Ronda Nocturna</span>
+                        <span class="badge bg-success" id="ronda-day-badge">HOY</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <button type="button" class="btn btn-outline-dark btn-sm fw-bold" onclick="moverSemanaRonda(-7)" title="Semana anterior">◀ Sem ant.</button>
+                        <button type="button" class="btn btn-success btn-sm fw-bold" onclick="seleccionarDiaRonda(RONDA_HOY_STR)">Hoy</button>
+                        <button type="button" class="btn btn-outline-dark btn-sm fw-bold" onclick="moverSemanaRonda(7)" title="Semana siguiente">Sem sig. ▶</button>
+                        <input type="date" id="ronda-fecha" class="form-control form-control-sm fw-bold ms-1" value="{{ hoy_str }}" style="width:148px;" onchange="onCambioFechaRondaInput()">
+                    </div>
+                </div>
+                <div class="luz-week-strip" id="ronda-week-strip"></div>
+                <div class="small text-muted mt-1" id="ronda-aviso-modo"></div>
+            </div>
+
+            <!-- Botonera deslizable de Zonas -->
+            <div class="zona-strip mb-2" id="ronda-zonas-strip"></div>
+
+            <!-- Botonera deslizable de Bloques dentro de la Zona seleccionada -->
+            <div class="zona-strip mb-3" id="ronda-bloques-strip"></div>
+
+            <!-- Planilla de segmentos del bloque seleccionado -->
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-bold text-dark">
+                    <i class="fa-solid fa-layer-group text-primary me-1"></i>
+                    Zona: <span id="ronda-zona-titulo" class="text-primary">-</span>
+                    &bull; Bloque: <span id="ronda-bloque-titulo" class="text-dark">-</span>
+                    <span class="text-muted small fw-normal ms-1" id="ronda-zona-count"></span>
+                </div>
+                <button type="button" class="btn btn-success btn-sm fw-bold px-3" id="btn-guardar-ronda" onclick="guardarRondaZona()">
+                    <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Revisión
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 luz-mobile-table" style="font-size:.82rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:75px;">Bloque</th>
+                            <th style="width:125px;">Rango Camas</th>
+                            <th>Cultivo / Variedad</th>
+                            <th style="width:85px;" class="text-center">Edad</th>
+                            <th style="width:265px;" class="text-center">Estado de Luces</th>
+                            <th style="width:100px;" class="text-center">Lámparas (-)</th>
+                            <th>Observaciones</th>
+                            <th style="width:65px;" class="text-center">Reg.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ronda-tbody">
+                        <tr><td colspan="8" class="text-center text-muted py-4">Cargando zonas...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= PESTAÑA 2: INGRESOS Y SALIDAS DE LUZ ================= -->
+    <div class="tab-pane fade" id="pane-ciclos">
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Pend. Ingreso</div><div class="val text-primary" id="ck-ing">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Ingresos Retrasados</div><div class="val text-warning" id="ck-ret">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Bloques con Luz</div><div class="val text-success" id="ck-luz">0</div></div></div>
+            <div class="col-6 col-md-3"><div class="luz-kpi"><div class="lbl">Pend. Salida</div><div class="val text-danger" id="ck-sal">0</div></div></div>
+        </div>
+
+        <div class="luz-card p-3 mb-3">
+            <!-- Sub-pestañas separadas: Ingresos vs Salidas -->
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-primary fw-bold" id="subtab-ing-btn" onclick="cambiarSubvistaCiclos('INGRESOS')">
+                        📥 Revisión de Ingresos (<span id="subcnt-ing">0</span>)
+                    </button>
+                    <button type="button" class="btn btn-outline-success fw-bold" id="subtab-sal-btn" onclick="cambiarSubvistaCiclos('SALIDAS')">
+                        📤 Salidas &amp; Bloques en Luz (<span id="subcnt-luz">0</span>)
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <select id="fil-zona" class="form-select form-select-sm" style="width:145px;" onchange="cargarTablero()">
+                        <option value="TODAS">Todas las Zonas</option>
+                    </select>
+                    <button type="button" class="btn btn-outline-warning text-dark btn-sm fw-bold" onclick="ejecutarArranqueInicial()" title="Cargar de una sola vez los bloques que ya tienen luz encendida desde semanas anteriores">
+                        ⚡ Cargar bloques ya en luz (Arranque)
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="btn-sync-luces" onclick="sincronizarConEstadoCultivo()">
+                        <i class="fa-solid fa-rotate me-1"></i> Sincronizar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Barra de estado / progreso de sincronización -->
+            <div id="luces-sync-banner" class="alert alert-info py-2 px-3 mb-2 small fw-semibold d-none"></div>
+
+            <!-- Segmentador rápido por Producto / Cultivo -->
+            <div class="d-flex align-items-center gap-1 flex-wrap mb-3" id="ciclos-prod-pills"></div>
+            <input type="hidden" id="fil-prod" value="TODOS">
+
+            <!-- 2A. SOLO INGRESOS PENDIENTES Y RETRASADOS -->
+            <div id="sec-ingresos-wrap">
+                <h6 class="fw-bold text-primary mb-2">
+                    <i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Ingresos Programados para Semana <span id="lbl-sem-ing">-</span> (edad exacta de corte + retrasados)
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0 luz-mobile-table" style="font-size:.8rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Zona / Bloque</th>
+                                <th>Rango Camas</th>
+                                <th>Cultivo / Variedad</th>
+                                <th class="text-center">Tipo</th>
+                                <th class="text-center">Sem. Siembra</th>
+                                <th class="text-center">Sem. Poda</th>
+                                <th class="text-center">Edad</th>
+                                <th style="width:210px;">Parámetro / Altura</th>
+                                <th style="width:145px;" class="text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-ingresos"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2B. SOLO SALIDAS Y BLOQUES CON LUZ ACTIVA -->
+            <div id="sec-salidas-wrap" class="d-none">
+                <h6 class="fw-bold text-success mb-2">
+                    <i class="fa-solid fa-sun me-1"></i> Bloques con Luz Activa &amp; Revisión de Salidas (al sacar luz se quita automáticamente de Ronda Nocturna)
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0 luz-mobile-table" style="font-size:.8rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Zona / Bloque</th>
+                                <th>Rango Camas</th>
+                                <th>Cultivo / Variedad</th>
+                                <th class="text-center">Sem. S / P</th>
+                                <th>Ingreso Real</th>
+                                <th class="text-center">Edad / En Luz</th>
+                                <th>Estado Salida</th>
+                                <th style="width:275px;" class="text-center">Revisión / Salida</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-con-luz"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= PESTAÑA 3: DASHBOARD GERENCIAL Y TRAZABILIDAD ================= -->
+    <div class="tab-pane fade {% if vista_act == 'dashboard' %}show active{% endif %}" id="pane-dashboard">
+        <div class="luz-card p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-chart-line text-primary me-1"></i> Tablero Gerencial de Luces &amp; Trazabilidad por Bloque</h6>
+                    <div class="small text-muted" id="dash-rango-lbl">Analizando últimas revisiones nocturnas y ciclos de fotoperíodo</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <select id="dash-dias" class="form-select form-select-sm fw-bold" style="width:145px;" onchange="cargarDashboardLuces()">
+                        <option value="7">Últimos 7 días</option>
+                        <option value="14">Últimos 14 días</option>
+                        <option value="30" selected>Últimos 30 días</option>
+                        <option value="60">Últimos 60 días</option>
+                        <option value="90">Últimos 90 días</option>
+                    </select>
+                    <select id="dash-zona" class="form-select form-select-sm" style="width:140px;" onchange="cargarDashboardLuces()">
+                        <option value="TODAS">Todas las Zonas</option>
+                    </select>
+                    <select id="dash-prod" class="form-select form-select-sm" style="width:150px;" onchange="cargarDashboardLuces()">
+                        <option value="TODOS">Todos los Cultivos</option>
+                    </select>
+                    <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="cargarDashboardLuces()">
+                        <i class="fa-solid fa-rotate me-1"></i> Actualizar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5 KPIs Gerenciales -->
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-4 col-lg">
+                <div class="luz-kpi">
+                    <div class="lbl">% Cumplimiento Nocturno</div>
+                    <div class="val text-success" id="dk-pct">0%</div>
+                    <div class="small text-muted" id="dk-tot-rev">0 revisiones</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-lg">
+                <div class="luz-kpi">
+                    <div class="lbl">Eventos Bloque Apagado</div>
+                    <div class="val text-danger" id="dk-apag">0</div>
+                    <div class="small text-muted" id="dk-crit-cnt">0 bloques críticos</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-lg">
+                <div class="luz-kpi">
+                    <div class="lbl">Lámparas Faltantes</div>
+                    <div class="val text-warning" id="dk-lamp">0</div>
+                    <div class="small text-muted">Acumulado período</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-6 col-lg">
+                <div class="luz-kpi">
+                    <div class="lbl">Bloques Con Luz Activa</div>
+                    <div class="val text-primary" id="dk-conluz">0</div>
+                    <div class="small text-muted" id="dk-sal-pend">0 pend. salida</div>
+                </div>
+            </div>
+            <div class="col-12 col-md-6 col-lg">
+                <div class="luz-kpi">
+                    <div class="lbl">Retrasos / Extensiones</div>
+                    <div class="val text-dark" id="dk-ret-ext">0 / 0</div>
+                    <div class="small text-muted">Ingresos retras. / Salidas ext.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráficas principales -->
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <div class="luz-card p-3 h-100">
+                    <h6 class="fw-bold text-dark mb-1"><i class="fa-solid fa-wave-square text-success me-1"></i> Tendencia Diaria: % Cumplimiento vs. Novedades</h6>
+                    <div class="small text-muted mb-2">Evolución diaria de bloques encendidos OK (línea verde) frente a apagados y lámparas menos.</div>
+                    <div style="height:240px; position:relative;"><canvas id="chart-luz-tendencia"></canvas></div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="luz-card p-3 h-100">
+                    <h6 class="fw-bold text-dark mb-1"><i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Top Bloques Críticos (clic para trazabilidad)</h6>
+                    <div class="small text-muted mb-2">Ordenados por días apagados y lámparas menos acumuladas.</div>
+                    <div style="height:240px; position:relative;"><canvas id="chart-luz-criticos"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-lg-5">
+                <div class="luz-card p-3 h-100">
+                    <h6 class="fw-bold text-dark mb-1"><i class="fa-solid fa-seedling text-primary me-1"></i> Estado de Fotoperíodo por Cultivo</h6>
+                    <div class="small text-muted mb-2">Segmentos actualmente en luz, pendientes de ingreso, retrasados y por salir.</div>
+                    <div style="height:220px; position:relative;"><canvas id="chart-luz-cultivos"></canvas></div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="luz-card p-3 h-100">
+                    <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-fire text-danger me-1"></i> Ranking Detallado de Bloques con Novedades</h6>
+                    <div class="table-responsive" style="max-height:230px; overflow-y:auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" style="font-size:.79rem;">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Bloque</th>
+                                    <th>Zona / Cultivo</th>
+                                    <th class="text-center">Apagados</th>
+                                    <th class="text-center">Lámp. (-)</th>
+                                    <th class="text-center">% OK</th>
+                                    <th>Último Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-tbody-criticos"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trazabilidad Histórica por Bloque -->
+        <div class="luz-card p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-timeline text-primary me-1"></i> Trazabilidad Histórica por Bloque (Día a Día + Ciclos)</h6>
+                    <div class="small text-muted">Verifica si un bloque venía bien y en qué fecha/semana comenzó a apagarse o perder lámparas.</div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small fw-bold text-secondary mb-0">Bloque:</label>
+                    <select id="dash-bloque-traza" class="form-select form-select-sm fw-bold" style="width:140px;" onchange="cargarDashboardLuces(this.value)"></select>
+                </div>
+            </div>
+            <div id="dash-traza-header" class="small fw-semibold text-primary mb-2"></div>
+            <div class="d-flex flex-wrap gap-2 mb-3" id="dash-traza-timeline"></div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle mb-0" style="font-size:.78rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Camas</th>
+                            <th>Cultivo / Variedad</th>
+                            <th>Tipo</th>
+                            <th>Sem. S / P</th>
+                            <th>Ingreso Prog → Real</th>
+                            <th>Altura (cm)</th>
+                            <th>Salida Prog → Real</th>
+                            <th>Estado / Obs.</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dash-traza-ciclos"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Alertas de Ingresos Retrasados / Extensiones de Salida -->
+        <div class="luz-card p-3">
+            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-clock-rotate-left text-warning me-1"></i> Control de Retrasos de Ingreso, Salidas Pendientes y Extensiones</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.79rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Zona / Bloque</th>
+                            <th>Camas</th>
+                            <th>Cultivo / Variedad</th>
+                            <th>Estado</th>
+                            <th class="text-center">Retraso / Ext.</th>
+                            <th class="text-center">Altura Ing.</th>
+                            <th>Observaciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dash-tbody-alertas"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= PESTAÑA 4: CONFIGURACIÓN DE PARÁMETROS ================= -->
+    <div class="tab-pane fade {% if vista_act == 'config' %}show active{% endif %}" id="pane-config">
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="luz-card p-3">
+                    <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-gear text-primary me-1"></i> Reglas de Ingreso y Duración de Luz por Cultivo</h6>
+                    <div class="small text-muted mb-2">Ajusta las semanas de ingreso y salida según época del año. Deja duración vacía si la salida depende 100% del criterio del agrónomo.</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0" style="font-size:.8rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Cultivo</th>
+                                    <th>Actividad</th>
+                                    <th style="width:85px;">Sem. Ing.</th>
+                                    <th style="width:95px;">Durac. Luz</th>
+                                    <th class="text-center">Altura</th>
+                                    <th class="text-center">Crit. Agrón.</th>
+                                    <th style="width:70px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-reglas"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="luz-card p-3">
+                    <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-ruler-vertical text-warning me-1"></i> Estándares de Altura para Ingreso (Hypericum)</h6>
+                    <div class="small text-muted mb-2">Si la planta está debajo de la altura mínima, no ingresa a luz y se arrastra automáticamente a la siguiente semana.</div>
+                    <div class="table-responsive mb-2">
+                        <table class="table table-sm table-bordered align-middle mb-0" style="font-size:.8rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Variedad</th>
+                                    <th style="width:80px;">Mín (cm)</th>
+                                    <th style="width:80px;">Máx (cm)</th>
+                                    <th style="width:65px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-alturas"></tbody>
+                        </table>
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="new-alt-var" class="form-control" placeholder="Nueva variedad Hypericum...">
+                        <input type="number" id="new-alt-min" class="form-control" placeholder="Mín" value="35" style="max-width:70px;">
+                        <input type="number" id="new-alt-max" class="form-control" placeholder="Máx" value="45" style="max-width:70px;">
+                        <button class="btn btn-primary fw-bold" onclick="agregarAlturaVariedad()">+ Agregar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let rondaZonaActiva = null;
+let rondaBloqueActivo = null;
+let rondaFilasActuales = [];
+let subvistaCiclos = 'INGRESOS';
+
+function getSemanaCorte() {
+    return document.getElementById('luz-semana-select').value;
+}
+
+function cambiarSubvistaCiclos(modo) {
+    subvistaCiclos = modo;
+    const esIng = (modo === 'INGRESOS');
+    document.getElementById('sec-ingresos-wrap').classList.toggle('d-none', !esIng);
+    document.getElementById('sec-salidas-wrap').classList.toggle('d-none', esIng);
+    document.getElementById('subtab-ing-btn').className = esIng ? 'btn btn-primary fw-bold' : 'btn btn-outline-primary fw-bold';
+    document.getElementById('subtab-sal-btn').className = !esIng ? 'btn btn-success fw-bold' : 'btn btn-outline-success fw-bold';
+    cargarTablero();
+}
+
+function seleccionarProdPill(prod) {
+    document.getElementById('fil-prod').value = prod;
+    cargarTablero();
+}
+
+async function ejecutarArranqueInicial() {
+    const sem = getSemanaCorte();
+    const ok = confirm(`¿Cargar automáticamente en "CON LUZ" los bloques que ya venían con luz encendida antes de la Semana ${sem} (según su edad actual)?\n\nPodrás luego revisar sus salidas y calificarlos en Ronda Nocturna.`);
+    if (!ok) return;
+    const res = await fetch('/luces/api/arranque-inicial', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ semana_corte: sem })
+    }).then(r => r.json());
+    if (res.ok) {
+        alert(`✅ Arranque completado: ${res.cargados} segmentos cargados como CON LUZ.`);
+        await cargarTablero();
+        await cargarRonda();
+    } else {
+        alert('❌ ' + (res.error || 'Error en arranque inicial'));
+    }
+}
+
+const RONDA_HOY_STR = '{{ hoy_str }}';
+const RONDA_DIAS_CORTOS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+const RONDA_DIAS_LARGOS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const RONDA_MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+function _parseISODateLocal(iso) {
+    const [y, m, d] = String(iso || RONDA_HOY_STR).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+}
+function _fmtISODateLocal(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function renderSelectorDiasRonda() {
+    const fechaSel = document.getElementById('ronda-fecha')?.value || RONDA_HOY_STR;
+    const dtSel = _parseISODateLocal(fechaSel);
+    const dtHoy = _parseISODateLocal(RONDA_HOY_STR);
+
+    // Lunes de la semana de dtSel
+    const dowIdx = (dtSel.getDay() + 6) % 7; // 0=Lun .. 6=Dom
+    const lunes = new Date(dtSel);
+    lunes.setDate(dtSel.getDate() - dowIdx);
+
+    // Hero banner
+    const hero = document.getElementById('ronda-day-hero');
+    const tit = document.getElementById('ronda-day-titulo');
+    const bdg = document.getElementById('ronda-day-badge');
+    if (tit) {
+        tit.textContent = `🌙 ${RONDA_DIAS_LARGOS[dowIdx].toUpperCase()} ${dtSel.getDate()} ${RONDA_MESES_CORTOS[dtSel.getMonth()].toUpperCase()} ${dtSel.getFullYear()}`;
+    }
+    if (hero && bdg) {
+        hero.classList.remove('not-today', 'is-future');
+        if (fechaSel === RONDA_HOY_STR) {
+            bdg.className = 'badge bg-success';
+            bdg.textContent = 'HOY';
+        } else if (dtSel > dtHoy) {
+            hero.classList.add('is-future');
+            bdg.className = 'badge bg-danger';
+            bdg.textContent = 'FECHA FUTURA';
+        } else {
+            hero.classList.add('not-today');
+            bdg.className = 'badge bg-warning text-dark';
+            bdg.textContent = 'DÍA ANTERIOR';
+        }
+    }
+
+    // 7 cajas LUN..DOM
+    const strip = document.getElementById('ronda-week-strip');
+    if (!strip) return;
+    let html = '';
+    for (let i = 0; i < 7; i++) {
+        const cur = new Date(lunes);
+        cur.setDate(lunes.getDate() + i);
+        const iso = _fmtISODateLocal(cur);
+        const esAct = (iso === fechaSel);
+        const esHoy = (iso === RONDA_HOY_STR);
+        const esFut = (cur > dtHoy);
+        const cls = ['luz-day-btn', esAct ? 'active' : '', esHoy ? 'is-today' : '', esFut ? 'is-future' : ''].filter(Boolean).join(' ');
+        const tag = esHoy
+            ? `<span class="d-tag ${esAct ? 'bg-white text-primary' : 'bg-success text-white'}">HOY</span>`
+            : `<span class="d-tag ${esAct ? 'bg-light text-primary' : 'bg-light text-secondary'}">${RONDA_MESES_CORTOS[cur.getMonth()]}</span>`;
+        html += `<button type="button" class="${cls}" onclick="seleccionarDiaRonda('${iso}')">
+            <span class="d-dow">${RONDA_DIAS_CORTOS[i]}</span>
+            <span class="d-num">${String(cur.getDate()).padStart(2, '0')}</span>
+            ${tag}
+        </button>`;
+    }
+    strip.innerHTML = html;
+}
+
+function seleccionarDiaRonda(iso) {
+    const inp = document.getElementById('ronda-fecha');
+    if (inp) inp.value = iso;
+    renderSelectorDiasRonda();
+    cargarRonda();
+}
+
+function moverSemanaRonda(deltaDias) {
+    const cur = _parseISODateLocal(document.getElementById('ronda-fecha')?.value || RONDA_HOY_STR);
+    cur.setDate(cur.getDate() + deltaDias);
+    seleccionarDiaRonda(_fmtISODateLocal(cur));
+}
+
+function onCambioFechaRondaInput() {
+    renderSelectorDiasRonda();
+    cargarRonda();
+}
+
+async function cargarRonda(zonaForzada, bloqueForzado) {
+    const fecha = document.getElementById('ronda-fecha').value;
+    const zParam = zonaForzada !== undefined ? zonaForzada : (rondaZonaActiva || '');
+    const bParam = bloqueForzado !== undefined ? bloqueForzado : (zonaForzada && zonaForzada !== rondaZonaActiva ? '' : (rondaBloqueActivo || ''));
+    const qs = new URLSearchParams({ fecha, todos: '0' });
+    if (zParam) qs.set('zona', zParam);
+    if (bParam) qs.set('bloque', bParam);
+
+    const res = await fetch(`/luces/api/ronda?${qs}`).then(r => r.json());
+    if (!res.ok) return;
+
+    rondaZonaActiva = res.zona_activa;
+    rondaBloqueActivo = res.bloque_activo;
+    rondaFilasActuales = res.filas || [];
+
+    document.getElementById('rk-rev').textContent = res.resumen_dia.revisados_total;
+    document.getElementById('rk-ok').textContent = res.resumen_dia.encendidas_ok;
+    document.getElementById('rk-lamp').textContent = res.resumen_dia.lamparas_menos_total;
+    document.getElementById('rk-apag').textContent = res.resumen_dia.bloques_apagados;
+
+    document.getElementById('ronda-aviso-modo').textContent = res.tiene_ciclos_luz
+        ? 'Mostrando segmentos con luz activa (cuando sacas la luz, salen de aquí automáticamente).'
+        : 'Aún no hay bloques en estado CON LUZ: puedes ingresarlos en "Ingresos & Salidas" o usar "Cargar bloques ya en luz".';
+
+    const strip = document.getElementById('ronda-zonas-strip');
+    strip.innerHTML = (res.zonas_estado || []).map(z => {
+        const cls = ['zona-btn', z.zona === rondaZonaActiva ? 'active' : '', z.completo ? 'done' : ''].join(' ');
+        const novBadge = z.novedades > 0 ? ` · ⚠️${z.novedades}` : '';
+        return `<button type="button" class="${cls}" onclick="cargarRonda('${z.zona}', '')">
+            <span>${z.zona}</span>
+            <span class="z-sub">${z.revisados}/${z.total_bloques}${novBadge}</span>
+        </button>`;
+    }).join('');
+
+    // Segunda botonera: Bloques de la zona seleccionada
+    const bStrip = document.getElementById('ronda-bloques-strip');
+    const blqs = res.bloques_estado || [];
+    if (blqs.length) {
+        const allBtn = `<button type="button" class="btn btn-sm fw-bold ${rondaBloqueActivo === 'TODOS' ? 'btn-primary' : 'btn-outline-secondary'}" onclick="cargarRonda('${rondaZonaActiva}', 'TODOS')">Todos (${blqs.length})</button>`;
+        const bBtns = blqs.map(b => {
+            const active = (b.bloque === rondaBloqueActivo);
+            const cls = active
+                ? 'btn btn-sm fw-bold btn-warning text-dark border-dark'
+                : (b.novedades > 0 ? 'btn btn-sm fw-bold btn-outline-danger' : (b.completo ? 'btn btn-sm fw-bold btn-outline-success' : 'btn btn-sm fw-semibold btn-outline-primary'));
+            const icon = b.novedades > 0 ? '⚠️' : (b.completo ? '✅' : '');
+            return `<button type="button" class="${cls}" style="white-space:nowrap;" onclick="cargarRonda('${rondaZonaActiva}', '${b.bloque}')">Blq ${b.bloque} <span class="small">(${b.revisados}/${b.total_segs}${icon})</span></button>`;
+        }).join('');
+        bStrip.innerHTML = allBtn + bBtns;
+    } else {
+        bStrip.innerHTML = '';
+    }
+
+    document.getElementById('ronda-zona-titulo').textContent = rondaZonaActiva || '-';
+    document.getElementById('ronda-bloque-titulo').textContent = rondaBloqueActivo === 'TODOS' ? 'Todos' : (rondaBloqueActivo || '-');
+    document.getElementById('ronda-zona-count').textContent = `(${rondaFilasActuales.length} segmentos)`;
+
+    const tbody = document.getElementById('ronda-tbody');
+    if (!rondaFilasActuales.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Sin segmentos para mostrar en este bloque/zona.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = rondaFilasActuales.map((f, idx) => {
+        const st = f.estado_luz || 'ENCENDIDA_OK';
+        const rowCls = st === 'BLOQUE_APAGADO' ? 'row-alerta-apagado' : (st === 'LAMPARAS_MENOS' ? 'row-alerta-lamparas' : '');
+        const spInfo = (f.semana_siembra || f.semana_poda) ? `<div class="small text-muted font-monospace">S:${f.semana_siembra || '-'} · P:${f.semana_poda || '-'}</div>` : '';
+        const luzSub = (f.semanas_en_luz !== null && f.semanas_en_luz !== undefined) ? `<div class="small text-warning fw-bold">${f.semanas_en_luz}s luz</div>` : '';
+        return `<tr id="ronda-row-${idx}" class="${rowCls}">
+            <td data-label="Bloque" class="fw-bold">${f.bloque}${f.con_ciclo_luz ? ' <i class="fa-solid fa-lightbulb text-warning" title="Con ciclo de luz activo"></i>' : ''}</td>
+            <td data-label="Camas"><span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">${f.rango_camas}</span></td>
+            <td data-label="Cultivo">
+                <div class="fw-semibold">${f.producto_maestro} <span class="text-dark fw-bold">${f.variedad || ''}</span></div>
+                ${spInfo}
+            </td>
+            <td data-label="Edad" class="text-center">
+                <span class="badge bg-dark">${f.edad_semanas ?? '-'} sem</span>
+                ${luzSub}
+            </td>
+            <td data-label="Estado Luces" class="text-center mob-full">
+                <div class="btn-group btn-group-sm est-btn-group" role="group">
+                    <button type="button" class="btn ${st==='ENCENDIDA_OK'?'btn-success':'btn-outline-success'}" onclick="setEstadoRonda(${idx},'ENCENDIDA_OK')">✅ OK</button>
+                    <button type="button" class="btn ${st==='LAMPARAS_MENOS'?'btn-warning text-dark':'btn-outline-warning text-dark'}" onclick="setEstadoRonda(${idx},'LAMPARAS_MENOS')">💡 Menos</button>
+                    <button type="button" class="btn ${st==='BLOQUE_APAGADO'?'btn-danger':'btn-outline-danger'}" onclick="setEstadoRonda(${idx},'BLOQUE_APAGADO')">🔴 Apagado</button>
+                </div>
+            </td>
+            <td data-label="Lámparas (-)" class="text-center">
+                <input type="number" min="0" class="form-control form-control-sm text-center fw-bold" id="r-lamp-${idx}" style="max-width:95px;"
+                       value="${f.lamparas_menos || 0}" ${st === 'LAMPARAS_MENOS' ? '' : 'disabled'}
+                       oninput="rondaFilasActuales[${idx}].lamparas_menos = Number(this.value || 0)">
+            </td>
+            <td data-label="Observación" class="mob-full">
+                <input type="text" class="form-control form-control-sm" id="r-obs-${idx}" value="${(f.observaciones || '').replace(/"/g,'&quot;')}"
+                       placeholder="Novedad / breaker / foco..." oninput="rondaFilasActuales[${idx}].observaciones = this.value">
+            </td>
+            <td data-label="Registro" class="text-center">
+                ${f.guardado ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-light text-muted border">Pend.</span>'}
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function setEstadoRonda(idx, estado) {
+    rondaFilasActuales[idx].estado_luz = estado;
+    const inp = document.getElementById(`r-lamp-${idx}`);
+    if (estado === 'LAMPARAS_MENOS') {
+        inp.disabled = false;
+        if (!Number(inp.value)) { inp.value = 1; rondaFilasActuales[idx].lamparas_menos = 1; }
+        inp.focus();
+    } else {
+        inp.disabled = true;
+        inp.value = 0;
+        rondaFilasActuales[idx].lamparas_menos = 0;
+    }
+    const row = document.getElementById(`ronda-row-${idx}`);
+    row.className = estado === 'BLOQUE_APAGADO' ? 'row-alerta-apagado' : (estado === 'LAMPARAS_MENOS' ? 'row-alerta-lamparas' : '');
+    const btns = row.querySelectorAll('.est-btn-group button');
+    btns[0].className = 'btn ' + (estado==='ENCENDIDA_OK'?'btn-success':'btn-outline-success');
+    btns[1].className = 'btn ' + (estado==='LAMPARAS_MENOS'?'btn-warning text-dark':'btn-outline-warning text-dark');
+    btns[2].className = 'btn ' + (estado==='BLOQUE_APAGADO'?'btn-danger':'btn-outline-danger');
+}
+
+async function guardarRondaZona() {
+    const fecha = document.getElementById('ronda-fecha').value;
+    const btn = document.getElementById('btn-guardar-ronda');
+    btn.disabled = true;
+    try {
+        const res = await fetch('/luces/api/ronda/guardar-lote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fecha, items: rondaFilasActuales })
+        }).then(r => r.json());
+        if (res.ok) {
+            alert(`✅ Revisión nocturna guardada (${res.guardados} bloques en ${rondaZonaActiva}).`);
+            await cargarRonda(rondaZonaActiva);
+        } else {
+            alert('❌ ' + (res.error || 'Error guardando ronda'));
+        }
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function sincronizarConEstadoCultivo() {
+    const btn = document.getElementById('btn-sync-luces');
+    const banner = document.getElementById('luces-sync-banner');
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Sincronizando...';
+    }
+    if (banner) {
+        banner.className = 'alert alert-info py-2 px-3 mb-2 small fw-semibold';
+        banner.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Reconciliando último Estado de Cultivo (siembras y podas recientes) y recalculando semana de corte...';
+        banner.classList.remove('d-none');
+    }
+    try {
+        const res = await cargarTablero(true);
+        await cargarRonda();
+        if (res && res.ok && banner) {
+            const si = res.sync_info || {};
+            const semCenso = si.ultima_semana_censo || res.ultima_semana_censo || '-';
+            const nuevosTxt = si.nuevos_segmentos > 0 ? `+${si.nuevos_segmentos} nuevos ingresos detectados` : 'sin nuevos cambios pendientes';
+            banner.className = 'alert alert-success py-2 px-3 mb-2 small fw-semibold';
+            banner.innerHTML = `✅ Sincronización completada con Estado de Cultivo (última sem. en TPSR: <strong>${semCenso}</strong>) · <strong>${nuevosTxt}</strong> · Total Sem ${res.semana_corte}: <strong>${res.kpis.pendientes_ingreso}</strong> ingresos y <strong>${res.kpis.segmentos_con_luz}</strong> segmentos en luz.`;
+        } else if (banner) {
+            banner.className = 'alert alert-danger py-2 px-3 mb-2 small fw-semibold';
+            banner.textContent = '❌ No se pudo completar la sincronización.';
+        }
+    } catch (e) {
+        if (banner) {
+            banner.className = 'alert alert-danger py-2 px-3 mb-2 small fw-semibold';
+            banner.textContent = '❌ Error de conexión al sincronizar: ' + e.message;
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+    }
+}
+
+async function cargarTablero(forzarSync = false) {
+    const semana = getSemanaCorte();
+    document.getElementById('btn-export-luces').href = `/luces/exportar.xlsx?semana=${encodeURIComponent(semana)}`;
+    document.getElementById('lbl-sem-ing').textContent = semana;
+    const zona = document.getElementById('fil-zona').value;
+    const producto = document.getElementById('fil-prod').value || 'TODOS';
+    const qs = new URLSearchParams({ semana, zona, producto });
+    if (forzarSync) qs.set('sync', '1');
+    const res = await fetch(`/luces/api/tablero?${qs}`).then(r => r.json());
+    if (!res.ok) return res;
+
+    // Actualizar filtro de zona
+    const fz = document.getElementById('fil-zona');
+    if (fz.options.length <= 1 && res.zonas) {
+        res.zonas.forEach(z => fz.add(new Option(z, z)));
+    }
+
+    // Renderizar segmentador rápido por Producto con conteos según subvista activa
+    const conteoMap = (subvistaCiclos === 'INGRESOS') ? (res.conteo_prods_ing || {}) : (res.conteo_prods_luz || {});
+    const totTodos = Object.values(conteoMap).reduce((a, b) => a + b, 0);
+    const prodsOrden = ['HYPERICUM', 'SOLIDAGO', 'GYPSOPHILA', 'VERONICA', 'ASTER'];
+    const prodsExtras = (res.productos || []).filter(p => !prodsOrden.includes(p));
+    const listaProds = [...prodsOrden, ...prodsExtras];
+    const pillsWrap = document.getElementById('ciclos-prod-pills');
+    pillsWrap.innerHTML =
+        `<span class="small fw-bold text-secondary me-1">Cultivo:</span>` +
+        `<button type="button" class="btn btn-sm fw-bold ${producto === 'TODOS' ? 'btn-dark' : 'btn-outline-secondary'}" onclick="seleccionarProdPill('TODOS')">Todos (${totTodos})</button>` +
+        listaProds.map(p => {
+            const cnt = conteoMap[p] || 0;
+            const act = (producto === p);
+            return `<button type="button" class="btn btn-sm fw-bold ${act ? 'btn-primary' : 'btn-outline-primary'}" onclick="seleccionarProdPill('${p}')">${p} <span class="badge ${act ? 'bg-light text-primary' : 'bg-primary-subtle text-primary'} ms-1">${cnt}</span></button>`;
+        }).join('');
+
+    document.getElementById('ck-ing').textContent = res.kpis.pendientes_ingreso;
+    document.getElementById('ck-ret').textContent = res.kpis.retrasados_ingreso;
+    document.getElementById('ck-luz').textContent = res.kpis.bloques_con_luz;
+    document.getElementById('ck-sal').textContent = res.kpis.pendientes_salida;
+    document.getElementById('badge-ingresos-cnt').textContent = res.kpis.pendientes_ingreso;
+    document.getElementById('subcnt-ing').textContent = Object.values(res.conteo_prods_ing || {}).reduce((a, b) => a + b, 0);
+    document.getElementById('subcnt-luz').textContent = Object.values(res.conteo_prods_luz || {}).reduce((a, b) => a + b, 0);
+
+    const tbIng = document.getElementById('tbody-ingresos');
+    if (!res.ingresos.length) {
+        tbIng.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">Sin bloques pendientes de ingreso para esta semana de corte.</td></tr>';
+    } else {
+        tbIng.innerHTML = res.ingresos.map(x => {
+            const retBadge = x.es_arrastre ? `<span class="badge bg-warning text-dark ms-1">RETRASADO +${x.semanas_retraso_ingreso} sem</span>` : '';
+            const idealMin = x.altura_min_cm ?? null;
+            const idealMax = x.altura_max_cm ?? null;
+            const idealTxt = x.requiere_altura
+                ? `Ideal: ${idealMin ?? '-'}–${idealMax ?? '-'} cm`
+                : 'Parámetro de desarrollo';
+            const idealLbl = x.requiere_altura
+                ? `<div class="small text-primary fw-semibold mb-1">${idealTxt}</div>`
+                : '';
+            const paramCell = `
+                ${idealLbl}
+                <div class="d-flex gap-1 align-items-center">
+                    <select class="form-select form-select-sm fw-bold" id="ing-param-${x.id}" style="min-width:124px;"
+                            onchange="onCambioParametro(${x.id}, ${idealMin === null ? 'null' : idealMin}, ${idealMax === null ? 'null' : idealMax})">
+                        <option value="OK">✅ Cumple (OK)</option>
+                        <option value="NO_CUMPLE">⏭ No cumple (+1 sem)</option>
+                    </select>
+                    <input type="number" step="0.5" class="form-control form-control-sm" id="ing-alt-${x.id}"
+                           style="width:74px;" placeholder="${x.requiere_altura ? 'cm *' : 'cm'}"
+                           value="${x.altura_ingreso_cm ?? ''}"
+                           oninput="autoEvalParametro(${x.id}, ${idealMin === null ? 'null' : idealMin}, ${idealMax === null ? 'null' : idealMax})">
+                </div>
+                <div id="ing-nc-box-${x.id}" class="d-none mt-1 p-2 rounded border border-warning bg-warning-subtle" style="font-size:.76rem;">
+                    <div class="fw-bold text-dark mb-1">
+                        <i class="fa-solid fa-ruler-vertical text-warning me-1"></i> Desviación de parámetro (${idealTxt})
+                    </div>
+                    <div class="d-flex gap-1 align-items-center mb-1">
+                        <input type="number" step="0.5" class="form-control form-control-sm fw-bold" id="ing-nc-cm-${x.id}"
+                               style="width:108px;" placeholder="${x.requiere_altura ? 'Altura real cm' : 'cm fuera ideal'}"
+                               value="${x.altura_ingreso_cm ?? ''}"
+                               oninput="actualizarDeltaNoCumple(${x.id}, ${idealMin === null ? 'null' : idealMin}, ${idealMax === null ? 'null' : idealMax})">
+                        <span id="ing-nc-delta-${x.id}" class="badge bg-danger-subtle text-danger border border-danger-subtle text-wrap text-start">
+                            Ingresa cm medidos
+                        </span>
+                    </div>
+                    <input type="text" class="form-control form-control-sm" id="ing-nc-obs-${x.id}"
+                           placeholder="Motivo breve (opcional, ej. falta altura / desuniforme)">
+                </div>`;
+            return `<tr class="${x.es_arrastre ? 'row-arrastre' : ''}">
+                <td data-label="Bloque"><span class="badge bg-light text-dark border me-1">${x.zona}</span><strong>${x.bloque}</strong>${retBadge}</td>
+                <td data-label="Camas"><span class="fw-semibold">${x.rango_camas}</span><div class="small text-muted">${x.camas_estandar} std</div></td>
+                <td data-label="Cultivo"><strong>${x.producto_maestro}</strong><div class="small text-muted">${x.variedad}</div></td>
+                <td data-label="Tipo" class="text-center"><span class="badge ${x.actividad==='PODA'?'bg-info text-dark':'bg-success'}">${x.actividad}</span></td>
+                <td data-label="Sem. Siembra" class="text-center font-monospace">${x.semana_siembra || '-'}</td>
+                <td data-label="Sem. Poda" class="text-center font-monospace">${x.semana_poda || '-'}</td>
+                <td data-label="Edad" class="text-center fw-bold">${x.edad_en_corte} sem</td>
+                <td data-label="Parámetro / Altura" class="mob-full">${paramCell}</td>
+                <td data-label="Acción" class="text-center mob-full">
+                    <button class="btn btn-success btn-sm fw-bold w-100" onclick="procesarIngreso(${x.id}, '${x.zona}', '${x.bloque}')">
+                        💡 Aplicar
+                    </button>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    const tbLuz = document.getElementById('tbody-con-luz');
+    if (!res.con_luz.length) {
+        tbLuz.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">Aún no hay bloques en estado CON LUZ. Habilita ingresos arriba para desplegar el menú de revisión.</td></tr>';
+    } else {
+        tbLuz.innerHTML = res.con_luz.map(x => {
+            const stBadge = x.toca_salida
+                ? `<span class="badge bg-danger">${x.alerta_salida_txt}</span>`
+                : `<span class="badge bg-success-subtle text-success border border-success">${x.alerta_salida_txt}</span>`;
+            return `<tr>
+                <td data-label="Bloque"><span class="badge bg-light text-dark border me-1">${x.zona}</span><strong>${x.bloque}</strong></td>
+                <td data-label="Camas"><span class="fw-semibold">${x.rango_camas}</span></td>
+                <td data-label="Cultivo"><strong>${x.producto_maestro}</strong><div class="small text-muted">${x.variedad}</div></td>
+                <td data-label="Sem. S / P" class="text-center font-monospace small">S:${x.semana_siembra || '-'} · P:${x.semana_poda || '-'}</td>
+                <td data-label="Ingreso Real" class="font-monospace">Sem ${x.semana_ingreso_real || x.semana_ingreso_programada}${x.altura_ingreso_cm ? ` (${x.altura_ingreso_cm} cm)` : ''}</td>
+                <td data-label="Edad / Luz" class="text-center"><span class="badge bg-dark">${x.edad_en_corte} sem</span> <span class="fw-bold text-success small">${x.semanas_en_luz} sem luz</span></td>
+                <td data-label="Estado Salida">${stBadge}${x.semanas_extension_salida > 0 ? `<div class="small text-warning fw-bold">+${x.semanas_extension_salida} sem extendido</div>` : ''}</td>
+                <td data-label="Acciones" class="text-center mob-full">
+                    <div class="d-flex gap-1 justify-content-center flex-wrap">
+                        <button class="btn btn-dark btn-sm fw-bold flex-fill" onclick="toggleRevInline(${x.id})" title="Revisar lámparas">🌙 Revisar</button>
+                        <button class="btn btn-outline-primary btn-sm fw-bold flex-fill" onclick="accionExtender(${x.id})">⏭ +1</button>
+                        <button class="btn btn-danger btn-sm fw-bold flex-fill" onclick="accionSacar(${x.id})">🔌 Sacar</button>
+                    </div>
+                </td>
+            </tr>
+            <tr id="rev-inline-${x.id}" class="d-none bg-light">
+                <td colspan="8" class="p-2">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="fw-bold small text-dark"><i class="fa-solid fa-moon text-primary me-1"></i> Revisión Nocturna Rápida · Bloque ${x.bloque} (${x.rango_camas}):</div>
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <select class="form-select form-select-sm fw-bold" id="ri-est-${x.id}" style="width:165px;" onchange="document.getElementById('ri-lamp-${x.id}').disabled = (this.value !== 'LAMPARAS_MENOS')">
+                                <option value="ENCENDIDA_OK">✅ Encendida OK</option>
+                                <option value="LAMPARAS_MENOS">💡 Lámparas menos</option>
+                                <option value="BLOQUE_APAGADO">🔴 Bloque apagado</option>
+                            </select>
+                            <input type="number" min="0" class="form-control form-control-sm text-center" id="ri-lamp-${x.id}" value="0" disabled style="width:85px;" placeholder="# Menos">
+                            <input type="text" class="form-control form-control-sm" id="ri-obs-${x.id}" style="width:200px;" placeholder="Observación (foco, breaker...)">
+                            <button type="button" class="btn btn-success btn-sm fw-bold" onclick="guardarRevInline(${x.id}, '${x.segmento_key}', '${x.zona}', '${x.bloque}', '${x.rango_camas}', '${x.producto_maestro}', '${x.variedad}')">💾 Guardar Revisión</button>
+                        </div>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+    return res;
+}
+
+function onCambioParametro(id, altMin, altMax) {
+    const sel = document.getElementById(`ing-param-${id}`);
+    const box = document.getElementById(`ing-nc-box-${id}`);
+    if (!sel || !box) return;
+    if (sel.value === 'NO_CUMPLE') {
+        box.classList.remove('d-none');
+        const altMain = document.getElementById(`ing-alt-${id}`);
+        const altNc = document.getElementById(`ing-nc-cm-${id}`);
+        if (altMain && altNc && altMain.value && !altNc.value) {
+            altNc.value = altMain.value;
+        }
+        actualizarDeltaNoCumple(id, altMin, altMax);
+        if (altNc) altNc.focus();
+    } else {
+        box.classList.add('d-none');
+    }
+}
+
+function actualizarDeltaNoCumple(id, altMin, altMax) {
+    const inp = document.getElementById(`ing-nc-cm-${id}`);
+    const altMain = document.getElementById(`ing-alt-${id}`);
+    const badge = document.getElementById(`ing-nc-delta-${id}`);
+    if (!inp || !badge) return;
+    if (altMain && inp.value !== '') altMain.value = inp.value;
+    const val = parseFloat(inp.value);
+    if (isNaN(val)) {
+        badge.className = 'badge bg-secondary-subtle text-secondary border text-wrap text-start';
+        badge.textContent = 'Ingresa cm medidos';
+        return;
+    }
+    if (altMin !== null && altMin !== undefined && val < altMin) {
+        const diff = (altMin - val).toFixed(1);
+        badge.className = 'badge bg-danger text-white text-wrap text-start';
+        badge.textContent = `⚠️ -${diff} cm bajo ideal (mín ${altMin} cm)`;
+    } else if (altMax !== null && altMax !== undefined && val > altMax) {
+        const diff = (val - altMax).toFixed(1);
+        badge.className = 'badge bg-warning text-dark text-wrap text-start';
+        badge.textContent = `⚠️ +${diff} cm sobre ideal (máx ${altMax} cm)`;
+    } else if (altMin !== null && altMin !== undefined) {
+        badge.className = 'badge bg-success-subtle text-success border border-success text-wrap text-start';
+        badge.textContent = `✓ ${val} cm dentro del ideal`;
+    } else {
+        badge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle text-wrap text-start';
+        badge.textContent = `Desviación: ${val} cm fuera del ideal`;
+    }
+}
+
+function autoEvalParametro(id, altMin, altMax) {
+    const val = parseFloat(document.getElementById(`ing-alt-${id}`)?.value);
+    const ncInp = document.getElementById(`ing-nc-cm-${id}`);
+    if (ncInp && !isNaN(val)) ncInp.value = val;
+    if (altMin === null || altMin === undefined) {
+        if (document.getElementById(`ing-param-${id}`)?.value === 'NO_CUMPLE') {
+            actualizarDeltaNoCumple(id, altMin, altMax);
+        }
+        return;
+    }
+    const sel = document.getElementById(`ing-param-${id}`);
+    if (!isNaN(val) && sel) {
+        sel.value = (val >= altMin) ? 'OK' : 'NO_CUMPLE';
+        onCambioParametro(id, altMin, altMax);
+    }
+}
+
+async function procesarIngreso(id, zona, bloque) {
+    const param = document.getElementById(`ing-param-${id}`)?.value || 'OK';
+    if (param === 'NO_CUMPLE') {
+        await accionAplazar(id);
+        return;
+    }
+    const alt = document.getElementById(`ing-alt-${id}`)?.value;
+    const res = await fetch(`/luces/api/ciclo/${id}/ingresar`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ semana_corte: getSemanaCorte(), altura_cm: alt })
+    }).then(r => r.json());
+    if (!res.ok) {
+        alert('⚠️ ' + res.error);
+        return;
+    }
+    await cargarTablero();
+    await cargarRonda(zona);
+    // Desplegar automáticamente el menú de revisión rápida (OK / Lámparas menos / Apagado) para el bloque recién ingresado
+    const inlineRow = document.getElementById(`rev-inline-${id}`);
+    if (inlineRow) {
+        inlineRow.classList.remove('d-none');
+        inlineRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
+function toggleRevInline(id) {
+    const row = document.getElementById(`rev-inline-${id}`);
+    if (row) row.classList.toggle('d-none');
+}
+
+async function guardarRevInline(id, segKey, zona, bloque, rango, pm, variedad) {
+    const fecha = document.getElementById('ronda-fecha')?.value || '{{ hoy_str }}';
+    const estado_luz = document.getElementById(`ri-est-${id}`)?.value || 'ENCENDIDA_OK';
+    const lamparas_menos = Number(document.getElementById(`ri-lamp-${id}`)?.value || 0);
+    const observaciones = document.getElementById(`ri-obs-${id}`)?.value || '';
+    const res = await fetch('/luces/api/ronda/guardar-lote', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            fecha,
+            items: [{ segmento_key: segKey, zona, bloque, rango_camas: rango, producto_maestro: pm, variedad, estado_luz, lamparas_menos, observaciones }]
+        })
+    }).then(r => r.json());
+    if (res.ok) {
+        alert(`✅ Revisión de luces guardada para Bloque ${bloque}.`);
+        document.getElementById(`rev-inline-${id}`)?.classList.add('d-none');
+        await cargarRonda(zona);
+    } else {
+        alert('❌ ' + (res.error || 'Error guardando revisión'));
+    }
+}
+
+async function accionAplazar(id) {
+    const ncCm = document.getElementById(`ing-nc-cm-${id}`)?.value;
+    const altMain = document.getElementById(`ing-alt-${id}`)?.value;
+    const alt = (ncCm !== undefined && ncCm !== '') ? ncCm : altMain;
+    const deltaTxt = document.getElementById(`ing-nc-delta-${id}`)?.textContent?.trim() || '';
+    const obsUser = document.getElementById(`ing-nc-obs-${id}`)?.value?.trim() || '';
+    const partesObs = [];
+    if (alt) partesObs.push(`Medición: ${alt} cm`);
+    if (deltaTxt && !deltaTxt.includes('Ingresa cm')) partesObs.push(deltaTxt.replace(/^⚠️\s*/, ''));
+    if (obsUser) partesObs.push(obsUser);
+    const obsFinal = partesObs.length ? partesObs.join(' · ') : 'No cumple parámetro para ingreso a luz';
+
+    const res = await fetch(`/luces/api/ciclo/${id}/aplazar-ingreso`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ altura_cm: alt || null, observaciones: obsFinal })
+    }).then(r => r.json());
+    if (!res.ok) {
+        alert('⚠️ ' + (res.error || 'No se pudo aplazar el ingreso'));
+        return;
+    }
+    await cargarTablero();
+}
+
+async function accionExtender(id) {
+    const obs = prompt('Motivo de extensión (+1 semana más de luz):', 'Longitud aún insuficiente, se mantiene 1 semana más');
+    if (obs === null) return;
+    await fetch(`/luces/api/ciclo/${id}/extender-salida`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ observaciones: obs })
+    });
+    await cargarTablero();
+}
+
+async function accionSacar(id) {
+    const alt = prompt('Altura al sacar luz en cm (opcional, deja vacío si no aplica):', '');
+    if (alt === null) return;
+    await fetch(`/luces/api/ciclo/${id}/sacar-luz`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ semana_corte: getSemanaCorte(), altura_cm: alt })
+    });
+    await cargarTablero();
+    await cargarRonda();
+}
+
+async function cargarConfig() {
+    const res = await fetch('/luces/api/config').then(r => r.json());
+    if (!res.ok) return;
+    document.getElementById('tbody-reglas').innerHTML = res.reglas.map(r => `
+        <tr>
+            <td class="fw-bold">${r.producto_maestro}</td>
+            <td><span class="badge ${r.actividad==='PODA'?'bg-info text-dark':'bg-success'}">${r.actividad}</span></td>
+            <td><input type="number" class="form-control form-control-sm" id="cfg-ing-${r.id}" value="${r.semana_ingreso}"></td>
+            <td><input type="number" class="form-control form-control-sm" id="cfg-dur-${r.id}" value="${r.semanas_duracion_luz ?? ''}" placeholder="Libre"></td>
+            <td class="text-center"><input type="checkbox" class="form-check-input" id="cfg-alt-${r.id}" ${r.requiere_altura?'checked':''}></td>
+            <td class="text-center"><input type="checkbox" class="form-check-input" id="cfg-agr-${r.id}" ${r.salida_criterio_agronomo?'checked':''}></td>
+            <td><button class="btn btn-primary btn-sm py-0 px-2" onclick="guardarRegla(${r.id},'${r.producto_maestro}','${r.actividad}')">💾</button></td>
+        </tr>
+    `).join('');
+
+    document.getElementById('tbody-alturas').innerHTML = res.alturas.map(a => `
+        <tr>
+            <td class="fw-semibold">${a.variedad}</td>
+            <td><input type="number" step="0.5" class="form-control form-control-sm" id="alt-min-${a.id}" value="${a.altura_min_cm}"></td>
+            <td><input type="number" step="0.5" class="form-control form-control-sm" id="alt-max-${a.id}" value="${a.altura_max_cm}"></td>
+            <td><button class="btn btn-primary btn-sm py-0 px-2" onclick="guardarAltura(${a.id},'${a.producto_maestro}','${a.variedad}')">💾</button></td>
+        </tr>
+    `).join('');
+}
+
+async function guardarRegla(id, pm, act) {
+    const res = await fetch('/luces/api/config/regla', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id, producto_maestro: pm, actividad: act,
+            semana_ingreso: document.getElementById(`cfg-ing-${id}`).value,
+            semanas_duracion_luz: document.getElementById(`cfg-dur-${id}`).value,
+            requiere_altura: document.getElementById(`cfg-alt-${id}`).checked,
+            salida_criterio_agronomo: document.getElementById(`cfg-agr-${id}`).checked
+        })
+    }).then(r => r.json());
+    if (res.ok) alert(`✅ Regla ${pm} (${act}) actualizada.`);
+}
+
+async function guardarAltura(id, pm, varName) {
+    const res = await fetch('/luces/api/config/altura', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id, producto_maestro: pm, variedad: varName,
+            altura_min_cm: document.getElementById(`alt-min-${id}`).value,
+            altura_max_cm: document.getElementById(`alt-max-${id}`).value
+        })
+    }).then(r => r.json());
+    if (res.ok) alert(`✅ Altura ideal de ${varName} actualizada.`);
+}
+
+async function agregarAlturaVariedad() {
+    const v = document.getElementById('new-alt-var').value.trim();
+    if (!v) return alert('Ingresa el nombre de la variedad.');
+    const res = await fetch('/luces/api/config/altura', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            producto_maestro: 'HYPERICUM', variedad: v,
+            altura_min_cm: document.getElementById('new-alt-min').value,
+            altura_max_cm: document.getElementById('new-alt-max').value
+        })
+    }).then(r => r.json());
+    if (res.ok) {
+        document.getElementById('new-alt-var').value = '';
+        await cargarConfig();
+    }
+}
+
+const LUCES_VISTA_ACTIVA = '{{ vista or "operacion" }}';
+document.addEventListener('DOMContentLoaded', () => {
+    if (LUCES_VISTA_ACTIVA === 'dashboard') {
+        cargarDashboardLuces();
+    } else if (LUCES_VISTA_ACTIVA === 'config') {
+        cargarConfig();
+    } else {
+        renderSelectorDiasRonda();
+        cargarRonda();
+        cargarTablero();
+    }
+});
+
+// =========================================================================
+// DASHBOARD GERENCIAL DE LUCES & TRAZABILIDAD HISTÓRICA POR BLOQUE
+// =========================================================================
+let chartLuzTend = null;
+let chartLuzCrit = null;
+let chartLuzCult = null;
+
+async function cargarDashboardLuces(bloqueForzado) {
+    const dias = document.getElementById('dash-dias')?.value || '30';
+    const zona = document.getElementById('dash-zona')?.value || 'TODAS';
+    const producto = document.getElementById('dash-prod')?.value || 'TODOS';
+    const bloque = bloqueForzado !== undefined ? bloqueForzado : (document.getElementById('dash-bloque-traza')?.value || '');
+    const qs = new URLSearchParams({ dias, zona, producto });
+    if (bloque) qs.set('bloque', bloque);
+
+    const res = await fetch(`/luces/api/dashboard?${qs}`).then(r => r.json());
+    if (!res.ok) return;
+
+    document.getElementById('dash-rango-lbl').textContent = `Período: ${res.fecha_desde} → ${res.fecha_hasta} (Sem actual ${res.semana_actual})`;
+
+    // Poblar filtros una vez
+    const dz = document.getElementById('dash-zona');
+    if (dz && dz.options.length <= 1 && res.zonas) {
+        res.zonas.forEach(z => dz.add(new Option(z, z)));
+    }
+    const dp = document.getElementById('dash-prod');
+    if (dp && dp.options.length <= 1 && res.productos) {
+        res.productos.forEach(p => dp.add(new Option(p, p)));
+    }
+
+    // KPIs
+    const k = res.kpis || {};
+    document.getElementById('dk-pct').textContent = `${Number(k.pct_cumplimiento_ok || 0).toFixed(1)}%`;
+    document.getElementById('dk-tot-rev').textContent = `${k.total_revisiones || 0} revisiones`;
+    document.getElementById('dk-apag').textContent = k.total_bloques_apagados || 0;
+    document.getElementById('dk-crit-cnt').textContent = `${k.bloques_criticos_cnt || 0} bloques con novedad`;
+    document.getElementById('dk-lamp').textContent = k.total_lamparas_menos || 0;
+    document.getElementById('dk-conluz').textContent = k.bloques_con_luz || 0;
+    document.getElementById('dk-sal-pend').textContent = `${k.salidas_pendientes || 0} pend. salida`;
+    document.getElementById('dk-ret-ext').textContent = `${k.ingresos_retrasados || 0} / ${k.salidas_extendidas || 0}`;
+
+    // Gráfica 1: Tendencia Diaria
+    const cT = document.getElementById('chart-luz-tendencia');
+    if (cT && window.Chart) {
+        if (chartLuzTend) chartLuzTend.destroy();
+        const td = res.tendencia_diaria || [];
+        chartLuzTend = new Chart(cT.getContext('2d'), {
+            data: {
+                labels: td.length ? td.map(x => x.label) : ['Sin revisiones'],
+                datasets: [
+                    {
+                        type: 'line', label: '% Cumplimiento OK',
+                        data: td.length ? td.map(x => x.pct_ok) : [0],
+                        borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,.12)',
+                        tension: 0.25, fill: true, yAxisID: 'yPct', borderWidth: 2.5, pointRadius: 4,
+                    },
+                    {
+                        type: 'bar', label: 'Bloques Apagados',
+                        data: td.length ? td.map(x => x.apagados) : [0],
+                        backgroundColor: '#dc2626', borderRadius: 4, yAxisID: 'yCnt',
+                    },
+                    {
+                        type: 'bar', label: 'Lámparas Menos',
+                        data: td.length ? td.map(x => x.lamparas_menos) : [0],
+                        backgroundColor: '#f59e0b', borderRadius: 4, yAxisID: 'yCnt',
+                    },
+                ],
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    yPct: { position: 'left', min: 0, max: 100, title: { display: true, text: '% OK' } },
+                    yCnt: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Novedades' } },
+                },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            },
+        });
+    }
+
+    // Gráfica 2: Top Bloques Críticos (clicable)
+    const crit = res.ranking_criticos || [];
+    const cC = document.getElementById('chart-luz-criticos');
+    if (cC && window.Chart) {
+        if (chartLuzCrit) chartLuzCrit.destroy();
+        const top8 = crit.slice(0, 8);
+        chartLuzCrit = new Chart(cC.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: top8.length ? top8.map(x => `Blq ${x.bloque}`) : ['Sin bloques críticos'],
+                datasets: [
+                    { label: 'Días Apagado', data: top8.length ? top8.map(x => x.apagados) : [0], backgroundColor: '#dc2626', borderRadius: 4 },
+                    { label: 'Lámparas (-)', data: top8.length ? top8.map(x => x.lamparas_menos_total) : [0], backgroundColor: '#f59e0b', borderRadius: 4 },
+                ],
+            },
+            options: {
+                indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                onClick: (_, els) => {
+                    if (els.length && top8[els[0].index]) {
+                        cargarDashboardLuces(top8[els[0].index].bloque);
+                    }
+                },
+                scales: { x: { beginAtZero: true } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            },
+        });
+    }
+
+    // Gráfica 3: Estado de Fotoperíodo por Cultivo
+    const cCult = document.getElementById('chart-luz-cultivos');
+    if (cCult && window.Chart) {
+        if (chartLuzCult) chartLuzCult.destroy();
+        const ep = res.estado_por_producto || [];
+        chartLuzCult = new Chart(cCult.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ep.length ? ep.map(x => x.producto) : ['Sin ciclos'],
+                datasets: [
+                    { label: 'Con Luz', data: ep.map(x => x.con_luz), backgroundColor: '#16a34a' },
+                    { label: 'Pend. Ingreso', data: ep.map(x => x.pendiente_ingreso), backgroundColor: '#0284c7' },
+                    { label: 'Retras. Ingreso', data: ep.map(x => x.retrasado_ingreso), backgroundColor: '#f59e0b' },
+                    { label: 'Pend. Salida', data: ep.map(x => x.pendiente_salida), backgroundColor: '#dc2626' },
+                ],
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+            },
+        });
+    }
+
+    // Tabla Ranking Críticos
+    const tbCrit = document.getElementById('dash-tbody-criticos');
+    if (tbCrit) {
+        if (!crit.length) {
+            tbCrit.innerHTML = '<tr><td colspan="6" class="text-center text-success py-3">✅ Sin bloques críticos con novedades en este período.</td></tr>';
+        } else {
+            tbCrit.innerHTML = crit.map(x => {
+                const stB = x.ultimo_estado === 'BLOQUE_APAGADO'
+                    ? '<span class="badge bg-danger">🔴 Apagado</span>'
+                    : (x.ultimo_estado === 'LAMPARAS_MENOS' ? '<span class="badge bg-warning text-dark">💡 Lámp. (-)</span>' : '<span class="badge bg-success">✅ OK</span>');
+                return `<tr class="crit-row" onclick="cargarDashboardLuces('${x.bloque}')" title="Clic para ver trazabilidad histórica">
+                    <td class="fw-bold text-primary">Blq ${x.bloque}</td>
+                    <td><span class="badge bg-light text-dark border me-1">${x.zona}</span>${x.producto || '-'}</td>
+                    <td class="text-center fw-bold text-danger">${x.apagados}</td>
+                    <td class="text-center fw-bold text-warning">${x.lamparas_menos_total}</td>
+                    <td class="text-center fw-bold">${x.pct_ok}%</td>
+                    <td>${stB} <span class="small text-muted">${x.ultima_fecha}</span></td>
+                </tr>`;
+            }).join('');
+        }
+    }
+
+    // Selector y Trazabilidad Histórica por Bloque
+    const tr = res.trazabilidad || {};
+    const selBlq = document.getElementById('dash-bloque-traza');
+    if (selBlq) {
+        const prevVal = tr.bloque || '';
+        selBlq.innerHTML = (res.bloques_disponibles || []).map(b => `<option value="${b}" ${b === prevVal ? 'selected' : ''}>Bloque ${b}</option>`).join('') || '<option value="">Sin bloques</option>';
+    }
+    document.getElementById('dash-traza-header').textContent = tr.bloque
+        ? `Bloque ${tr.bloque}${tr.zona ? ` · ${tr.zona}` : ''}${tr.producto ? ` · ${tr.producto}` : ''} (${(tr.timeline || []).length} revisiones registradas)`
+        : 'Aún no hay revisiones registradas para mostrar trazabilidad.';
+
+    const tlWrap = document.getElementById('dash-traza-timeline');
+    if (tlWrap) {
+        const tl = tr.timeline || [];
+        tlWrap.innerHTML = tl.length
+            ? tl.map(it => {
+                const cls = it.estado_luz === 'BLOQUE_APAGADO' ? 'apag' : (it.estado_luz === 'LAMPARAS_MENOS' ? 'lamp' : 'ok');
+                const icon = it.estado_luz === 'BLOQUE_APAGADO' ? '🔴 APAGADO' : (it.estado_luz === 'LAMPARAS_MENOS' ? `💡 -${it.lamparas_menos} lámp.` : '✅ OK');
+                return `<div class="traza-chip ${cls}">
+                    <div class="fw-bold text-dark">${it.dia_label} <span class="text-muted fw-normal">(S${it.semana})</span></div>
+                    <div class="fw-bold">${icon}</div>
+                    ${it.rango_camas ? `<div class="text-muted" style="font-size:.68rem;">${it.rango_camas}</div>` : ''}
+                    ${it.observaciones ? `<div class="text-dark" style="font-size:.68rem;">📝 ${it.observaciones}</div>` : ''}
+                </div>`;
+            }).join('')
+            : '<div class="small text-muted">Sin revisiones nocturnas registradas para este bloque todavía.</div>';
+    }
+
+    const tbCic = document.getElementById('dash-traza-ciclos');
+    if (tbCic) {
+        const cs = tr.ciclos || [];
+        tbCic.innerHTML = cs.length
+            ? cs.map(c => `<tr>
+                <td class="fw-semibold">${c.rango_camas}</td>
+                <td><strong>${c.producto}</strong> <span class="text-muted">${c.variedad}</span></td>
+                <td><span class="badge ${c.actividad==='PODA'?'bg-info text-dark':'bg-success'}">${c.actividad}</span></td>
+                <td class="font-monospace">S:${c.semana_siembra} · P:${c.semana_poda}</td>
+                <td class="font-monospace">${c.semana_ingreso_prog} → <strong>${c.semana_ingreso_real}</strong>${c.semanas_retraso > 0 ? ` <span class="badge bg-warning text-dark">+${c.semanas_retraso}s</span>` : ''}</td>
+                <td class="text-center">${c.altura_ingreso_cm ? `${c.altura_ingreso_cm} cm` : '-'}</td>
+                <td class="font-monospace">${c.semana_salida_prog} → <strong>${c.semana_salida_real}</strong>${c.semanas_extension > 0 ? ` <span class="badge bg-info text-dark">+${c.semanas_extension}s</span>` : ''}</td>
+                <td><span class="badge bg-dark">${c.estado}</span>${c.observaciones ? `<div class="small text-muted">${c.observaciones}</div>` : ''}</td>
+            </tr>`).join('')
+            : '<tr><td colspan="8" class="text-center text-muted py-2">Sin ciclos de fotoperíodo registrados para este bloque.</td></tr>';
+    }
+
+    // Tabla Alertas de Retrasos / Extensiones
+    const tbAl = document.getElementById('dash-tbody-alertas');
+    if (tbAl) {
+        const als = res.alertas_ciclos || [];
+        tbAl.innerHTML = als.length
+            ? als.map(a => `<tr class="crit-row" onclick="cargarDashboardLuces('${a.bloque}')">
+                <td><span class="badge bg-light text-dark border me-1">${a.zona}</span><strong>${a.bloque}</strong></td>
+                <td>${a.rango_camas}</td>
+                <td><strong>${a.producto}</strong> <span class="text-muted">${a.variedad}</span></td>
+                <td><span class="badge ${a.estado==='PENDIENTE_SALIDA'?'bg-danger':'bg-warning text-dark'}">${a.estado}</span></td>
+                <td class="text-center">${a.semanas_retraso > 0 ? `<span class="badge bg-warning text-dark">+${a.semanas_retraso}s ing.</span>` : ''}${a.semanas_extension > 0 ? ` <span class="badge bg-info text-dark">+${a.semanas_extension}s sal.</span>` : ''}</td>
+                <td class="text-center">${a.altura_ingreso_cm ? `${a.altura_ingreso_cm} cm` : '-'}</td>
+                <td class="small text-muted">${a.observaciones || '-'}</td>
+            </tr>`).join('')
+            : '<tr><td colspan="7" class="text-center text-success py-3">✅ Sin retrasos de ingreso ni extensiones pendientes.</td></tr>';
+    }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endblock %}

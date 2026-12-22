@@ -138,7 +138,22 @@ else
 fi
 
 echo ""
-echo "🔗 Sincronizando catálogos, fincas, costos y eventos base..."
+echo "🔗 Sincronizando esquema (Luces, Tractor, Fumigación real_age), catálogos, fincas, costos y eventos base..."
+docker exec -w /app -e PYTHONPATH=/app dw_florsani_app python -c "
+from app import create_app
+from app.extensions import db
+from sqlalchemy import text
+app = create_app()
+with app.app_context():
+    db.create_all()
+    try:
+        db.session.execute(text('ALTER TABLE fumigation_order_details ALTER COLUMN real_age TYPE VARCHAR(255) USING real_age::varchar'))
+        db.session.commit()
+        print('   ✅ fumigation_order_details.real_age verificado como VARCHAR(255)')
+    except Exception as e:
+        db.session.rollback()
+        print('   ⚠️  Aviso real_age:', e)
+" || true
 docker exec -w /app -e PYTHONPATH=/app dw_florsani_app python scripts/migrar_catalogos_a_bd.py || true
 docker exec -w /app -e PYTHONPATH=/app dw_florsani_app python scripts/migrar_fincas_y_roles.py || true
 docker exec -w /app -e PYTHONPATH=/app dw_florsani_app python scripts/migrar_costos_productos.py || true

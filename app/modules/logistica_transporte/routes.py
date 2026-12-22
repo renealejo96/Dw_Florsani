@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import date, datetime, time as dt_time, timedelta
 from io import BytesIO
@@ -11,11 +12,23 @@ from app.extensions import db
 from app.modules.auth.routes import login_required
 from app.modules.logistica_transporte import logistica_transporte_bp
 from app.modules.logistica_transporte.models import (
+    LABORES_TRACTOR,
+    LABORES_TRACTOR_MAP,
+    MOTIVOS_TIEMPO_MUERTO,
+    MOTIVOS_TIEMPO_MUERTO_MAP,
     TIPOS_MATERIAL,
     TIPOS_MATERIAL_MAP,
     LogisticaCarretaCapacidad,
+    LogisticaTractorEvento,
+    LogisticaTractorGpsPunto,
     LogisticaViaje,
 )
+from app.modules.logistica_transporte.gps_helper import (
+    obtener_poligonos_geojson,
+    validar_sello_gps,
+)
+
+TRACTOR_GPS_TOKEN = os.environ.get('TRACTOR_GPS_TOKEN', 'FLORSANI-GPS-2026')
 from app.modules.suelo_riego.services.suelo_service import (
     obtener_semana_por_fecha,
     obtener_zonas,
@@ -33,6 +46,21 @@ def _puede_logistica() -> bool:
     if not u or not u.is_active:
         return False
     return u.role == 'ADMIN' or u.has_permission('logistica_transporte')
+
+
+def _puede_tractor() -> bool:
+    """Permite operar la pantalla de registro de tractor (operario) o acceso total de logística."""
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    u = User.query.get(uid)
+    if not u or not u.is_active:
+        return False
+    return (
+        u.role == 'ADMIN'
+        or u.has_permission('logistica_transporte')
+        or u.has_permission('control_tractor')
+    )
 
 
 def _finca_activa() -> int:
@@ -638,6 +666,97 @@ def api_dashboard_series():
                 d_item['por_material'] = {k: round(val, 2) for k, val in d_item['por_material'].items()}
                 serie_diaria.append(d_item)
 
+    # 3. Métricas de Control de Tractor Externo con los mismos filtros activos del Dashboard
+    tractor_dash = {
+        'total_eventos': 0,
+        'dias_activos': 0,
+        'horas_productivo': 0.0,
+        'horas_muerto': 0.0,
+        'horas_jornada_base': 0.0,
+        'horas_no_justificado': 0.0,
+        'pct_eficiencia': 0.0,
+        'pct_muerto': 0.0,
+        'costo_productivo': 0.0,
+        'costo_muerto': 0.0,
+        'por_labor': [],
+        'por_muerto': [],
+        'por_bloque': [],
+    }
+    try:
+        _asegurar_tabla_tractor()
+        qt = LogisticaTractorEvento.query.filter_by(id_finca=_finca_activa())
+        sem_f = (request.args.get('semana') or '').strip()
+        if sem_f and sem_f.upper() != 'TODAS':
+            qt = qt.filter(LogisticaTractorEvento.semana == sem_f)
+        f_des = parse_fecha(request.args.get('fecha_desde'))
+        if f_des:
+            qt = qt.filter(LogisticaTractorEvento.fecha >= f_des)
+        f_has = parse_fecha(request.args.get('fecha_hasta'))
+        if f_has:
+            qt = qt.filter(LogisticaTractorEvento.fecha <= f_has)
+        z_f = (request.args.get('zona') or '').strip()
+        if z_f and z_f.upper() != 'TODAS':
+            qt = qt.filter(LogisticaTractorEvento.zona == z_f)
+
+        t_rows = qt.filter(LogisticaTractorEvento.hora_fin.isnot(None)).all()
+        if t_rows:
+            dias_set = {r.fecha for r in t_rows if r.fecha}
+            dias_act = max(1, len(dias_set))
+            min_prod = 0.0
+            min_muerto = 0.0
+            c_prod = 0.0
+            c_muerto = 0.0
+            acc_lab = {}
+            acc_mue = {}
+            acc_blq = {}
+            for r in t_rows:
+                d_min = float(r.duracion_min or 0.0)
+                d_h = d_min / 60.0
+                c_est = d_h * float(r.costo_hora) if r.costo_hora else 0.0
+                if r.categoria == 'LABOR_PRODUCTIVA':
+                    min_prod += d_min
+                    c_prod += c_est
+                    meta = LABORES_TRACTOR_MAP.get(r.labor, {'label': r.labor, 'icono': '🚜', 'color': '#0284c7'})
+                    lbl = f"{meta['icono']} {meta['label']}"
+                    acc_lab[lbl] = acc_lab.get(lbl, 0.0) + d_min
+                    if r.bloque:
+                        acc_blq[r.bloque] = acc_blq.get(r.bloque, 0.0) + d_min
+                else:
+                    min_muerto += d_min
+                    c_muerto += c_est
+                    meta = MOTIVOS_TIEMPO_MUERTO_MAP.get(r.labor, {'label': r.labor, 'icono': '⏸️', 'color': '#d97706'})
+                    lbl = f"{meta['icono']} {meta['label']}"
+                    acc_mue[lbl] = acc_mue.get(lbl, 0.0) + d_min
+
+            jornada_base_min = dias_act * 8.0 * 60.0
+            min_no_just = max(0.0, jornada_base_min - (min_prod + min_muerto))
+            tractor_dash = {
+                'total_eventos': len(t_rows),
+                'dias_activos': dias_act,
+                'horas_productivo': round(min_prod / 60.0, 2),
+                'horas_muerto': round(min_muerto / 60.0, 2),
+                'horas_jornada_base': round(jornada_base_min / 60.0, 2),
+                'horas_no_justificado': round(min_no_just / 60.0, 2),
+                'pct_eficiencia': round((min_prod / jornada_base_min) * 100.0, 1) if jornada_base_min > 0 else 0.0,
+                'pct_muerto': round((min_muerto / jornada_base_min) * 100.0, 1) if jornada_base_min > 0 else 0.0,
+                'costo_productivo': round(c_prod, 2),
+                'costo_muerto': round(c_muerto, 2),
+                'por_labor': [
+                    {'label': k, 'minutos': round(v, 1), 'horas': round(v / 60.0, 2)}
+                    for k, v in sorted(acc_lab.items(), key=lambda kv: -kv[1])
+                ],
+                'por_muerto': [
+                    {'label': k, 'minutos': round(v, 1), 'horas': round(v / 60.0, 2)}
+                    for k, v in sorted(acc_mue.items(), key=lambda kv: -kv[1])
+                ],
+                'por_bloque': [
+                    {'bloque': k, 'minutos': round(v, 1), 'horas': round(v / 60.0, 2)}
+                    for k, v in sorted(acc_blq.items(), key=lambda kv: -kv[1])[:12]
+                ],
+            }
+    except Exception:
+        db.session.rollback()
+
     return jsonify({
         'ok': True,
         'fecha_hoy': hoy.isoformat(),
@@ -661,6 +780,7 @@ def api_dashboard_series():
         'materiales': TIPOS_MATERIAL,
         'serie_semanal': serie_semanal,
         'serie_diaria': serie_diaria,
+        'tractor': tractor_dash,
     })
 
 
@@ -789,3 +909,738 @@ def exportar_bitacora_excel():
         as_attachment=True,
         download_name=f"bitacora_viajes_carretas_{get_local_now().strftime('%Y%m%d')}.xlsx",
     )
+
+
+# ==============================================================================
+# CONTROL DE TRACTOR EXTERNO: HORAS POR BLOQUE, TIEMPOS MUERTOS Y SELLO GPS
+# ==============================================================================
+_TRACTOR_SCHEMA_OK = False
+
+
+def _asegurar_tabla_tractor():
+    global _TRACTOR_SCHEMA_OK
+    if _TRACTOR_SCHEMA_OK:
+        return
+    try:
+        db.create_all()
+        _TRACTOR_SCHEMA_OK = True
+    except Exception:
+        db.session.rollback()
+
+
+def _calc_duracion_min(h_ini: dt_time, h_fin: dt_time | None) -> float:
+    if not h_ini or not h_fin:
+        return 0.0
+    m1 = h_ini.hour * 60 + h_ini.minute + (h_ini.second / 60.0)
+    m2 = h_fin.hour * 60 + h_fin.minute + (h_fin.second / 60.0)
+    if m2 < m1:
+        m2 += 24 * 60
+    return round(max(0.0, m2 - m1), 1)
+
+
+@logistica_transporte_bp.route('/tractor')
+@login_required
+def tractor_control():
+    if not _puede_tractor():
+        abort(403)
+    _asegurar_tabla_tractor()
+    bloques_zona = _bloques_por_zona()
+    zonas_ord = sorted(bloques_zona.keys())
+    hoy_str = get_local_now().date().isoformat()
+    usuario_nom = session.get('full_name') or session.get('username') or 'Tractorista'
+    return render_template(
+        'logistica_transporte/tractor.html',
+        hoy_str=hoy_str,
+        usuario_nom=usuario_nom,
+        bloques_zona=bloques_zona,
+        zonas=zonas_ord,
+        labores=LABORES_TRACTOR,
+        motivos_muerto=MOTIVOS_TIEMPO_MUERTO,
+    )
+
+
+@logistica_transporte_bp.route('/tractor/mapa')
+@login_required
+def tractor_mapa():
+    if not _puede_logistica():
+        abort(403)
+    _asegurar_tabla_tractor()
+    hoy_str = get_local_now().date().isoformat()
+    return render_template(
+        'logistica_transporte/tractor_mapa.html',
+        hoy_str=hoy_str,
+        gps_token=TRACTOR_GPS_TOKEN,
+    )
+
+
+@logistica_transporte_bp.route('/api/tractor/resumen')
+@login_required
+def api_tractor_resumen():
+    if not _puede_tractor():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    _asegurar_tabla_tractor()
+    f_raw = (request.args.get('fecha') or '').strip()
+    f_obj = parse_fecha(f_raw) or get_local_now().date()
+    try:
+        jornada_h = float(request.args.get('jornada_horas') or 8.0)
+    except Exception:
+        jornada_h = 8.0
+
+    rows = LogisticaTractorEvento.query.filter_by(
+        id_finca=_finca_activa(),
+        fecha=f_obj,
+    ).order_by(LogisticaTractorEvento.hora_inicio.asc(), LogisticaTractorEvento.id.asc()).all()
+
+    eventos = [r.to_dict() for r in rows]
+    en_curso = next((e for e in eventos if e['en_curso']), None)
+
+    min_prod = sum(e['duracion_min'] for e in eventos if e['categoria'] == 'LABOR_PRODUCTIVA' and not e['en_curso'])
+    min_muerto = sum(e['duracion_min'] for e in eventos if e['categoria'] == 'TIEMPO_MUERTO' and not e['en_curso'])
+    jornada_min = jornada_h * 60.0
+    min_no_just = max(0.0, jornada_min - (min_prod + min_muerto))
+
+    por_labor = {}
+    por_muerto = {}
+    costo_prod = 0.0
+    costo_muerto = 0.0
+    for e in eventos:
+        if e['en_curso']:
+            continue
+        if e['categoria'] == 'LABOR_PRODUCTIVA':
+            por_labor[e['labor_label']] = round(por_labor.get(e['labor_label'], 0.0) + e['duracion_min'], 1)
+            costo_prod += float(e['costo_estimado'] or 0.0)
+        else:
+            por_muerto[e['labor_label']] = round(por_muerto.get(e['labor_label'], 0.0) + e['duracion_min'], 1)
+            costo_muerto += float(e['costo_estimado'] or 0.0)
+
+    return jsonify({
+        'ok': True,
+        'fecha': f_obj.isoformat(),
+        'jornada_horas': jornada_h,
+        'en_curso': en_curso,
+        'eventos': eventos,
+        'kpis': {
+            'min_productivo': round(min_prod, 1),
+            'horas_productivo': round(min_prod / 60.0, 2),
+            'pct_productivo': round((min_prod / jornada_min) * 100, 1) if jornada_min > 0 else 0.0,
+            'min_muerto': round(min_muerto, 1),
+            'horas_muerto': round(min_muerto / 60.0, 2),
+            'pct_muerto': round((min_muerto / jornada_min) * 100, 1) if jornada_min > 0 else 0.0,
+            'min_no_justificado': round(min_no_just, 1),
+            'horas_no_justificado': round(min_no_just / 60.0, 2),
+            'pct_no_justificado': round((min_no_just / jornada_min) * 100, 1) if jornada_min > 0 else 0.0,
+            'costo_productivo': round(costo_prod, 2),
+            'costo_muerto': round(costo_muerto, 2),
+            'por_labor': por_labor,
+            'por_muerto': por_muerto,
+        },
+    })
+
+
+def _resolver_gps_con_respaldo_traccar(lat_raw, lng_raw, acc_raw, f_obj, h_obj):
+    """
+    Si el navegador no envió GPS (ej. HTTP local en iPhone o permiso bloqueado),
+    toma automáticamente el punto más cercano de Traccar Client (±5 min) como sello GPS.
+    """
+    if lat_raw not in (None, '') and lng_raw not in (None, ''):
+        try:
+            return float(lat_raw), float(lng_raw), (float(acc_raw) if acc_raw not in (None, '') else None)
+        except Exception:
+            pass
+    try:
+        dt_ref = datetime.combine(f_obj, h_obj)
+        vent_ini = dt_ref - timedelta(minutes=5)
+        vent_fin = dt_ref + timedelta(minutes=5)
+        candidatos = LogisticaTractorGpsPunto.query.filter(
+            LogisticaTractorGpsPunto.id_finca == _finca_activa(),
+            LogisticaTractorGpsPunto.fecha == f_obj,
+            LogisticaTractorGpsPunto.timestamp_local >= vent_ini,
+            LogisticaTractorGpsPunto.timestamp_local <= vent_fin,
+        ).all()
+        if candidatos:
+            mejor = min(candidatos, key=lambda p: abs((p.timestamp_local - dt_ref).total_seconds()))
+            return float(mejor.lat), float(mejor.lng), (float(mejor.precision_m) if mejor.precision_m is not None else None)
+    except Exception:
+        pass
+    return None, None, None
+
+
+@logistica_transporte_bp.route('/api/tractor/iniciar', methods=['POST'])
+@login_required
+def api_tractor_iniciar():
+    if not _puede_tractor():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    _asegurar_tabla_tractor()
+    data = request.get_json() or {}
+    f_obj = parse_fecha(data.get('fecha')) or get_local_now().date()
+    sem_str, anio, sem_num, _ = obtener_semana_por_fecha(f_obj)
+    cat = (data.get('categoria') or 'LABOR_PRODUCTIVA').strip().upper()
+    if cat not in ('LABOR_PRODUCTIVA', 'TIEMPO_MUERTO'):
+        cat = 'LABOR_PRODUCTIVA'
+    labor = (data.get('labor') or ('RASTRA' if cat == 'LABOR_PRODUCTIVA' else 'CAMBIO_APERO')).strip().upper()
+    blq = (data.get('bloque') or '').strip().upper() or None
+    zona = (data.get('zona') or '').strip() or None
+    if cat == 'LABOR_PRODUCTIVA' and not blq:
+        return jsonify({'ok': False, 'error': 'Selecciona el bloque para iniciar una labor productiva.'}), 400
+
+    # Si ya había un evento abierto hoy, cerrarlo automáticamente a esta hora para encadenar la jornada sin traslapes
+    h_ini = _parse_hora(data.get('hora_inicio'))
+    abiertos = LogisticaTractorEvento.query.filter_by(id_finca=_finca_activa(), fecha=f_obj, hora_fin=None).all()
+    for ab in abiertos:
+        ab.hora_fin = h_ini
+        ab.duracion_min = _calc_duracion_min(ab.hora_inicio, h_ini)
+
+    g_lat, g_lng, g_acc = _resolver_gps_con_respaldo_traccar(
+        data.get('gps_lat'), data.get('gps_lng'), data.get('gps_acc'), f_obj, h_ini
+    )
+    gps_res = validar_sello_gps(g_lat, g_lng, bloque_objetivo=blq)
+    costo_h = float(data['costo_hora']) if data.get('costo_hora') not in (None, '') else None
+
+    ev = LogisticaTractorEvento(
+        id_finca=_finca_activa(),
+        fecha=f_obj,
+        semana=sem_str,
+        anio=anio,
+        semana_num=sem_num,
+        tractorista_nombre=(data.get('tractorista_nombre') or session.get('full_name') or session.get('username') or 'Tractor Externo').strip(),
+        proveedor_tractor=(data.get('proveedor_tractor') or '').strip() or None,
+        categoria=cat,
+        labor=labor,
+        zona=zona,
+        bloque=blq,
+        hora_inicio=h_ini,
+        hora_fin=None,
+        duracion_min=0.0,
+        costo_hora=costo_h,
+        gps_ini_lat=g_lat,
+        gps_ini_lng=g_lng,
+        gps_ini_acc_m=g_acc,
+        gps_ini_bloque_detectado=gps_res['bloque_detectado'],
+        gps_ini_dist_m=gps_res['dist_m'],
+        gps_ini_estado=gps_res['estado'],
+        observaciones=(data.get('observaciones') or '').strip() or None,
+        registrado_por=session.get('username') or 'Sistema',
+    )
+    db.session.add(ev)
+    db.session.commit()
+    return jsonify({'ok': True, 'evento': ev.to_dict()})
+
+
+@logistica_transporte_bp.route('/api/tractor/<int:ev_id>/finalizar', methods=['POST'])
+@login_required
+def api_tractor_finalizar(ev_id):
+    if not _puede_tractor():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    ev = LogisticaTractorEvento.query.get_or_404(ev_id)
+    data = request.get_json() or {}
+    h_fin = _parse_hora(data.get('hora_fin'))
+    g_lat, g_lng, g_acc = _resolver_gps_con_respaldo_traccar(
+        data.get('gps_lat'), data.get('gps_lng'), data.get('gps_acc'), ev.fecha, h_fin
+    )
+    gps_res = validar_sello_gps(g_lat, g_lng, bloque_objetivo=ev.bloque)
+
+    ev.hora_fin = h_fin
+    ev.duracion_min = _calc_duracion_min(ev.hora_inicio, h_fin)
+    ev.gps_fin_lat = g_lat
+    ev.gps_fin_lng = g_lng
+    ev.gps_fin_acc_m = g_acc
+    ev.gps_fin_bloque_detectado = gps_res['bloque_detectado']
+    ev.gps_fin_dist_m = gps_res['dist_m']
+    ev.gps_fin_estado = gps_res['estado']
+    if data.get('observaciones'):
+        ev.observaciones = (data.get('observaciones') or '').strip()
+    db.session.commit()
+    return jsonify({'ok': True, 'evento': ev.to_dict()})
+
+
+@logistica_transporte_bp.route('/api/tractor/registrar-manual', methods=['POST'])
+@login_required
+def api_tractor_registrar_manual():
+    if not _puede_tractor():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    _asegurar_tabla_tractor()
+    data = request.get_json() or {}
+    f_obj = parse_fecha(data.get('fecha')) or get_local_now().date()
+    sem_str, anio, sem_num, _ = obtener_semana_por_fecha(f_obj)
+    cat = (data.get('categoria') or 'LABOR_PRODUCTIVA').strip().upper()
+    labor = (data.get('labor') or 'RASTRA').strip().upper()
+    blq = (data.get('bloque') or '').strip().upper() or None
+    zona = (data.get('zona') or '').strip() or None
+    if cat == 'LABOR_PRODUCTIVA' and not blq:
+        return jsonify({'ok': False, 'error': 'Selecciona el bloque para registrar la labor.'}), 400
+    if not data.get('hora_inicio') or not data.get('hora_fin'):
+        return jsonify({'ok': False, 'error': 'Debes ingresar hora de inicio y hora de salida.'}), 400
+
+    h_ini = _parse_hora(data.get('hora_inicio'))
+    h_fin = _parse_hora(data.get('hora_fin'))
+    dur_min = _calc_duracion_min(h_ini, h_fin)
+    if dur_min < 0:
+        return jsonify({'ok': False, 'error': 'La hora de salida debe ser mayor o igual a la hora de inicio.'}), 400
+    if dur_min == 0:
+        dur_min = 1.0
+
+    gps_res = validar_sello_gps(data.get('gps_lat'), data.get('gps_lng'), bloque_objetivo=blq)
+    costo_h = float(data['costo_hora']) if data.get('costo_hora') not in (None, '') else None
+
+    ev = LogisticaTractorEvento(
+        id_finca=_finca_activa(),
+        fecha=f_obj,
+        semana=sem_str,
+        anio=anio,
+        semana_num=sem_num,
+        tractorista_nombre=(data.get('tractorista_nombre') or session.get('full_name') or session.get('username') or 'Tractor Externo').strip(),
+        proveedor_tractor=(data.get('proveedor_tractor') or '').strip() or None,
+        categoria=cat,
+        labor=labor,
+        zona=zona,
+        bloque=blq,
+        hora_inicio=h_ini,
+        hora_fin=h_fin,
+        duracion_min=dur_min,
+        costo_hora=costo_h,
+        gps_ini_lat=float(data['gps_lat']) if data.get('gps_lat') not in (None, '') else None,
+        gps_ini_lng=float(data['gps_lng']) if data.get('gps_lng') not in (None, '') else None,
+        gps_ini_acc_m=float(data['gps_acc']) if data.get('gps_acc') not in (None, '') else None,
+        gps_ini_bloque_detectado=gps_res['bloque_detectado'],
+        gps_ini_dist_m=gps_res['dist_m'],
+        gps_ini_estado=gps_res['estado'],
+        observaciones=(data.get('observaciones') or '').strip() or None,
+        registrado_por=session.get('username') or 'Sistema',
+    )
+    db.session.add(ev)
+    db.session.commit()
+    return jsonify({'ok': True, 'evento': ev.to_dict()})
+
+
+@logistica_transporte_bp.route('/api/tractor/<int:ev_id>', methods=['DELETE'])
+@login_required
+def api_tractor_eliminar(ev_id):
+    if not _puede_tractor():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    ev = LogisticaTractorEvento.query.get_or_404(ev_id)
+    db.session.delete(ev)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@logistica_transporte_bp.route('/tractor/exportar.xlsx')
+@login_required
+def tractor_exportar_excel():
+    if not _puede_tractor():
+        abort(403)
+    _asegurar_tabla_tractor()
+    f_raw = (request.args.get('fecha') or '').strip()
+    f_obj = parse_fecha(f_raw)
+    q = LogisticaTractorEvento.query.filter_by(id_finca=_finca_activa())
+    if f_obj:
+        q = q.filter(LogisticaTractorEvento.fecha == f_obj)
+    rows = q.order_by(LogisticaTractorEvento.fecha.desc(), LogisticaTractorEvento.hora_inicio.asc()).limit(5000).all()
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Control_Tractor'
+    headers = [
+        'Fecha', 'Semana', 'Tractorista', 'Categoría', 'Labor / Motivo', 'Zona', 'Bloque',
+        'Hora Inicio', 'Hora Fin', 'Duración (min)', 'Duración (h)', 'Costo/h', 'Costo Est.',
+        'GPS Inicio', 'Blq GPS Ini', 'Dist Ini (m)', 'GPS Fin', 'Blq GPS Fin', 'Observaciones',
+    ]
+    fill = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+    font = Font(color='FFFFFF', bold=True)
+    for ci, h in enumerate(headers, 1):
+        c = ws.cell(1, ci, h)
+        c.fill = fill
+        c.font = font
+        c.alignment = Alignment(horizontal='center')
+
+    for ri, r in enumerate(rows, 2):
+        d = r.to_dict()
+        vals = [
+            d['fecha'], d['semana'], d['tractorista_nombre'], d['categoria'], d['labor_label'],
+            d['zona'], d['bloque'], d['hora_inicio'], d['hora_fin'] or 'EN CURSO',
+            d['duracion_min'], d['duracion_horas'], d['costo_hora'] or '', d['costo_estimado'] or '',
+            d['gps_ini_estado'], d['gps_ini_bloque'], d['gps_ini_dist_m'] if d['gps_ini_dist_m'] is not None else '',
+            d['gps_fin_estado'], d['gps_fin_bloque'], d['observaciones'],
+        ]
+        for ci, v in enumerate(vals, 1):
+            ws.cell(ri, ci, v)
+
+    for col in ws.columns:
+        ml = max((len(str(c.value or '')) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = min(ml + 3, 28)
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    suf = f_obj.isoformat() if f_obj else get_local_now().strftime('%Y%m%d')
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f"control_tractor_{suf}.xlsx",
+    )
+
+
+# ==============================================================================
+# TELEMETRÍA GPS CONTINUA (TRACCAR CLIENT ANDROID / iPHONE) & MAPA PYGAN
+# ==============================================================================
+@logistica_transporte_bp.route('/api/tractor/gps-ping', methods=['GET', 'POST'])
+def api_tractor_gps_ping():
+    """
+    Receptor OsmAnd estándar para Traccar Client (gratis en Android y iPhone).
+    URL a configurar en la app:
+      https://TU-DOMINIO/logistica-transporte/api/tractor/gps-ping?token=FLORSANI-GPS-2026
+    """
+    _asegurar_tabla_tractor()
+    payload = {}
+    json_body = request.get_json(silent=True)
+    if isinstance(json_body, dict):
+        payload.update(json_body)
+    payload.update(request.form.to_dict(flat=True))
+    payload.update(request.args.to_dict(flat=True))
+
+    token = str(payload.get('token') or request.headers.get('X-GPS-Token') or '').strip()
+    if TRACTOR_GPS_TOKEN and token != TRACTOR_GPS_TOKEN:
+        return jsonify({'ok': False, 'error': 'Token GPS inválido'}), 401
+
+    # Soporte para Traccar Client v9+ (JSON con {"location": {"coords": {...}, "battery": {...}}, "device_id": "..."})
+    loc_obj = payload.get('location') if isinstance(payload.get('location'), dict) else {}
+    coords_obj = loc_obj.get('coords') if isinstance(loc_obj.get('coords'), dict) else {}
+    batt_obj = loc_obj.get('battery') if isinstance(loc_obj.get('battery'), dict) else {}
+
+    lat_raw = coords_obj.get('latitude') if coords_obj.get('latitude') is not None else (payload.get('lat') or payload.get('latitude'))
+    lon_raw = coords_obj.get('longitude') if coords_obj.get('longitude') is not None else (payload.get('lon') or payload.get('lng') or payload.get('longitude'))
+    if lat_raw in (None, '') or lon_raw in (None, ''):
+        return jsonify({'ok': False, 'error': 'Faltan coordenadas lat/lon'}), 400
+    try:
+        lat = float(lat_raw)
+        lng = float(lon_raw)
+    except Exception:
+        return jsonify({'ok': False, 'error': 'Coordenadas inválidas'}), 400
+
+    # Velocidad: Traccar v9+ envía coords.speed en m/s; OsmAnd clásico envía speed en nudos (1 kn = 1.852 km/h)
+    vel_kmh = None
+    if payload.get('speed_kmh') not in (None, ''):
+        try:
+            vel_kmh = max(0.0, float(payload['speed_kmh']))
+        except Exception:
+            vel_kmh = None
+    elif coords_obj.get('speed') not in (None, ''):
+        try:
+            v_ms = float(coords_obj['speed'])
+            vel_kmh = max(0.0, v_ms * 3.6) if v_ms >= 0 else 0.0
+        except Exception:
+            vel_kmh = 0.0
+    elif payload.get('speed') not in (None, ''):
+        try:
+            vel_kmh = max(0.0, float(payload['speed']) * 1.852)
+        except Exception:
+            vel_kmh = None
+
+    batt = None
+    if batt_obj.get('level') not in (None, ''):
+        try:
+            lv = float(batt_obj['level'])
+            batt = round(lv * 100.0, 0) if 0.0 <= lv <= 1.0 else round(lv, 0)
+        except Exception:
+            pass
+    if batt is None:
+        for k in ('batt', 'battery', 'bateria'):
+            if payload.get(k) not in (None, ''):
+                try:
+                    lv = float(payload[k])
+                    batt = round(lv * 100.0, 0) if 0.0 < lv <= 1.0 else round(lv, 0)
+                    break
+                except Exception:
+                    pass
+
+    acc = None
+    if coords_obj.get('accuracy') not in (None, ''):
+        try:
+            acc = float(coords_obj['accuracy'])
+        except Exception:
+            pass
+    if acc is None:
+        for k in ('accuracy', 'acc', 'hdop'):
+            if payload.get(k) not in (None, ''):
+                try:
+                    acc = float(payload[k])
+                    break
+                except Exception:
+                    pass
+
+    ahora_local = get_local_now()
+    ts_local = ahora_local
+    ts_raw = loc_obj.get('timestamp') or payload.get('timestamp')
+    if ts_raw not in (None, ''):
+        try:
+            if isinstance(ts_raw, str) and ('T' in ts_raw or '-' in ts_raw):
+                dt_iso = datetime.fromisoformat(ts_raw.replace('Z', '+00:00'))
+                if dt_iso.tzinfo is not None:
+                    ts_local = dt_iso.replace(tzinfo=None) - timedelta(hours=5)
+                else:
+                    ts_local = dt_iso
+            else:
+                ts_num = float(ts_raw)
+                if ts_num > 1e12:
+                    ts_num = ts_num / 1000.0
+                ts_local = datetime.utcfromtimestamp(ts_num) - timedelta(hours=5)
+        except Exception:
+            ts_local = ahora_local
+
+    dev_id = str(payload.get('device_id') or payload.get('id') or payload.get('deviceid') or 'tractor-1').strip()[:60]
+    gps_res = validar_sello_gps(lat, lng, bloque_objetivo=None)
+
+    pt = LogisticaTractorGpsPunto(
+        id_finca=1,
+        fecha=ts_local.date(),
+        timestamp_local=ts_local,
+        device_id=dev_id,
+        lat=lat,
+        lng=lng,
+        velocidad_kmh=round(vel_kmh, 2) if vel_kmh is not None else 0.0,
+        bateria=batt,
+        precision_m=acc,
+        bloque_detectado=gps_res.get('bloque_detectado'),
+    )
+    db.session.add(pt)
+    db.session.commit()
+    return jsonify({'ok': True, 'id': pt.id, 'bloque_detectado': pt.bloque_detectado})
+
+
+@logistica_transporte_bp.route('/api/tractor/mapa-datos')
+@login_required
+def api_tractor_mapa_datos():
+    if not _puede_logistica():
+        return jsonify({'ok': False, 'error': 'Sin permiso'}), 403
+    _asegurar_tabla_tractor()
+    f_obj = parse_fecha(request.args.get('fecha')) or get_local_now().date()
+    geo = obtener_poligonos_geojson()
+
+    # 1. Eventos del día (bloques trabajados + sellos GPS)
+    evs = LogisticaTractorEvento.query.filter_by(
+        id_finca=_finca_activa(),
+        fecha=f_obj,
+    ).order_by(LogisticaTractorEvento.hora_inicio.asc(), LogisticaTractorEvento.id.asc()).all()
+
+    bloques_trab = {}
+    sellos = []
+    for e in evs:
+        d = e.to_dict()
+        if e.categoria == 'LABOR_PRODUCTIVA' and e.bloque:
+            blq = e.bloque.strip().upper()
+            info = bloques_trab.setdefault(blq, {
+                'bloque': blq,
+                'zona': e.zona or '',
+                'minutos': 0.0,
+                'costo': 0.0,
+                'labores': set(),
+                'eventos': 0,
+                'detalle': [],
+            })
+            info['minutos'] = round(info['minutos'] + float(d['duracion_min'] or 0.0), 1)
+            info['costo'] = round(info['costo'] + float(d['costo_estimado'] or 0.0), 2)
+            info['labores'].add(f"{d['labor_icono']} {d['labor_label']}")
+            info['eventos'] += 1
+            info['detalle'].append({
+                'labor': f"{d['labor_icono']} {d['labor_label']}",
+                'tractorista': d['tractorista_nombre'],
+                'hora_inicio': d['hora_inicio'],
+                'hora_fin': d['hora_fin'] or 'EN CURSO',
+                'en_curso': d['en_curso'],
+                'duracion_min': d['duracion_min'],
+                'duracion_horas': d['duracion_horas'],
+                'costo_estimado': d['costo_estimado'],
+                'gps_ini_estado': d['gps_ini_estado'],
+                'gps_fin_estado': d['gps_fin_estado'],
+                'observaciones': d['observaciones'],
+            })
+        if e.gps_ini_lat is not None and e.gps_ini_lng is not None:
+            sellos.append({
+                'tipo': 'INICIO',
+                'categoria': e.categoria,
+                'labor': f"{d['labor_icono']} {d['labor_label']}",
+                'bloque': e.bloque or '',
+                'hora': d['hora_inicio'],
+                'lat': float(e.gps_ini_lat),
+                'lng': float(e.gps_ini_lng),
+                'estado': d['gps_ini_estado'],
+                'dist_m': d['gps_ini_dist_m'],
+            })
+        if e.gps_fin_lat is not None and e.gps_fin_lng is not None:
+            sellos.append({
+                'tipo': 'FIN',
+                'categoria': e.categoria,
+                'labor': f"{d['labor_icono']} {d['labor_label']}",
+                'bloque': e.bloque or '',
+                'hora': d['hora_fin'] or '',
+                'lat': float(e.gps_fin_lat),
+                'lng': float(e.gps_fin_lng),
+                'estado': d['gps_fin_estado'],
+                'dist_m': d['gps_fin_dist_m'],
+            })
+
+    bloques_trab_out = {
+        k: {
+            'bloque': v['bloque'],
+            'zona': v['zona'],
+            'minutos': v['minutos'],
+            'horas': round(v['minutos'] / 60.0, 2),
+            'costo': v['costo'],
+            'labores': sorted(v['labores']),
+            'eventos': v['eventos'],
+            'detalle': v['detalle'],
+        }
+        for k, v in bloques_trab.items()
+    }
+
+    # 2. Puntos GPS continuos (Traccar Client) filtrando ruido de baja precisión (> 25m) y detectando paradas (>= 5 min)
+    pts_raw = LogisticaTractorGpsPunto.query.filter_by(
+        id_finca=_finca_activa(),
+        fecha=f_obj,
+    ).order_by(LogisticaTractorGpsPunto.timestamp_local.asc(), LogisticaTractorGpsPunto.id.asc()).limit(4000).all()
+
+    pts = [p for p in pts_raw if p.precision_m is None or float(p.precision_m) <= 25.0]
+    if not pts and pts_raw:
+        pts = pts_raw
+
+    ruta = [p.to_dict() for p in pts]
+    paradas = []
+    if len(pts) >= 2:
+        grp_ini = None
+        grp_pts = []
+        for p in pts:
+            vel = float(p.velocidad_kmh or 0.0)
+            if vel < 1.5:
+                if grp_ini is None:
+                    grp_ini = p
+                    grp_pts = [p]
+                else:
+                    grp_pts.append(p)
+            else:
+                if grp_ini is not None and len(grp_pts) >= 2:
+                    dur_s = (grp_pts[-1].timestamp_local - grp_ini.timestamp_local).total_seconds()
+                    if dur_s >= 300:
+                        paradas.append({
+                            'hora_inicio': grp_ini.timestamp_local.strftime('%H:%M'),
+                            'hora_fin': grp_pts[-1].timestamp_local.strftime('%H:%M'),
+                            'duracion_min': round(dur_s / 60.0, 1),
+                            'lat': round(sum(x.lat for x in grp_pts) / len(grp_pts), 6),
+                            'lng': round(sum(x.lng for x in grp_pts) / len(grp_pts), 6),
+                            'bloque': grp_ini.bloque_detectado or 'Fuera de bloque',
+                        })
+                grp_ini = None
+                grp_pts = []
+        if grp_ini is not None and len(grp_pts) >= 2:
+            dur_s = (grp_pts[-1].timestamp_local - grp_ini.timestamp_local).total_seconds()
+            if dur_s >= 300:
+                paradas.append({
+                    'hora_inicio': grp_ini.timestamp_local.strftime('%H:%M'),
+                    'hora_fin': grp_pts[-1].timestamp_local.strftime('%H:%M'),
+                    'duracion_min': round(dur_s / 60.0, 1),
+                    'lat': round(sum(x.lat for x in grp_pts) / len(grp_pts), 6),
+                    'lng': round(sum(x.lng for x in grp_pts) / len(grp_pts), 6),
+                    'bloque': grp_ini.bloque_detectado or 'Fuera de bloque',
+                })
+
+    # 3. Cuadro comparativo automático: Reportado (Control Tractor) vs Real GPS (Traccar Client)
+    gps_por_blq = {}
+    gps_min_traslado = 0.0
+    gps_min_parado = 0.0
+    for i in range(1, len(pts)):
+        p_prev = pts[i - 1]
+        p_cur = pts[i]
+        dt_s = (p_cur.timestamp_local - p_prev.timestamp_local).total_seconds()
+        # Ignorar saltos > 10 min (cortes, almuerzo o pantalla congelada)
+        if dt_s <= 0 or dt_s > 600:
+            continue
+        dt_m = dt_s / 60.0
+        vel_avg = (float(p_prev.velocidad_kmh or 0.0) + float(p_cur.velocidad_kmh or 0.0)) / 2.0
+        blq_p = (p_cur.bloque_detectado or p_prev.bloque_detectado or '').strip().upper()
+        if vel_avg < 1.0 and not blq_p:
+            gps_min_parado += dt_m
+        elif blq_p:
+            gps_por_blq[blq_p] = gps_por_blq.get(blq_p, 0.0) + dt_m
+        else:
+            gps_min_traslado += dt_m
+
+    rep_min_traslado = sum(
+        float(e.duracion_min or 0.0)
+        for e in evs
+        if e.categoria == 'TIEMPO_MUERTO' and e.labor == 'TRASLADO' and e.hora_fin is not None
+    )
+    rep_min_otros_muertos = sum(
+        float(e.duracion_min or 0.0)
+        for e in evs
+        if e.categoria == 'TIEMPO_MUERTO' and e.labor != 'TRASLADO' and e.hora_fin is not None
+    )
+
+    comparativo_gps = []
+    todos_blqs = sorted(set(bloques_trab_out.keys()) | set(gps_por_blq.keys()))
+    for blq in todos_blqs:
+        rep_m = round(float((bloques_trab_out.get(blq) or {}).get('minutos') or 0.0), 1)
+        gps_m = round(float(gps_por_blq.get(blq) or 0.0), 1)
+        diff_m = round(gps_m - rep_m, 1)
+        est = 'OK' if abs(diff_m) <= 10.0 else ('SOLO_GPS' if rep_m == 0 else ('SOLO_REPORTADO' if gps_m == 0 else 'DIFERENCIA'))
+        comparativo_gps.append({
+            'tipo': 'BLOQUE',
+            'concepto': f'Bloque {blq}',
+            'bloque': blq,
+            'reportado_min': rep_m,
+            'gps_min': gps_m,
+            'diferencia_min': diff_m,
+            'estado': est,
+        })
+
+    if rep_min_traslado > 0 or gps_min_traslado > 0:
+        r_tr = round(rep_min_traslado, 1)
+        g_tr = round(gps_min_traslado, 1)
+        comparativo_gps.append({
+            'tipo': 'TRASLADO',
+            'concepto': '🛣️ Traslados / Fuera de bloque',
+            'bloque': '',
+            'reportado_min': r_tr,
+            'gps_min': g_tr,
+            'diferencia_min': round(g_tr - r_tr, 1),
+            'estado': 'OK' if abs(g_tr - r_tr) <= 10.0 else 'DIFERENCIA',
+        })
+
+    paradas_tot_min = round(sum(p['duracion_min'] for p in paradas), 1)
+    if rep_min_otros_muertos > 0 or paradas_tot_min > 0 or gps_min_parado > 0:
+        r_mu = round(rep_min_otros_muertos, 1)
+        g_mu = round(max(paradas_tot_min, gps_min_parado), 1)
+        comparativo_gps.append({
+            'tipo': 'PARADA',
+            'concepto': '⏸️ Paradas / Tiempos muertos',
+            'bloque': '',
+            'reportado_min': r_mu,
+            'gps_min': g_mu,
+            'diferencia_min': round(g_mu - r_mu, 1),
+            'estado': 'OK' if abs(g_mu - r_mu) <= 10.0 else 'DIFERENCIA',
+        })
+
+    resumen_gps = {
+        'min_en_bloques': round(sum(gps_por_blq.values()), 1),
+        'min_traslado': round(gps_min_traslado, 1),
+        'min_paradas': round(max(paradas_tot_min, gps_min_parado), 1),
+        'min_reportado_prod': round(sum(v['minutos'] for v in bloques_trab_out.values()), 1),
+        'min_reportado_muerto': round(rep_min_traslado + rep_min_otros_muertos, 1),
+    }
+
+    base_url = request.host_url.rstrip('/')
+    traccar_url = f"{base_url}/logistica-transporte/api/tractor/gps-ping?token={TRACTOR_GPS_TOKEN}"
+
+    return jsonify({
+        'ok': True,
+        'fecha': f_obj.isoformat(),
+        'centroide': geo['centroide'],
+        'bbox': geo.get('bbox'),
+        'poligonos': geo['poligonos'],
+        'bloques_trabajados': bloques_trab_out,
+        'sellos': sellos,
+        'ruta': ruta,
+        'paradas': paradas,
+        'comparativo_gps': comparativo_gps,
+        'resumen_gps': resumen_gps,
+        'traccar_url': traccar_url,
+    })
+

@@ -1,0 +1,703 @@
+{% extends "base.html" %}
+{% block title %}Control de Tractor Externo | Logística{% endblock %}
+{% block page_header %}Control de Tractor &bull; Horas Efectivas, Tiempos Muertos &amp; GPS{% endblock %}
+
+{% block extra_css %}
+<style>
+.tr-card { background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+.tr-kpi { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:.65rem .8rem; text-align:center; }
+.tr-kpi .lbl { font-size:.67rem; text-transform:uppercase; letter-spacing:.4px; color:#64748b; font-weight:700; }
+.tr-kpi .val { font-size:1.2rem; font-weight:800; line-height:1.2; }
+.tr-kpi .sub { font-size:.7rem; color:#64748b; font-weight:600; }
+.tr-running-banner { background:linear-gradient(90deg, #0f172a, #1e3a8a); color:#fff; border-radius:10px; padding:.85rem 1rem; }
+.tr-btn-labor { border:1px solid #cbd5e1; background:#fff; border-radius:8px; padding:.45rem .65rem; font-size:.8rem; font-weight:700; transition:all .15s; }
+.tr-btn-labor:hover { border-color:#2563eb; background:#eff6ff; }
+.tr-btn-labor.active { background:#2563eb; color:#fff; border-color:#2563eb; }
+.tr-btn-muerto { border:1px solid #fcd34d; background:#fffbeb; color:#92400e; border-radius:8px; padding:.45rem .65rem; font-size:.78rem; font-weight:700; transition:all .15s; }
+.tr-btn-muerto:hover { background:#fef3c7; border-color:#d97706; }
+.tr-btn-muerto.active { background:#d97706; color:#fff; border-color:#b45309; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+            <i class="fa-solid fa-stopwatch text-primary"></i> Control de Tractor Externo
+        </h4>
+        <div class="text-muted small">Registro de horas productivas por bloque, tiempos muertos (aperos/traslados) y sello GPS automático contra el mapa de finca.</div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="date" id="tr-fecha" class="form-control form-control-sm fw-bold" value="{{ hoy_str }}" style="width:155px;" onchange="cargarResumenTractor()">
+        <div class="input-group input-group-sm" style="width:140px;" title="Tarifa por hora del tractor (opcional para calcular costo)">
+            <span class="input-group-text">$/h</span>
+            <input type="number" step="0.5" id="tr-costo-hora" class="form-control" placeholder="Opcional">
+        </div>
+        <a id="btn-export-tractor" href="{{ url_for('logistica_transporte.tractor_exportar_excel', fecha=hoy_str) }}" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="fa-solid fa-file-excel me-1"></i> Excel
+        </a>
+    </div>
+</div>
+
+<!-- Barra Offline (cuando hay internet limitado en la finca) -->
+<div id="tr-offline-bar" class="alert alert-warning py-2 px-3 mb-3 d-none d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="small fw-bold">
+        <i class="fa-solid fa-wifi me-1"></i>
+        <span id="tr-offline-msg">Sin conexión: registros guardados localmente en el dispositivo.</span>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-warning btn-sm fw-bold text-dark" onclick="sincronizarColaOffline()">
+            <i class="fa-solid fa-rotate me-1"></i> Sincronizar ahora
+        </button>
+        <button type="button" class="btn btn-outline-danger btn-sm fw-bold" onclick="limpiarColaOffline()" title="Descartar pendientes atascados">
+            <i class="fa-solid fa-trash-can me-1"></i> Descartar
+        </button>
+    </div>
+</div>
+
+<!-- Banner de Actividad En Curso (Cronómetro en vivo resistente a pantalla bloqueada) -->
+<div id="tr-banner-curso" class="tr-running-banner mb-3 d-none">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <span class="badge bg-warning text-dark me-2">● EN CURSO</span>
+            <strong id="cur-titulo">-</strong>
+            <div class="small opacity-75 mt-1">
+                Inicio: <strong id="cur-hora">-</strong> · GPS inicio: <span id="cur-gps">-</span>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <div class="font-monospace fw-bold fs-3 text-warning" id="cur-cronometro">00:00:00</div>
+            <button type="button" class="btn btn-danger btn-sm fw-bold px-3" id="btn-finalizar-curso" onclick="finalizarEventoEnCurso()">
+                <i class="fa-solid fa-stop me-1"></i> Finalizar y Sellar GPS
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Aviso de estado rápido -->
+<div id="tr-status-msg" class="alert alert-info py-2 px-3 mb-3 small fw-semibold d-none"></div>
+
+<!-- KPIs de Jornada Laboral (8h) -->
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+        <div class="tr-kpi">
+            <div class="lbl">Horas Productivas</div>
+            <div class="val text-success" id="kpi-prod-h">0.00 h</div>
+            <div class="sub" id="kpi-prod-sub">0% de 8h</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tr-kpi">
+            <div class="lbl">Tiempos Muertos</div>
+            <div class="val text-warning" id="kpi-muerto-h">0.00 h</div>
+            <div class="sub" id="kpi-muerto-sub">0% de 8h</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tr-kpi">
+            <div class="lbl">Sin Justificar (de 8h)</div>
+            <div class="val text-danger" id="kpi-nojust-h">8.00 h</div>
+            <div class="sub" id="kpi-nojust-sub">100% de 8h</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tr-kpi">
+            <div class="lbl">Costo Prod. vs Muerto</div>
+            <div class="val text-dark" id="kpi-costo">$0 / $0</div>
+            <div class="sub">Ingresa $/h para costear</div>
+        </div>
+    </div>
+</div>
+
+<!-- Barra visual de las 8 horas laborables -->
+<div class="tr-card p-2 px-3 mb-3">
+    <div class="d-flex justify-content-between small fw-bold text-secondary mb-1">
+        <span>Distribución de Jornada (8 horas = 480 min)</span>
+        <span id="tr-desglose-mini">-</span>
+    </div>
+    <div class="progress" style="height:18px; border-radius:6px;">
+        <div class="progress-bar bg-success fw-bold" id="bar-prod" style="width:0%"></div>
+        <div class="progress-bar bg-warning text-dark fw-bold" id="bar-muerto" style="width:0%"></div>
+        <div class="progress-bar bg-light text-secondary border fw-bold" id="bar-nojust" style="width:100%">Sin registrar</div>
+    </div>
+</div>
+
+<!-- Formulario Dual: Labor Productiva / Tiempo Muerto (Cronómetro en vivo o Manual) -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="tr-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-tractor text-success me-1"></i> Registrar Labor Productiva en Bloque</h6>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="tr-modo-manual" onchange="toggleModoManual()">
+                    <label class="form-check-label small fw-semibold text-secondary" for="tr-modo-manual">Digitación manual (Inicio y Fin)</label>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-4">
+                    <label class="small fw-bold text-secondary">Zona</label>
+                    <select id="tr-zona" class="form-select form-select-sm" onchange="poblarBloquesTractor()">
+                        <option value="">Todas las Zonas</option>
+                        {% for z in zonas %}
+                        <option value="{{ z }}">{{ z }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="small fw-bold text-secondary">Bloque *</label>
+                    <select id="tr-bloque" class="form-select form-select-sm fw-bold"></select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="small fw-bold text-secondary">Tractorista</label>
+                    <input type="text" id="tr-operador" class="form-control form-control-sm" value="{{ usuario_nom }}">
+                </div>
+            </div>
+
+            <label class="small fw-bold text-secondary d-block mb-1">Tipo de Labor:</label>
+            <div class="d-flex flex-wrap gap-1 mb-2" id="tr-labores-wrap">
+                {% for l in labores %}
+                <button type="button" class="tr-btn-labor {% if loop.first %}active{% endif %}" data-code="{{ l.codigo }}" onclick="selLabor('{{ l.codigo }}', this)">
+                    {{ l.icono }} {{ l.label }}
+                </button>
+                {% endfor %}
+            </div>
+
+            <div class="row g-2 mb-2 d-none" id="tr-horas-manual-row">
+                <div class="col-6">
+                    <label class="small fw-bold text-secondary">Hora Ingreso *</label>
+                    <input type="time" id="tr-h-ini" class="form-control form-control-sm">
+                </div>
+                <div class="col-6">
+                    <label class="small fw-bold text-secondary">Hora Salida *</label>
+                    <input type="time" id="tr-h-fin" class="form-control form-control-sm">
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 align-items-center">
+                <input type="text" id="tr-obs" class="form-control form-control-sm" placeholder="Observaciones (opcional)...">
+                <button type="button" class="btn btn-success btn-sm fw-bold text-nowrap px-3" id="btn-accion-labor" onclick="ejecutarLaborProductiva()">
+                    <i class="fa-solid fa-play me-1"></i> Iniciar Labor + GPS
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="tr-card p-3 h-100 border-warning-subtle">
+            <h6 class="fw-bold text-dark mb-1"><i class="fa-solid fa-hourglass-half text-warning me-1"></i> Tiempos Muertos (Aperos / Traslados / Paradas)</h6>
+            <div class="small text-muted mb-2">Registra cuándo el tractor no está trabajando en bloque para auditar cuántas horas de las 8h se pierden.</div>
+
+            <div class="d-flex flex-wrap gap-1 mb-2" id="tr-muertos-wrap">
+                {% for m in motivos_muerto %}
+                <button type="button" class="tr-btn-muerto {% if loop.first %}active{% endif %}" data-code="{{ m.codigo }}" onclick="selMuerto('{{ m.codigo }}', this)">
+                    {{ m.icono }} {{ m.label }}
+                </button>
+                {% endfor %}
+            </div>
+
+            <div class="row g-2 mb-2 d-none" id="tr-muerto-manual-row">
+                <div class="col-6">
+                    <label class="small fw-bold text-secondary">Hora Inicio *</label>
+                    <input type="time" id="tr-m-ini" class="form-control form-control-sm">
+                </div>
+                <div class="col-6">
+                    <label class="small fw-bold text-secondary">Hora Fin *</label>
+                    <input type="time" id="tr-m-fin" class="form-control form-control-sm">
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 align-items-center">
+                <input type="text" id="tr-m-obs" class="form-control form-control-sm" placeholder="Detalle (ej. cambio a rastra, traslado a Z5)...">
+                <button type="button" class="btn btn-warning text-dark btn-sm fw-bold text-nowrap px-3" id="btn-accion-muerto" onclick="ejecutarTiempoMuerto()">
+                    <i class="fa-solid fa-pause me-1"></i> Iniciar Parada
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bitácora del Día -->
+<div class="tr-card p-3">
+    <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-list-check text-primary me-1"></i> Registro Cronológico de la Jornada</h6>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0" style="font-size:.8rem;">
+            <thead class="table-light">
+                <tr>
+                    <th>Tipo</th>
+                    <th>Labor / Motivo</th>
+                    <th>Bloque</th>
+                    <th>Inicio</th>
+                    <th>Salida</th>
+                    <th class="text-end">Duración</th>
+                    <th>Auditoría GPS (Inicio / Fin)</th>
+                    <th>Observaciones</th>
+                    <th style="width:45px;"></th>
+                </tr>
+            </thead>
+            <tbody id="tr-tbody"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const BLOQUES_POR_ZONA = {{ bloques_zona|tojson }};
+const LS_OFFLINE_QUEUE = 'florsani_tractor_offline_queue_v1';
+const LS_ACTIVE_LOCAL = 'florsani_tractor_active_local_v1';
+
+let laborSel = '{{ labores[0].codigo }}';
+let muertoSel = '{{ motivos_muerto[0].codigo }}';
+let eventoEnCursoId = null;
+let cronoStartMs = null;
+let cronoTimer = null;
+
+function mostrarEstadoRapido(txt, tipo = 'info') {
+    const el = document.getElementById('tr-status-msg');
+    if (!el) return;
+    el.className = `alert alert-${tipo} py-2 px-3 mb-3 small fw-semibold`;
+    el.textContent = txt;
+    el.classList.remove('d-none');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('d-none'), 6500);
+}
+
+function horaActualHHMM() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function iniciarCronometroVisual(fechaISO, horaHHMM) {
+    if (cronoTimer) clearInterval(cronoTimer);
+    if (!horaHHMM) {
+        cronoStartMs = null;
+        return;
+    }
+    const parts = String(horaHHMM).split(':');
+    const h = parseInt(parts[0] || '0', 10);
+    const m = parseInt(parts[1] || '0', 10);
+    const s = parseInt(parts[2] || '0', 10);
+    const baseDate = fechaISO ? new Date(fechaISO + 'T00:00:00') : new Date();
+    baseDate.setHours(h, m, s, 0);
+    cronoStartMs = baseDate.getTime();
+
+    const tick = () => {
+        if (!cronoStartMs) return;
+        const diffSec = Math.max(0, Math.floor((Date.now() - cronoStartMs) / 1000));
+        const hh = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+        const ss = String(diffSec % 60).padStart(2, '0');
+        const el = document.getElementById('cur-cronometro');
+        if (el) el.textContent = `${hh}:${mm}:${ss}`;
+    };
+    tick();
+    cronoTimer = setInterval(tick, 1000);
+}
+
+function detenerCronometroVisual() {
+    if (cronoTimer) clearInterval(cronoTimer);
+    cronoTimer = null;
+    cronoStartMs = null;
+}
+
+function getColaOffline() {
+    try { return JSON.parse(localStorage.getItem(LS_OFFLINE_QUEUE) || '[]'); } catch { return []; }
+}
+function saveColaOffline(arr) {
+    localStorage.setItem(LS_OFFLINE_QUEUE, JSON.stringify(arr || []));
+    renderBarraOffline();
+}
+function renderBarraOffline() {
+    const q = getColaOffline();
+    const actLoc = JSON.parse(localStorage.getItem(LS_ACTIVE_LOCAL) || 'null');
+    const bar = document.getElementById('tr-offline-bar');
+    if (!bar) return;
+    if (q.length > 0 || !navigator.onLine) {
+        bar.classList.remove('d-none');
+        document.getElementById('tr-offline-msg').textContent = !navigator.onLine
+            ? `Modo sin internet: ${q.length} registro(s) guardados localmente en este dispositivo.${actLoc ? ' Cronómetro activo sin pérdida.' : ''}`
+            : `Tienes ${q.length} registro(s) pendientes guardados sin conexión listos para sincronizar.`;
+    } else {
+        bar.classList.add('d-none');
+    }
+}
+
+function limpiarColaOffline() {
+    if (!confirm('¿Descartar los registros pendientes guardados localmente en este navegador?')) return;
+    localStorage.removeItem(LS_OFFLINE_QUEUE);
+    localStorage.removeItem(LS_ACTIVE_LOCAL);
+    detenerCronometroVisual();
+    document.getElementById('tr-banner-curso')?.classList.add('d-none');
+    renderBarraOffline();
+    mostrarEstadoRapido('🗑️ Cola local limpiada.', 'info');
+}
+
+async function sincronizarColaOffline() {
+    const q = getColaOffline();
+    if (!q.length) return renderBarraOffline();
+    const restantes = [];
+    let okCount = 0;
+    let descartados = 0;
+    for (const item of q) {
+        try {
+            const resp = await fetch(item.url, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(item.payload)
+            });
+            const j = await resp.json().catch(() => ({}));
+            if (resp.ok && j.ok) {
+                okCount++;
+            } else if (resp.status >= 400 && resp.status < 500) {
+                // Registro inválido de una prueba anterior (ej. inicio == fin) -> no atascar la cola
+                descartados++;
+            } else {
+                restantes.push(item);
+            }
+        } catch {
+            restantes.push(item);
+        }
+    }
+    saveColaOffline(restantes);
+    if (okCount > 0 || descartados > 0) {
+        const msg = okCount > 0
+            ? `✅ Sincronizados ${okCount} registro(s).` + (descartados ? ` (${descartados} inválido descartado)` : '')
+            : `ℹ️ Se limpiaron ${descartados} registro(s) inválidos de pruebas anteriores.`;
+        mostrarEstadoRapido(msg, okCount > 0 ? 'success' : 'info');
+        await cargarResumenTractor();
+    }
+}
+
+function poblarBloquesTractor() {
+    const z = document.getElementById('tr-zona').value;
+    const sel = document.getElementById('tr-bloque');
+    sel.innerHTML = '<option value="">-- Bloque --</option>';
+    const list = [];
+    if (z && BLOQUES_POR_ZONA[z]) {
+        BLOQUES_POR_ZONA[z].forEach(b => list.push({ z, b }));
+    } else {
+        Object.keys(BLOQUES_POR_ZONA).sort().forEach(zn => {
+            BLOQUES_POR_ZONA[zn].forEach(b => list.push({ z: zn, b }));
+        });
+    }
+    list.forEach(it => {
+        const opt = new Option(`${it.b} (${it.z})`, it.b);
+        opt.dataset.zona = it.z;
+        sel.add(opt);
+    });
+}
+
+function selLabor(code, el) {
+    laborSel = code;
+    document.querySelectorAll('#tr-labores-wrap .tr-btn-labor').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+}
+
+function selMuerto(code, el) {
+    muertoSel = code;
+    document.querySelectorAll('#tr-muertos-wrap .tr-btn-muerto').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+}
+
+function toggleModoManual() {
+    const manual = document.getElementById('tr-modo-manual').checked;
+    document.getElementById('tr-horas-manual-row').classList.toggle('d-none', !manual);
+    document.getElementById('tr-muerto-manual-row').classList.toggle('d-none', !manual);
+    document.getElementById('btn-accion-labor').innerHTML = manual
+        ? '<i class="fa-solid fa-floppy-disk me-1"></i> Guardar Labor'
+        : '<i class="fa-solid fa-play me-1"></i> Iniciar Labor + GPS';
+    document.getElementById('btn-accion-muerto').innerHTML = manual
+        ? '<i class="fa-solid fa-floppy-disk me-1"></i> Guardar Parada'
+        : '<i class="fa-solid fa-pause me-1"></i> Iniciar Parada';
+}
+
+function capturarSelloGPS() {
+    return new Promise(resolve => {
+        if (!navigator.geolocation) return resolve({ _gps_note: 'Sin chip GPS en este dispositivo' });
+        let done = false;
+        const finish = (obj) => { if (!done) { done = true; resolve(obj); } };
+        const guard = setTimeout(() => finish({ _gps_note: 'GPS sin respuesta (en PC es normal; en celular usa chip GPS)' }), 3200);
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                clearTimeout(guard);
+                finish({
+                    gps_lat: pos.coords.latitude,
+                    gps_lng: pos.coords.longitude,
+                    gps_acc: Math.round(pos.coords.accuracy || 0),
+                    _gps_note: `GPS capturado (±${Math.round(pos.coords.accuracy || 0)}m)`
+                });
+            },
+            err => {
+                clearTimeout(guard);
+                finish({ _gps_note: `Sin GPS (${err.message || 'permiso/señal'})` });
+            },
+            { enableHighAccuracy: true, timeout: 3000, maximumAge: 15000 }
+        );
+    });
+}
+
+async function enviarEventoConRespaldoOffline(url, payload, esInicioEnVivo) {
+    let resp;
+    try {
+        resp = await fetch(url, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+    } catch (netErr) {
+        // Sin internet real en la finca -> guardar en localStorage para sincronizar apenas vuelva señal
+        if (esInicioEnVivo) {
+            localStorage.setItem(LS_ACTIVE_LOCAL, JSON.stringify({ ...payload, hora_inicio: payload.hora_inicio || horaActualHHMM() }));
+            renderBannerLocalOffline();
+            mostrarEstadoRapido('📡 Sin internet: cronómetro iniciado localmente (no se pierde al bloquear la pantalla).', 'warning');
+        } else {
+            const q = getColaOffline();
+            q.push({ url, payload });
+            saveColaOffline(q);
+            mostrarEstadoRapido('📡 Sin internet: guardado en cola offline del celular; se sincronizará al recuperar señal.', 'warning');
+        }
+        renderBarraOffline();
+        return true;
+    }
+
+    let res = {};
+    try { res = await resp.json(); } catch { res = { ok: false, error: `Error del servidor (HTTP ${resp.status})` }; }
+    if (!resp.ok || !res.ok) {
+        mostrarEstadoRapido('⚠️ ' + (res.error || `Error del servidor (HTTP ${resp.status})`), 'danger');
+        return false;
+    }
+    localStorage.removeItem(LS_ACTIVE_LOCAL);
+    mostrarEstadoRapido(`✅ Registrado (${payload.labor}${payload.bloque ? ' · Blq ' + payload.bloque : ''}) · ${payload._gps_note || 'OK'}.`, 'success');
+    await cargarResumenTractor();
+    return true;
+}
+
+function renderBannerLocalOffline() {
+    const actLoc = JSON.parse(localStorage.getItem(LS_ACTIVE_LOCAL) || 'null');
+    if (!actLoc) return;
+    const ban = document.getElementById('tr-banner-curso');
+    ban.classList.remove('d-none');
+    eventoEnCursoId = 'LOCAL_OFFLINE';
+    document.getElementById('cur-titulo').textContent = `📡 [OFFLINE] ${actLoc.labor}${actLoc.bloque ? ' · Bloque ' + actLoc.bloque : ''}`;
+    document.getElementById('cur-hora').textContent = actLoc.hora_inicio;
+    document.getElementById('cur-gps').innerHTML = actLoc.gps_lat ? '<span class="badge bg-info">📍 GPS guardado</span>' : '<span class="badge bg-secondary">Sin GPS</span>';
+    iniciarCronometroVisual(actLoc.fecha, actLoc.hora_inicio);
+}
+
+async function ejecutarLaborProductiva() {
+    const manual = document.getElementById('tr-modo-manual').checked;
+    const blqSel = document.getElementById('tr-bloque');
+    const bloque = blqSel.value;
+    if (!bloque) {
+        mostrarEstadoRapido('⚠️ Primero selecciona el bloque donde trabaja el tractor.', 'warning');
+        blqSel.focus();
+        return;
+    }
+    const btn = document.getElementById('btn-accion-labor');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Capturando GPS...';
+    try {
+        const zona = blqSel.selectedOptions[0]?.dataset?.zona || document.getElementById('tr-zona').value;
+        const gps = await capturarSelloGPS();
+        const payload = {
+            fecha: document.getElementById('tr-fecha').value,
+            categoria: 'LABOR_PRODUCTIVA',
+            labor: laborSel,
+            zona, bloque,
+            hora_inicio: manual ? document.getElementById('tr-h-ini').value : horaActualHHMM(),
+            tractorista_nombre: document.getElementById('tr-operador').value,
+            costo_hora: document.getElementById('tr-costo-hora').value,
+            observaciones: document.getElementById('tr-obs').value,
+            ...gps
+        };
+        const url = manual ? '/logistica-transporte/api/tractor/registrar-manual' : '/logistica-transporte/api/tractor/iniciar';
+        if (manual) payload.hora_fin = document.getElementById('tr-h-fin').value;
+        const ok = await enviarEventoConRespaldoOffline(url, payload, !manual);
+        if (ok) document.getElementById('tr-obs').value = '';
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+}
+
+async function ejecutarTiempoMuerto() {
+    const manual = document.getElementById('tr-modo-manual').checked;
+    const btn = document.getElementById('btn-accion-muerto');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Registrando...';
+    try {
+        const gps = await capturarSelloGPS();
+        const payload = {
+            fecha: document.getElementById('tr-fecha').value,
+            categoria: 'TIEMPO_MUERTO',
+            labor: muertoSel,
+            zona: document.getElementById('tr-zona').value,
+            bloque: null,
+            hora_inicio: manual ? document.getElementById('tr-m-ini').value : horaActualHHMM(),
+            tractorista_nombre: document.getElementById('tr-operador').value,
+            costo_hora: document.getElementById('tr-costo-hora').value,
+            observaciones: document.getElementById('tr-m-obs').value,
+            ...gps
+        };
+        const url = manual ? '/logistica-transporte/api/tractor/registrar-manual' : '/logistica-transporte/api/tractor/iniciar';
+        if (manual) payload.hora_fin = document.getElementById('tr-m-fin').value;
+        const ok = await enviarEventoConRespaldoOffline(url, payload, !manual);
+        if (ok) document.getElementById('tr-m-obs').value = '';
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+}
+
+async function finalizarEventoEnCurso() {
+    if (!eventoEnCursoId) return;
+    const btn = document.getElementById('btn-finalizar-curso');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Sellando salida...';
+    try {
+        const gps = await capturarSelloGPS();
+        const hFin = horaActualHHMM();
+        if (eventoEnCursoId === 'LOCAL_OFFLINE') {
+            const actLoc = JSON.parse(localStorage.getItem(LS_ACTIVE_LOCAL) || 'null');
+            if (actLoc) {
+                const payload = { ...actLoc, hora_fin: hFin };
+                localStorage.removeItem(LS_ACTIVE_LOCAL);
+                detenerCronometroVisual();
+                document.getElementById('tr-banner-curso').classList.add('d-none');
+                await enviarEventoConRespaldoOffline('/logistica-transporte/api/tractor/registrar-manual', payload, false);
+            }
+            return;
+        }
+        try {
+            const resp = await fetch(`/logistica-transporte/api/tractor/${eventoEnCursoId}/finalizar`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hora_fin: hFin, ...gps })
+            });
+            const res = await resp.json();
+            if (!resp.ok || !res.ok) {
+                mostrarEstadoRapido('⚠️ ' + (res.error || 'No se pudo finalizar'), 'danger');
+                return;
+            }
+            detenerCronometroVisual();
+            mostrarEstadoRapido(`✅ Labor finalizada a las ${hFin} · ${gps._gps_note || 'OK'}.`, 'success');
+            await cargarResumenTractor();
+        } catch {
+            const q = getColaOffline();
+            q.push({ url: `/logistica-transporte/api/tractor/${eventoEnCursoId}/finalizar`, payload: { hora_fin: hFin, ...gps } });
+            saveColaOffline(q);
+            detenerCronometroVisual();
+            document.getElementById('tr-banner-curso').classList.add('d-none');
+            mostrarEstadoRapido(`📡 Sin internet: salida sellada localmente (${hFin}); se sincronizará al volver la señal.`, 'warning');
+        }
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-stop me-1"></i> Finalizar y Sellar GPS';
+    }
+}
+
+async function eliminarEvento(id) {
+    if (!confirm('¿Eliminar este registro de tractor?')) return;
+    await fetch(`/logistica-transporte/api/tractor/${id}`, { method: 'DELETE' });
+    await cargarResumenTractor();
+}
+
+function badgeGPS(est, blq, dist) {
+    if (est === 'EN_BLOQUE') return `<span class="badge bg-success-subtle text-success border border-success">✅ En Blq ${blq || ''}</span>`;
+    if (est === 'FUERA_BLOQUE') return `<span class="badge bg-danger-subtle text-danger border border-danger">⚠️ Fuera (${blq ? 'GPS:'+blq+' ' : ''}${dist!=null?dist+'m':''})</span>`;
+    if (est === 'GPS_CAPTURADO') return `<span class="badge bg-info-subtle text-info border border-info">📍 ${blq ? 'Cerca '+blq : 'GPS OK'}</span>`;
+    return `<span class="badge bg-light text-muted border">Sin GPS</span>`;
+}
+
+async function cargarResumenTractor() {
+    renderBarraOffline();
+    const fecha = document.getElementById('tr-fecha').value;
+    document.getElementById('btn-export-tractor').href = `/logistica-transporte/tractor/exportar.xlsx?fecha=${encodeURIComponent(fecha)}`;
+    let res;
+    try {
+        res = await fetch(`/logistica-transporte/api/tractor/resumen?fecha=${encodeURIComponent(fecha)}`).then(r => r.json());
+    } catch {
+        renderBannerLocalOffline();
+        return;
+    }
+    if (!res.ok) return;
+
+    const k = res.kpis;
+    document.getElementById('kpi-prod-h').textContent = `${k.horas_productivo.toFixed(2)} h`;
+    document.getElementById('kpi-prod-sub').textContent = `${k.min_productivo} min (${k.pct_productivo}% de 8h)`;
+    document.getElementById('kpi-muerto-h').textContent = `${k.horas_muerto.toFixed(2)} h`;
+    document.getElementById('kpi-muerto-sub').textContent = `${k.min_muerto} min (${k.pct_muerto}% de 8h)`;
+    document.getElementById('kpi-nojust-h').textContent = `${k.horas_no_justificado.toFixed(2)} h`;
+    document.getElementById('kpi-nojust-sub').textContent = `${k.min_no_justificado} min (${k.pct_no_justificado}% de 8h)`;
+    document.getElementById('kpi-costo').textContent = `$${k.costo_productivo.toFixed(2)} / $${k.costo_muerto.toFixed(2)}`;
+
+    const barP = Math.min(100, k.pct_productivo);
+    const barM = Math.min(100 - barP, k.pct_muerto);
+    const barN = Math.max(0, 100 - barP - barM);
+    document.getElementById('bar-prod').style.width = `${barP}%`;
+    document.getElementById('bar-prod').textContent = barP >= 10 ? `Prod ${barP}%` : '';
+    document.getElementById('bar-muerto').style.width = `${barM}%`;
+    document.getElementById('bar-muerto').textContent = barM >= 10 ? `Muerto ${barM}%` : '';
+    document.getElementById('bar-nojust').style.width = `${barN}%`;
+    document.getElementById('bar-nojust').textContent = barN >= 12 ? `Sin reg. ${barN.toFixed(0)}%` : '';
+
+    const partesM = Object.entries(k.por_muerto || {}).map(([m, mn]) => `${m}: ${mn}m`);
+    document.getElementById('tr-desglose-mini').textContent = partesM.length ? `Tiempos muertos → ${partesM.join(' · ')}` : 'Sin tiempos muertos registrados';
+
+    // Banner evento en curso con cronómetro en vivo
+    const ban = document.getElementById('tr-banner-curso');
+    if (res.en_curso) {
+        eventoEnCursoId = res.en_curso.id;
+        ban.classList.remove('d-none');
+        document.getElementById('cur-titulo').textContent = `${res.en_curso.labor_icono} ${res.en_curso.labor_label}${res.en_curso.bloque ? ' · Bloque ' + res.en_curso.bloque : ''}`;
+        document.getElementById('cur-hora').textContent = res.en_curso.hora_inicio;
+        document.getElementById('cur-gps').innerHTML = badgeGPS(res.en_curso.gps_ini_estado, res.en_curso.gps_ini_bloque, res.en_curso.gps_ini_dist_m);
+        iniciarCronometroVisual(res.en_curso.fecha, res.en_curso.hora_inicio);
+    } else if (localStorage.getItem(LS_ACTIVE_LOCAL)) {
+        renderBannerLocalOffline();
+    } else {
+        eventoEnCursoId = null;
+        detenerCronometroVisual();
+        ban.classList.add('d-none');
+    }
+
+    const tbody = document.getElementById('tr-tbody');
+    if (!res.eventos.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No hay eventos registrados para esta fecha.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = res.eventos.map(e => {
+        const esProd = e.categoria === 'LABOR_PRODUCTIVA';
+        const catB = esProd ? '<span class="badge bg-success">Productivo</span>' : '<span class="badge bg-warning text-dark">T. Muerto</span>';
+        return `<tr>
+            <td>${catB}</td>
+            <td class="fw-bold">${e.labor_icono} ${e.labor_label}</td>
+            <td class="fw-bold text-primary">${e.bloque || '-'} <span class="small text-muted fw-normal">${e.zona || ''}</span></td>
+            <td class="font-monospace">${e.hora_inicio}</td>
+            <td class="font-monospace">${e.en_curso ? '<span class="badge bg-primary">EN CURSO</span>' : e.hora_fin}</td>
+            <td class="text-end fw-bold font-monospace">${e.en_curso ? '-' : `${e.duracion_min} min (${e.duracion_horas}h)`}</td>
+            <td>${badgeGPS(e.gps_ini_estado, e.gps_ini_bloque, e.gps_ini_dist_m)} ${e.hora_fin ? '→ ' + badgeGPS(e.gps_fin_estado, e.gps_fin_bloque, e.gps_fin_dist_m) : ''}</td>
+            <td class="small text-muted">${e.observaciones || ''}</td>
+            <td><button class="btn btn-link btn-sm text-danger p-0" onclick="eliminarEvento(${e.id})" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button></td>
+        </tr>`;
+    }).join('');
+}
+
+window.addEventListener('online', () => { renderBarraOffline(); sincronizarColaOffline(); });
+window.addEventListener('offline', () => renderBarraOffline());
+document.addEventListener('visibilitychange', () => {
+    // Al desbloquear la pantalla del teléfono, recalcula el cronómetro al segundo exacto
+    if (!document.hidden && cronoStartMs) {
+        const el = document.getElementById('cur-cronometro');
+        const diffSec = Math.max(0, Math.floor((Date.now() - cronoStartMs) / 1000));
+        if (el) el.textContent = `${String(Math.floor(diffSec/3600)).padStart(2,'0')}:${String(Math.floor((diffSec%3600)/60)).padStart(2,'0')}:${String(diffSec%60).padStart(2,'0')}`;
+    }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    poblarBloquesTractor();
+    cargarResumenTractor();
+    sincronizarColaOffline();
+});
+</script>
+{% endblock %}

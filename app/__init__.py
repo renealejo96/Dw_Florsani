@@ -708,6 +708,7 @@ def create_app(config_class=Config):
     from app.modules.suelo_riego import suelo_riego_bp
     from app.modules.estacion_meteorologica import estacion_meteorologica_bp
     from app.modules.logistica_transporte import logistica_transporte_bp
+    from app.modules.luces import luces_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(cosechas_bp, url_prefix='/cosechas')
@@ -717,6 +718,7 @@ def create_app(config_class=Config):
     app.register_blueprint(suelo_riego_bp, url_prefix='/suelo-riego')
     app.register_blueprint(estacion_meteorologica_bp, url_prefix='/estacion-meteorologica')
     app.register_blueprint(logistica_transporte_bp, url_prefix='/logistica-transporte')
+    app.register_blueprint(luces_bp, url_prefix='/luces')
     app.register_blueprint(tpsr_bp, url_prefix='/tpsr')
     app.register_blueprint(orden_compra_bp, url_prefix='/orden-compra')
     app.register_blueprint(fumigacion_bp, url_prefix='/fumigacion')
@@ -777,6 +779,7 @@ def create_app(config_class=Config):
             if request.endpoint.startswith('static') or request.endpoint in [
                 'auth.login', 'auth.logout', 'auth.api_quick_login',
                 'fenogramas.api_ping', 'service_worker_file',
+                'logistica_transporte.api_tractor_gps_ping',
                 'cosechas.api_cosechas_datos_semanales', 'cosechas.api_areas_resumen',
                 'alias_api_datos_semanales', 'alias_api_areas_resumen'
             ]:

@@ -333,11 +333,14 @@
                 {% endif %}
 
                 <!-- 12. Logística y Transporte -->
-                {% if current_user.has_permission('logistica_transporte') or current_user.role == 'ADMIN' %}
+                {% set puede_log_full = current_user.has_permission('logistica_transporte') or current_user.role == 'ADMIN' %}
+                {% set puede_tractor_op = puede_log_full or current_user.has_permission('control_tractor') %}
+                {% if puede_tractor_op %}
                 <div class="sidebar-module-heading">
                     <span class="module-num-badge">12</span>
                     <span class="module-title">Logística y Transporte</span>
                 </div>
+                {% if puede_log_full %}
                 <a href="{{ url_for('logistica_transporte.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/logistica-transporte/' or request.path == '/logistica-transporte' %}active-nav{% endif %}">
                     <i class="fa-solid fa-tractor me-2 text-success"></i> Registradora de Viajes
                 </a>
@@ -348,11 +351,47 @@
                     <i class="fa-solid fa-book-open me-2 text-warning"></i> Bitácora de Viajes
                 </a>
                 {% endif %}
+                <a href="{{ url_for('logistica_transporte.tractor_control') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/logistica-transporte/tractor' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-stopwatch me-2 text-primary"></i> Control de Tractor
+                </a>
+                {% if puede_log_full %}
+                <a href="{{ url_for('logistica_transporte.tractor_mapa') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/logistica-transporte/tractor/mapa' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-map-location-dot me-2 text-success"></i> Mapa Satelital Tractor
+                </a>
+                {% endif %}
+                {% endif %}
 
-                <!-- 13. Administración -->
-                {% if current_user.role == 'ADMIN' %}
+                <!-- 13. Control de Luces (Fotoperíodo) -->
+                {% set luces_admin = current_user.role in ['ADMIN', 'AGRONOMO'] or current_user.has_permission('luces') %}
+                {% set luces_ver_op = luces_admin or current_user.has_permission('luces_ronda') or current_user.has_permission('fenogramas') %}
+                {% set luces_ver_dash = luces_admin or current_user.has_permission('luces_dashboard') %}
+                {% set luces_ver_cfg = luces_admin or current_user.has_permission('luces_config') %}
+                {% if luces_ver_op or luces_ver_dash or luces_ver_cfg %}
                 <div class="sidebar-module-heading">
                     <span class="module-num-badge">13</span>
+                    <span class="module-title">Control de Luces</span>
+                </div>
+                {% if luces_ver_op %}
+                <a href="{{ url_for('luces.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/luces/' or request.path == '/luces' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-lightbulb me-2 text-warning"></i> Ronda Nocturna y Ciclos
+                </a>
+                {% endif %}
+                {% if luces_ver_dash %}
+                <a href="{{ url_for('luces.dashboard_view') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/luces/dashboard' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard de Luces
+                </a>
+                {% endif %}
+                {% if luces_ver_cfg %}
+                <a href="{{ url_for('luces.config_view') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/luces/config' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-sliders me-2 text-secondary"></i> Parámetros y Alturas
+                </a>
+                {% endif %}
+                {% endif %}
+
+                <!-- 14. Administración -->
+                {% if current_user.role == 'ADMIN' %}
+                <div class="sidebar-module-heading">
+                    <span class="module-num-badge">14</span>
                     <span class="module-title">Administración</span>
                 </div>
                 <a href="{{ url_for('auth.usuarios') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'usuarios' in request.path %}active-nav{% endif %}">

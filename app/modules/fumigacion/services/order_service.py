@@ -1,11 +1,38 @@
 import io
 import datetime
 import pandas as pd
+from sqlalchemy import text
 from app.extensions import db
 from app.shared.models import FumigationOrder, FumigationOrderDetail, FumigationOrderProductSummary, RotationRound, Rotation
 from app.modules.fumigacion.services.calculation_engine import CalculationEngine
 from app.shared.audit import record_audit
 from app.shared.utils import is_integer_unit, round_product_amount
+
+_REAL_AGE_SCHEMA_CHECKED = False
+
+
+def _asegurar_real_age_varchar():
+    """
+    Garantiza que `fumigation_order_details.real_age` sea VARCHAR(255) en PostgreSQL
+    para aceptar rangos de edades consolidados como '13-20' sin error InvalidTextRepresentation.
+    """
+    global _REAL_AGE_SCHEMA_CHECKED
+    if _REAL_AGE_SCHEMA_CHECKED:
+        return
+    try:
+        res = db.session.execute(text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name = 'fumigation_order_details' AND column_name = 'real_age'"
+        )).fetchone()
+        if res and str(res[0] or '').lower() in ('integer', 'smallint', 'bigint', 'numeric'):
+            db.session.execute(text(
+                "ALTER TABLE fumigation_order_details "
+                "ALTER COLUMN real_age TYPE VARCHAR(255) USING real_age::varchar"
+            ))
+            db.session.commit()
+        _REAL_AGE_SCHEMA_CHECKED = True
+    except Exception:
+        db.session.rollback()
 
 class OrderService:
 
@@ -37,6 +64,7 @@ class OrderService:
         """
         Generates and freezes an immutable order snapshot with all specific columns and operator assignments.
         """
+        _asegurar_real_age_varchar()
         round_obj = RotationRound.query.get_or_404(round_id)
         rotation = round_obj.rotation
 
@@ -94,7 +122,7 @@ class OrderService:
                     crop_name=seg['crop_name'],
                     variety_specific=seg['variety'],
                     phenological_stage=seg['phenological_stage'],
-                    real_age=seg['real_age'],
+                    real_age=str(seg['real_age']) if seg.get('real_age') is not None else '0',
                     standard_beds=seg['standard_beds'],
                     bed_range=seg['bed_range'],
                     bed_count=seg['bed_count'],
@@ -277,7 +305,7 @@ class OrderService:
                 crop_name=app.crop_name or 'N/A',
                 variety_specific=app.crop_name or 'N/A',
                 phenological_stage='EXTRA',
-                real_age=0,
+                real_age='0',
                 standard_beds=app.standard_beds,
                 bed_range=bed_range,
                 bed_count=bed_count,

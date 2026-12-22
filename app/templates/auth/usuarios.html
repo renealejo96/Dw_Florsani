@@ -460,7 +460,44 @@
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="logistica_transporte" id="perm_c_log">
                                 <label class="form-check-label small" for="perm_c_log">
-                                    <strong>Logística y Transporte (Carretas / Tractorista)</strong> (Registradora de viajes en m³ y bitácora de desechos)
+                                    <strong>Logística y Transporte Completo</strong> (Viajes, Dashboard, Bitácora, Control y Mapa Satelital Tractor)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm mt-1">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="control_tractor" id="perm_c_tractor">
+                                <label class="form-check-label small" for="perm_c_tractor">
+                                    <strong>Solo Control de Tractor (Operario)</strong> (Únicamente registro de horas y tiempos muertos, sin viajes ni mapa satelital)
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Group 13: Control de Luces -->
+                        <div class="p-2 border rounded bg-white border-warning-subtle shadow-xs">
+                            <div class="small fw-bold text-warning-emphasis mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 13. Control de Luces (Fotoperíodo)
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="luces_ronda" id="perm_c_luz_op">
+                                <label class="form-check-label small" for="perm_c_luz_op">
+                                    <strong>Ronda Nocturna y Ciclos (Operario)</strong> (Solo registro nocturno e ingresos/salidas, sin dashboard ni parámetros)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm mt-1">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="luces_dashboard" id="perm_c_luz_dash">
+                                <label class="form-check-label small" for="perm_c_luz_dash">
+                                    <strong>Dashboard &amp; Trazabilidad de Luces</strong> (Bloques críticos, historial y reportes)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm mt-1">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="luces_config" id="perm_c_luz_cfg">
+                                <label class="form-check-label small" for="perm_c_luz_cfg">
+                                    <strong>Parámetros &amp; Alturas de Luces</strong> (Configuración de reglas y alturas por variedad)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm mt-1">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="luces" id="perm_c_luz_all">
+                                <label class="form-check-label small" for="perm_c_luz_all">
+                                    <strong>Control de Luces Completo</strong> (Acceso total a los 3 apartados de luces)
                                 </label>
                             </div>
                         </div>
@@ -632,7 +669,17 @@
                                             {% elif p == 'estacion_meteorologica' %}
                                                 <span class="badge bg-info-subtle text-dark border border-info" title="Estación Meteorológica"><i class="fa-solid fa-cloud-sun-rain me-1"></i>Estación Clima</span>
                                             {% elif p == 'logistica_transporte' %}
-                                                <span class="badge bg-success-subtle text-success border border-success" title="Logística y Transporte"><i class="fa-solid fa-tractor me-1"></i>Logística</span>
+                                                <span class="badge bg-success-subtle text-success border border-success" title="Logística y Transporte Completo"><i class="fa-solid fa-tractor me-1"></i>Logística</span>
+                                            {% elif p == 'control_tractor' %}
+                                                <span class="badge bg-primary-subtle text-primary border border-primary" title="Solo Control de Tractor (Operario)"><i class="fa-solid fa-stopwatch me-1"></i>Solo Tractor</span>
+                                            {% elif p == 'luces' %}
+                                                <span class="badge bg-warning-subtle text-dark border border-warning" title="Control de Luces Completo"><i class="fa-solid fa-lightbulb me-1"></i>Luces Full</span>
+                                            {% elif p == 'luces_ronda' %}
+                                                <span class="badge bg-warning-subtle text-dark border" title="Luces: Solo Ronda Nocturna (Operario)"><i class="fa-solid fa-moon me-1"></i>Luces Ronda</span>
+                                            {% elif p == 'luces_dashboard' %}
+                                                <span class="badge bg-info-subtle text-dark border border-info" title="Luces: Dashboard y Trazabilidad"><i class="fa-solid fa-chart-line me-1"></i>Luces Dash</span>
+                                            {% elif p == 'luces_config' %}
+                                                <span class="badge bg-secondary-subtle text-dark border" title="Luces: Parámetros y Alturas"><i class="fa-solid fa-sliders me-1"></i>Luces Config</span>
                                             {% else %}
                                                 <span class="badge bg-light text-dark border">{{ p }}</span>
                                             {% endif %}
@@ -1046,7 +1093,46 @@
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="logistica_transporte" id="pe_log_{{ u.id }}" {% if 'logistica_transporte' in u.permissions %}checked{% endif %}>
                                                                 <label class="form-check-label small" for="pe_log_{{ u.id }}">
-                                                                    <strong>Logística y Transporte (Carretas)</strong> (Registradora de viajes y bitácora)
+                                                                    <strong>Logística y Transporte Completo</strong> (Viajes, Dashboard, Bitácora y Mapa Tractor)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm mt-1">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="control_tractor" id="pe_tractor_{{ u.id }}" {% if 'control_tractor' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_tractor_{{ u.id }}">
+                                                                    <strong>Solo Control de Tractor (Operario)</strong> (Sin viajes ni mapa satelital)
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Group 13: Control de Luces -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-warning-subtle">
+                                                            <div class="small fw-bold text-warning-emphasis mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 13. Control de Luces
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces_ronda" id="pe_luz_op_{{ u.id }}" {% if 'luces_ronda' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_luz_op_{{ u.id }}">
+                                                                    <strong>Ronda Nocturna y Ciclos (Operario)</strong>
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm mt-1">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces_dashboard" id="pe_luz_dash_{{ u.id }}" {% if 'luces_dashboard' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_luz_dash_{{ u.id }}">
+                                                                    <strong>Dashboard &amp; Trazabilidad de Luces</strong>
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm mt-1">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces_config" id="pe_luz_cfg_{{ u.id }}" {% if 'luces_config' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_luz_cfg_{{ u.id }}">
+                                                                    <strong>Parámetros &amp; Alturas de Luces</strong>
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm mt-1">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces" id="pe_luz_all_{{ u.id }}" {% if 'luces' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_luz_all_{{ u.id }}">
+                                                                    <strong>Control de Luces Completo</strong>
                                                                 </label>
                                                             </div>
                                                         </div>

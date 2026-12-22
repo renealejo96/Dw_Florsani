@@ -38,6 +38,8 @@ def resolver_ruta_inicio_usuario(user) -> str:
         return url_for('dashboard')
 
     role = (user.role or '').upper()
+    if user.has_permission('control_tractor') and not user.has_permission('logistica_transporte'):
+        return url_for('logistica_transporte.tractor_control')
     if role == 'TRACTORISTA' or user.has_permission('logistica_transporte'):
         return url_for('logistica_transporte.index')
     if user.has_permission('conductividades'):
@@ -103,6 +105,11 @@ def resolver_ruta_erp_con_menu(user, excluir_perms=None) -> str:
         ('riegos', 'suelo_riego.riegos'),
         ('analisis_satelital', 'suelo_riego.analisis_satelital'),
         ('logistica_transporte', 'logistica_transporte.index'),
+        ('control_tractor', 'logistica_transporte.tractor_control'),
+        ('luces_ronda', 'luces.index'),
+        ('luces', 'luces.index'),
+        ('luces_dashboard', 'luces.dashboard_view'),
+        ('luces_config', 'luces.config_view'),
         ('tpsr', 'tpsr.registro'),
         ('estado_cultivo', 'estado_cultivo.index'),
         ('fumigacion', 'fumigacion.rotaciones_index'),
@@ -307,22 +314,40 @@ def construir_menu_erp_usuario(user) -> list[dict]:
             grupos.append({'num': '11', 'titulo': 'Estación Meteorológica', 'items': items})
 
     # 12. Logística y Transporte
-    if _can('logistica_transporte'):
-        items = [
-            {'label': 'Registradora de Viajes', 'icon': '🚜', 'url': _safe_url('logistica_transporte.index')},
-            {'label': 'Dashboard de Viajes', 'icon': '📈', 'url': _safe_url('logistica_transporte.bitacora', vista='dashboard')},
-            {'label': 'Bitácora de Viajes', 'icon': '📘', 'url': _safe_url('logistica_transporte.bitacora', vista='bitacora')},
-        ]
+    if _can('logistica_transporte', 'control_tractor'):
+        items = []
+        if _can('logistica_transporte'):
+            items.extend([
+                {'label': 'Registradora de Viajes', 'icon': '🚜', 'url': _safe_url('logistica_transporte.index')},
+                {'label': 'Dashboard de Viajes', 'icon': '📈', 'url': _safe_url('logistica_transporte.bitacora', vista='dashboard')},
+                {'label': 'Bitácora de Viajes', 'icon': '📘', 'url': _safe_url('logistica_transporte.bitacora', vista='bitacora')},
+            ])
+        items.append({'label': 'Control de Tractor', 'icon': '⏱️', 'url': _safe_url('logistica_transporte.tractor_control')})
+        if _can('logistica_transporte'):
+            items.append({'label': 'Mapa Satelital Tractor', 'icon': '🗺️', 'url': _safe_url('logistica_transporte.tractor_mapa')})
         items = [i for i in items if i['url']]
         if items:
             grupos.append({'num': '12', 'titulo': 'Logística y Transporte', 'items': items})
 
-    # 13. Administración
+    # 13. Control de Luces (Fotoperíodo)
+    luz_full = es_admin or user.role == 'AGRONOMO' or _can('luces')
+    luz_items = []
+    if luz_full or _can('luces_ronda', 'fenogramas'):
+        luz_items.append({'label': 'Ronda Nocturna y Ciclos', 'icon': '💡', 'url': _safe_url('luces.index')})
+    if luz_full or _can('luces_dashboard'):
+        luz_items.append({'label': 'Dashboard de Luces', 'icon': '📊', 'url': _safe_url('luces.dashboard_view')})
+    if luz_full or _can('luces_config'):
+        luz_items.append({'label': 'Parámetros y Alturas', 'icon': '⚙️', 'url': _safe_url('luces.config_view')})
+    luz_items = [i for i in luz_items if i['url']]
+    if luz_items:
+        grupos.append({'num': '13', 'titulo': 'Control de Luces', 'items': luz_items})
+
+    # 14. Administración
     if es_admin:
         u = _safe_url('auth.usuarios')
         if u:
             grupos.append({
-                'num': '13',
+                'num': '14',
                 'titulo': 'Administración',
                 'items': [{'label': 'Gestión de Usuarios', 'icon': '👥', 'url': u}],
             })
@@ -447,7 +472,12 @@ def permission_required(*perm_names):
                     'riegos': 'Registro y Cálculo de Riegos (mm)',
                     'analisis_satelital': 'Análisis Satelital (NDVI)',
                     'estacion_meteorologica': 'Estación Meteorológica',
-                    'logistica_transporte': 'Logística y Transporte (Carretas y Viajes)',
+                    'logistica_transporte': 'Logística y Transporte (Carretas, Viajes y Mapa Tractor)',
+                    'control_tractor': 'Control de Tractor (Solo Registro Operario)',
+                    'luces': 'Control de Luces Completo',
+                    'luces_ronda': 'Luces — Ronda Nocturna y Ciclos (Operario)',
+                    'luces_dashboard': 'Luces — Dashboard y Trazabilidad',
+                    'luces_config': 'Luces — Parámetros y Alturas',
                 }
                 needed = ", ".join([labels.get(p, p) for p in perm_names])
                 if is_api_request():
