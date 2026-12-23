@@ -3238,34 +3238,46 @@
 
         function calcularCalificacionVariedad(itemVar) {
             let suma = 0;
+            let revisados = 0;
             let alertaEmpaque = false;
             const observaciones = [];
+            const esCerradaVar = Boolean(itemVar && itemVar.calificada);
 
             PARAMETROS_CALIDAD.forEach(p => {
                 if (!itemVar.parametros[p.codigo]) {
-                    itemVar.parametros[p.codigo] = { puntaje: 3, observacion: "" };
+                    itemVar.parametros[p.codigo] = { puntaje: 3, marcado: esCerradaVar, observacion: "" };
                 }
                 const st = itemVar.parametros[p.codigo];
                 const pts = parseInt(st.puntaje, 10) || 3;
-                suma += pts;
-                if (p.codigo === "empaque" && pts === 1) alertaEmpaque = true;
+                const plAf = parseInt(st.plantas_afectadas, 10) || 0;
+                const estaMarcado = Boolean(
+                    esCerradaVar || st.marcado || pts < 3 || plAf > 0
+                    || (st.observacion && st.observacion.trim() !== "")
+                    || st.foto_url || st.foto_base64
+                );
+                if (estaMarcado) {
+                    revisados += 1;
+                    suma += pts;
+                }
+                if (p.codigo === "empaque" && estaMarcado && pts === 1) alertaEmpaque = true;
 
                 const etiqNivel = pts === 3 ? "Óptimo" : (pts === 2 ? "Regular" : "Grave");
                 if (st.observacion && st.observacion.trim() !== "") {
                     observaciones.push(`${p.nombre_corto} (${pts} - ${etiqNivel}): ${st.observacion.trim()}`);
-                } else if (pts < 3) {
+                } else if (estaMarcado && pts < 3) {
                     observaciones.push(`${p.nombre_corto}: ${pts}/3 (${etiqNivel})`);
                 }
             });
 
             const totalParams = Math.max(1, PARAMETROS_CALIDAD.length);
             const promedio = suma / totalParams;
-            const porcentaje = (promedio / 3.0) * 100.0;
+            const porcentaje = (suma / (totalParams * 3.0)) * 100.0;
             let estado = "MUY_BUENO";
-            if (promedio < 1.85) estado = "MUY_MALO";
+            if (revisados === 0) estado = "EN_CURSO";
+            else if (promedio < 1.85) estado = "MUY_MALO";
             else if (promedio < 2.60) estado = "REGULAR";
 
-            return { suma, promedio, porcentaje, estado, alertaEmpaque, observaciones };
+            return { suma, revisados, totalParams, promedio, porcentaje, estado, alertaEmpaque, observaciones };
         }
 
         function poblarSelectoresProductoMaestro() {
@@ -5933,7 +5945,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px;">
                     <div style="font-size: 12px; color: #334155;">
                         🎯 <strong id="lbl-conteo-params-marcados">${marcadosParamsCal} de ${totalParamsCal}</strong> parámetros marcados ·
-                        <span style="color: #64748B;">Toca un número para marcarlo; vuelve a tocarlo para quitarlo. Lo no marcado se guarda como Óptimo (3).</span>
+                        <span style="color: #64748B;">El % avanza de 0% a 100% según los ítems que marques. Toca un número para marcarlo o volver a quitarlo.</span>
                     </div>
                     <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
                         style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
@@ -6029,10 +6041,16 @@
                             </div>
 
                             ${bloqueado ? '' : `
-                            <label class="btn-action" style="background: #0F172A; color: #38BDF8; font-size: 11px; font-weight: 700; height: 32px; padding: 0 10px; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
-                                📷 + Foto
-                                <input type="file" accept="image/*" style="display: none;" onchange="cargarFotoParametro('${p.codigo}', this)">
-                            </label>`}
+                            <div style="display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                                <label class="btn-action" style="background: #0F172A; color: #38BDF8; font-size: 11px; font-weight: 700; height: 32px; padding: 0 9px; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;" title="Abrir cámara trasera para tomar foto en campo">
+                                    📷 Cámara
+                                    <input type="file" accept="image/*" capture="environment" style="display: none;" onchange="cargarFotoParametro('${p.codigo}', this)">
+                                </label>
+                                <label class="btn-action" style="background: #E2E8F0; color: #0F172A; font-size: 11px; font-weight: 700; height: 32px; padding: 0 9px; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;" title="Seleccionar foto guardada en la galería del teléfono">
+                                    🖼️ Galería
+                                    <input type="file" accept="image/*" style="display: none;" onchange="cargarFotoParametro('${p.codigo}', this)">
+                                </label>
+                            </div>`}
                         </div>
 
                         <!-- Miniatura de Foto cargada en este parámetro -->
@@ -6329,9 +6347,13 @@
 
         function actualizarObsPaso3(codigoParam, texto) {
             if (estaCalificacionBloqueada()) return;
-            const st = variedadesAgregadas[indiceVariedadPaso3].parametros[codigoParam];
+            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
+            const st = itemVar.parametros[codigoParam];
             st.observacion = texto;
             if (texto && texto.trim()) st.marcado = true;
+            const cal = calcularCalificacionVariedad(itemVar);
+            const hdr = document.getElementById("header-score-paso3");
+            if (hdr) hdr.textContent = `${cal.porcentaje.toFixed(1)}%`;
             _actualizarContadorParamsMarcados();
             guardarBorradorLocal();
         }
@@ -6346,6 +6368,9 @@
             itemVar.parametros[codigoParam].marcado = true;
             const inp = document.getElementById(`obs-paso3-${codigoParam}`);
             if (inp) inp.value = actual;
+            const cal = calcularCalificacionVariedad(itemVar);
+            const hdr = document.getElementById("header-score-paso3");
+            if (hdr) hdr.textContent = `${cal.porcentaje.toFixed(1)}%`;
             _actualizarContadorParamsMarcados();
             guardarBorradorLocal();
         }

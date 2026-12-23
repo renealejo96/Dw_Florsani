@@ -764,12 +764,19 @@ def api_guardar_recepcion():
         }), 403
 
     # Separación estricta de permisos por módulo (Recepción vs Calidad)
-    # Calidad NO puede manipular ni editar el conteo físico del descargador (EN_CONTEO / VALIDADO_DESCARGUE)
+    # - EN_CONTEO: exclusivo de Recepción/Descargue o Admin.
+    # - VALIDADO_DESCARGUE: Recepción/Descargue crea y edita conteos; Calidad PUEDE guardar avance
+    #   parcial ("Guardar Avance") sobre una guía existente SIN poder modificar los conteos del descargador.
+    puede_editar_conteo_fisico = es_admin_req or user.has_permission('recepcion_planta')
     if not es_admin_req:
         if estado_flujo in ('COMPLETADA', 'CERRADA') and not user.has_permission('calidad_planta'):
             return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para calificar o cerrar calidad de planta.'}), 403
-        if estado_flujo in ('EN_CONTEO', 'VALIDADO_DESCARGUE') and not user.has_permission('recepcion_planta'):
+        if estado_flujo == 'EN_CONTEO' and not user.has_permission('recepcion_planta'):
             return jsonify({'ok': False, 'error': 'Solo el descargador (Recepción) o Administrador puede modificar el conteo del furgón.'}), 403
+        if estado_flujo == 'VALIDADO_DESCARGUE' and not (user.has_permission('recepcion_planta') or user.has_permission('calidad_planta')):
+            return jsonify({'ok': False, 'error': 'Tu perfil no tiene permiso para guardar esta recepción.'}), 403
+        if estado_flujo == 'VALIDADO_DESCARGUE' and not user.has_permission('recepcion_planta') and not (payload.get('recepcion_id') or payload.get('recepcion_ids_por_pm')):
+            return jsonify({'ok': False, 'error': 'Solo el descargador (Recepción) o Administrador puede registrar un nuevo conteo de furgón.'}), 403
 
     recepcion_id = payload.get('recepcion_id')
     recepcion_ids_por_pm = payload.get('recepcion_ids_por_pm') or {}
@@ -862,7 +869,7 @@ def api_guardar_recepcion():
                 esta_cerrada = (guia.estado_flujo == 'CERRADA')
                 tiene_perm_modulo = es_admin_req or (
                     user.has_permission('calidad_planta') if estado_flujo in ('COMPLETADA', 'CERRADA')
-                    else user.has_permission('recepcion_planta')
+                    else (user.has_permission('recepcion_planta') or (estado_flujo == 'VALIDADO_DESCARGUE' and user.has_permission('calidad_planta')))
                 )
                 if (esta_cerrada or es_semana_pasada) and not (tiene_perm_modulo and modo_edicion_admin):
                     db.session.rollback()
@@ -892,6 +899,18 @@ def api_guardar_recepcion():
                 if user:
                     guia.usuario_id = user.id
 
+                # Respaldar conteos físicos del descargador para que Calidad NUNCA pueda alterarlos al guardar avance o calificar
+                conteos_previos_por_var = {}
+                for v_prev in list(guia.variedades):
+                    conteos_previos_por_var[(v_prev.variedad or '').strip().upper()] = {
+                        'tipo_contenedor': v_prev.tipo_contenedor,
+                        'plantas_factura': v_prev.plantas_factura,
+                        'contenedores_factura': v_prev.contenedores_factura,
+                        'plantas_recibidas': v_prev.plantas_recibidas,
+                        'contenedores_recibidos': v_prev.contenedores_recibidos,
+                        'detalle_lotes_json': v_prev.detalle_lotes_json,
+                    }
+
                 if preservar_variedades_previas:
                     nombres_entrantes = {
                         (it.get('variedad') or '').strip().upper()
@@ -906,6 +925,7 @@ def api_guardar_recepcion():
                         db.session.delete(v_old)
                 db.session.flush()
             else:
+                conteos_previos_por_var = {}
                 sufijo_pm = f'-{pm_actual[:3]}' if total_grupos > 1 else ''
                 cod_candidato = f'{codigo_guia_base}{sufijo_pm}'
                 if RecepcionGuia.query.filter_by(codigo_guia=cod_candidato).first():
@@ -997,6 +1017,17 @@ def api_guardar_recepcion():
 
                 plantas_factura = int(item.get('plantas_factura') or item.get('plantas_guia') or plantas_recibidas or 0)
                 contenedores_factura = int(item.get('contenedores_factura') or item.get('contenedores_guia') or contenedores_recibidos or 0)
+                detalle_lotes_str = json.dumps(lotes, ensure_ascii=False)
+
+                # Si quien guarda es Calidad (sin permiso de Recepción/Descargue ni Admin), blindar conteos originales del descargador
+                if not puede_editar_conteo_fisico and nombre_var in conteos_previos_por_var:
+                    orig_c = conteos_previos_por_var[nombre_var]
+                    tipo_contenedor = orig_c['tipo_contenedor']
+                    plantas_factura = orig_c['plantas_factura']
+                    contenedores_factura = orig_c['contenedores_factura']
+                    plantas_recibidas = orig_c['plantas_recibidas']
+                    contenedores_recibidos = orig_c['contenedores_recibidos']
+                    detalle_lotes_str = orig_c['detalle_lotes_json']
 
                 # Permitir guardar con 0 recibidas si la variedad SÍ viene en factura (registra faltante 100% y permite editar conteo luego)
                 tiene_en_factura = (plantas_factura > 0 or contenedores_factura > 0)
@@ -1011,7 +1042,7 @@ def api_guardar_recepcion():
                     plantas_recibidas=plantas_recibidas,
                     contenedores_factura=contenedores_factura,
                     contenedores_recibidos=contenedores_recibidos,
-                    detalle_lotes_json=json.dumps(lotes, ensure_ascii=False),
+                    detalle_lotes_json=detalle_lotes_str,
                     observacion_general_variedad=(item.get('observacion_general') or '').strip(),
                 )
                 eval_var.calcular_muestreo()
@@ -1045,7 +1076,6 @@ def api_guardar_recepcion():
                     if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
                         porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
 
-                    suma_puntos += puntaje
                     if cod == 'empaque' and puntaje == 1:
                         alerta_empaque = True
 
@@ -1066,6 +1096,19 @@ def api_guardar_recepcion():
                         existing_url = (datos_p.get('foto_url') or '').strip()
                         if existing_url.startswith('/recepcion-planta/media/'):
                             foto_path_rel = existing_url[len('/recepcion-planta/media/'):]
+
+                    # En revisión parcial (VALIDADO_DESCARGUE), solo sumar los ítems realmente revisados/marcados
+                    # para que el % avance de 0% a 100% en lugar de arrancar artificialmente en 94%-100%.
+                    fue_revisado_param = bool(
+                        estado_flujo in ('COMPLETADA', 'CERRADA')
+                        or datos_p.get('marcado')
+                        or puntaje < 3
+                        or plantas_afectadas > 0
+                        or bool(obs)
+                        or bool(foto_path_rel)
+                    )
+                    if fue_revisado_param:
+                        suma_puntos += puntaje
 
                     cal_p = RecepcionCalificacionParametro(
                         evaluacion_variedad_id=eval_var.id,
