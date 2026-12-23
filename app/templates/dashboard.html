@@ -686,7 +686,7 @@
                             <h6 class="fw-bold mb-0 text-dark">
                                 <i class="fa-solid fa-layer-group text-success me-2"></i>Inversión por Bloque & $/Hectárea
                             </h6>
-                            <span class="text-muted small" id="subtituloTablaBloques">Top bloques por inversión agronómica</span>
+                            <span class="text-muted small" id="subtituloTablaBloques">Top 10 bloques ordenados de mayor a menor Costo/Ha · clic en cualquier bloque para Ficha 360°</span>
                         </div>
 
                         <!-- Filtro / Buscador por Bloque Específico -->
@@ -1075,6 +1075,31 @@
                         </table>
                     </div>
                 </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-4 border-top">
+                <button type="button" class="btn btn-secondary btn-sm fw-semibold" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ficha 360° de Bloque (Inversión por Bodega, Químicos Semanal, Riego y Conductividades) -->
+<div class="modal fade" id="modalBloqueDetalle360" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+            <div class="modal-header bg-dark text-white py-2.5 px-4">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-layer-group text-warning"></i>
+                        <span id="m360-titulo">Ficha 360° · Bloque</span>
+                        <span class="badge bg-success ms-1" id="m360-estado" style="font-size:.72rem;">-</span>
+                    </h5>
+                    <div class="small text-white-50" id="m360-subtitulo">Cargando consolidado del bloque...</div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body bg-light p-3 p-md-4" id="m360-body">
+                <div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin fa-2x mb-2"></i><div>Cargando información integral del bloque...</div></div>
             </div>
             <div class="modal-footer bg-white py-2 px-4 border-top">
                 <button type="button" class="btn btn-secondary btn-sm fw-semibold" data-bs-dismiss="modal">Cerrar</button>
@@ -1920,18 +1945,35 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        listaBloques.forEach(blk => {
+        // Orden estricto del más caro al más barato por Costo/Ha (desempate por Costo Total)
+        const ordenada = [...listaBloques].sort((a, b) =>
+            (Number(b.cost_per_ha || 0) - Number(a.cost_per_ha || 0)) ||
+            (Number(b.total_cost || 0) - Number(a.total_cost || 0))
+        );
+
+        ordenada.forEach((blk, idxB) => {
             const tr = document.createElement('tr');
+            tr.style.cursor = 'pointer';
+            tr.title = `Clic para abrir Ficha 360° del Bloque ${blk.block_name} (bodegas, químicos semanal, riego y conductividades)`;
+            tr.onclick = () => abrirFichaBloque360(blk.block_name);
+
             const esMayorPromedio = blk.cost_per_ha > avgCostHaGlobal;
             const badgeClass = esMayorPromedio 
                 ? 'bg-danger-subtle text-danger border border-danger-subtle' 
                 : 'bg-success-subtle text-success border border-success-subtle';
+            const m2Val = blk.m2 != null ? Number(blk.m2) : Math.round(Number(blk.ha || 0) * 10000);
 
             tr.innerHTML = `
-                <td class="fw-bold font-monospace text-primary">${blk.block_name}</td>
+                <td class="fw-bold font-monospace text-primary">
+                    <span class="text-muted small me-1">#${idxB + 1}</span>${blk.block_name}
+                    <i class="fa-solid fa-arrow-up-right-from-square ms-1 text-muted" style="font-size:0.65rem;"></i>
+                </td>
                 <td><span class="badge bg-light text-dark border">${blk.crop || '-'}</span></td>
                 <td class="text-muted small">${blk.zone || '-'}</td>
-                <td class="text-end font-monospace">${blk.ha} ha</td>
+                <td class="text-end font-monospace">
+                    <div>${Number(blk.ha || 0).toFixed(4)} ha</div>
+                    <div class="text-muted" style="font-size:0.68rem;">${m2Val.toLocaleString('es-EC')} m²</div>
+                </td>
                 <td class="text-end font-monospace fw-bold text-dark">$${Number(blk.total_cost).toFixed(2)}</td>
                 <td class="text-end font-monospace pe-2">
                     <span class="badge ${badgeClass} fw-bold px-2">
@@ -1941,6 +1983,181 @@ document.addEventListener('DOMContentLoaded', function() {
             `;
             tbodyBloques.appendChild(tr);
         });
+    }
+
+    async function abrirFichaBloque360(blockName) {
+        const modalEl = document.getElementById('modalBloqueDetalle360');
+        const bodyEl = document.getElementById('m360-body');
+        const titEl = document.getElementById('m360-titulo');
+        const subEl = document.getElementById('m360-subtitulo');
+        const estEl = document.getElementById('m360-estado');
+        if (!modalEl || !bodyEl) return;
+
+        if (titEl) titEl.textContent = `Ficha 360° · Bloque ${blockName}`;
+        if (subEl) subEl.textContent = 'Consultando costos por bodega, químicos semanal, riego y conductividades...';
+        if (estEl) { estEl.className = 'badge bg-secondary ms-1'; estEl.textContent = 'Cargando...'; }
+        bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin fa-2x mb-2"></i><div>Cargando información integral del bloque...</div></div>';
+
+        const modalInst = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalInst.show();
+
+        const paramsUrl = new URLSearchParams(window.location.search);
+        const wkParam = paramsUrl.get('week') || '{{ selected_week_cost or "" }}';
+        const qs = wkParam ? `?week=${encodeURIComponent(wkParam)}` : '';
+
+        try {
+            const res = await fetch(`/api/dashboard/bloque-detalle/${encodeURIComponent(blockName)}${qs}`).then(r => r.json());
+            if (!res.ok) {
+                bodyEl.innerHTML = `<div class="alert alert-danger mb-0">${res.error || 'No se pudo cargar el detalle del bloque.'}</div>`;
+                return;
+            }
+            const c = res.cultivo || {};
+            const a = res.area || {};
+            const co = res.costos || {};
+            const edadTxt = (c.edad_min != null)
+                ? (c.edad_min === c.edad_max ? `${c.edad_min} sem` : `${c.edad_min}–${c.edad_max} sem`)
+                : 'N/A';
+
+            if (estEl) {
+                estEl.className = `badge ms-1 ${c.en_produccion ? 'bg-success' : 'bg-secondary'}`;
+                estEl.textContent = c.estado_texto || '-';
+            }
+            if (subEl) {
+                subEl.textContent = `Zona: ${res.zona} · Cultivo: ${c.cultivo} · Censo Sem ${c.semana_censo || '-'} · Filtro costos: ${res.week_filter === 'ALL' ? 'Todas las semanas' : 'Sem ' + res.week_filter}`;
+            }
+
+            const bodHtml = (co.by_bodega || []).length
+                ? co.by_bodega.map(b => `
+                    <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
+                        <span class="fw-bold text-dark">${b.bodega}</span>
+                        <span class="font-monospace"><strong>$${Number(b.cost).toFixed(2)}</strong> <span class="badge bg-light text-secondary border ms-1">${b.pct}%</span></span>
+                    </div>`).join('')
+                : '<div class="small text-muted">Sin inversión registrada en bodegas para el filtro actual.</div>';
+
+            const semRows = (co.semanal || []).length
+                ? co.semanal.map(sw => {
+                    const desgl = Object.entries(sw.by_bodega || {}).map(([bk, bv]) => `${bk}: $${Number(bv).toFixed(2)}`).join(' · ');
+                    return `<tr>
+                        <td class="fw-bold font-monospace">Sem ${sw.week}</td>
+                        <td class="text-end font-monospace fw-bold">$${Number(sw.total_cost).toFixed(2)}</td>
+                        <td class="text-end font-monospace text-primary">$${Number(sw.cost_per_ha).toFixed(2)} /ha</td>
+                        <td class="small text-muted">${desgl || '-'}</td>
+                    </tr>`;
+                }).join('')
+                : '<tr><td colspan="4" class="text-center text-muted py-3">Sin histórico semanal de químicos para este bloque.</td></tr>';
+
+            const riegRows = (res.riegos_semanal || []).length
+                ? res.riegos_semanal.map(rg => `<tr>
+                    <td class="fw-bold font-monospace">Sem ${rg.semana}</td>
+                    <td class="text-center">${rg.dias} d</td>
+                    <td class="text-end font-monospace">${rg.goteo_mm} mm</td>
+                    <td class="text-end font-monospace">${rg.caminos_mm} mm</td>
+                    <td class="text-end font-monospace">${rg.lluvia_mm} mm</td>
+                    <td class="text-end font-monospace fw-bold text-primary">${rg.total_mm} mm</td>
+                    <td class="text-end font-monospace fw-bold text-success">${rg.volumen_m3} m³</td>
+                </tr>`).join('')
+                : '<tr><td colspan="7" class="text-center text-muted py-3">Sin registros de riego para este bloque.</td></tr>';
+
+            const condRows = (res.conductividades || []).length
+                ? res.conductividades.map(cd => `<tr>
+                    <td class="font-monospace">${cd.fecha} <span class="text-muted">(S${cd.semana})</span></td>
+                    <td><span class="badge bg-light text-dark border">${cd.tipo_muestra || '-'}</span></td>
+                    <td class="text-end font-monospace fw-bold">${cd.ce != null ? cd.ce : '-'}</td>
+                    <td class="text-end font-monospace">${cd.ph != null ? cd.ph : '-'}</td>
+                    <td class="text-end font-monospace">${cd.nho2 != null ? cd.nho2 : '-'}</td>
+                    <td class="text-end font-monospace">${cd.nho3 != null ? cd.nho3 : '-'}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="6" class="text-center text-muted py-3">Sin mediciones de conductividad registradas en este bloque.</td></tr>';
+
+            bodyEl.innerHTML = `
+                <!-- Resumen Superior: Área Exacta, Cuadre Costo/Ha y Ciclo de Cultivo -->
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 bg-white border rounded-3 h-100">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.68rem;">Área Exacta del Bloque</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace">${Number(a.m2 || 0).toLocaleString('es-EC')} m²</div>
+                            <div class="small text-muted font-monospace">${Number(a.ha || 0).toFixed(4)} ha · ${a.camas_std || 0} camas std</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 bg-white border rounded-3 h-100 border-primary-subtle">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.68rem;">Cuadre Costo / Hectárea</div>
+                            <div class="fs-5 fw-bold text-primary font-monospace">$${Number(co.cost_per_ha || 0).toFixed(2)} /ha</div>
+                            <div class="small text-muted font-monospace">$${Number(co.total_cost || 0).toFixed(2)} ÷ ${Number(a.ha || 0).toFixed(4)} ha</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 bg-white border rounded-3 h-100">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.68rem;">Siembra &amp; Última Poda</div>
+                            <div class="small fw-bold text-dark mt-1">🌱 Siembra: ${c.ultima_siembra_fecha || 'N/A'} ${c.ultima_siembra_semana ? `(S${c.ultima_siembra_semana})` : ''}</div>
+                            <div class="small fw-bold text-info-emphasis">✂️ Poda: ${c.ultima_poda_fecha || 'N/A'} ${c.ultima_poda_semana ? `(S${c.ultima_poda_semana})` : ''}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 bg-white border rounded-3 h-100">
+                            <div class="small text-uppercase fw-bold text-muted" style="font-size:.68rem;">Cultivo &amp; Edad Actual</div>
+                            <div class="fw-bold text-dark">${c.cultivo || '-'} <span class="badge bg-dark ms-1">${edadTxt}</span></div>
+                            <div class="small text-muted text-truncate" title="${(c.variedades || []).join(', ')}">${(c.variedades || []).join(', ') || 'Sin variedades'}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fila 2: Costos por Bodega + Inversión Semanal en Químicos -->
+                <div class="row g-3 mb-3">
+                    <div class="col-lg-4">
+                        <div class="bg-white border rounded-3 p-3 h-100">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-warehouse text-primary me-1"></i> Costo por Bodega</h6>
+                            ${bodHtml}
+                        </div>
+                    </div>
+                    <div class="col-lg-8">
+                        <div class="bg-white border rounded-3 p-3 h-100">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-flask text-danger me-1"></i> Inversión Semana a Semana en Químicos</h6>
+                            <div class="table-responsive" style="max-height:200px; overflow-y:auto;">
+                                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.79rem;">
+                                    <thead class="table-light sticky-top">
+                                        <tr><th>Semana</th><th class="text-end">Inversión</th><th class="text-end">Costo/Ha</th><th>Desglose Bodegas</th></tr>
+                                    </thead>
+                                    <tbody>${semRows}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fila 3: Volumen de Riego Semanal + Conductividades -->
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <div class="bg-white border rounded-3 p-3 h-100">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-droplet text-info me-1"></i> Volumen de Riego por Semana</h6>
+                            <div class="table-responsive" style="max-height:200px; overflow-y:auto;">
+                                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.78rem;">
+                                    <thead class="table-light sticky-top">
+                                        <tr><th>Sem</th><th class="text-center">Días</th><th class="text-end">Goteo</th><th class="text-end">Caminos</th><th class="text-end">Lluvia</th><th class="text-end">Total mm</th><th class="text-end">Volumen m³</th></tr>
+                                    </thead>
+                                    <tbody>${riegRows}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="bg-white border rounded-3 p-3 h-100">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-bolt text-warning me-1"></i> Conductividades Recientes (CE / pH / N)</h6>
+                            <div class="table-responsive" style="max-height:200px; overflow-y:auto;">
+                                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.78rem;">
+                                    <thead class="table-light sticky-top">
+                                        <tr><th>Fecha</th><th>Muestra</th><th class="text-end">CE</th><th class="text-end">pH</th><th class="text-end">NHO2</th><th class="text-end">NHO3</th></tr>
+                                    </thead>
+                                    <tbody>${condRows}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            bodyEl.innerHTML = `<div class="alert alert-danger mb-0">Error cargando ficha del bloque: ${err.message}</div>`;
+        }
     }
 
     renderTablaBloques(topBlocksGlobal);

@@ -597,9 +597,12 @@ def rotacion_detalle(rotation_id):
             p_code = (it.product_code or '').strip().upper()
             p_info = prod_cost_map.get(p_code) or prod_cost_map.get((it.commercial_name or '').strip().upper()) or {}
             unit_cost = float(p_info.get('costo_unitario') or 0.0)
-            bod_name = (p_info.get('bodega') or 'FUMIGANTES').strip().upper()
+            bod_name = (p_info.get('bodega') or 'SIN BODEGA').strip().upper()
             qty = float(it.quantity_final if it.quantity_final is not None else (it.quantity_forecast or 0.0))
             line_cost = round(qty * unit_cost, 2)
+            # Solo incluir bodegas con costo real > $0 (oculta 'SIN BODEGA' o 'FUMIGANTES' vacías en $0)
+            if line_cost <= 0:
+                continue
             rotation_cost_by_bodega['total_cost'] += line_cost
             if bod_name not in bod_dict:
                 bod_dict[bod_name] = {'bodega': bod_name, 'cost': 0.0, 'items_count': 0}
@@ -607,7 +610,7 @@ def rotacion_detalle(rotation_id):
             bod_dict[bod_name]['items_count'] += 1
 
     rotation_cost_by_bodega['total_cost'] = round(rotation_cost_by_bodega['total_cost'], 2)
-    bod_list = list(bod_dict.values())
+    bod_list = [b for b in bod_dict.values() if round(b['cost'], 2) > 0]
     bod_list.sort(key=lambda b: b['cost'], reverse=True)
     for b in bod_list:
         b['cost'] = round(b['cost'], 2)

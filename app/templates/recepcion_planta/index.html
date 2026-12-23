@@ -2546,6 +2546,15 @@
                         </div>
                     </div>
 
+                    <!-- TARJETA EJECUTIVA: INFORME DE DESCARGUE DEL CAMIÓN (SEMANA A SEMANA) -->
+                    <div id="dash-rep-descargue-card" class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 12px; padding: 12px 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
+                            <div style="font-size: 13px; font-weight: 800; color: #0F172A;">🚚 Informe de Descargue del Camión (Conteo Físico vs. Factura)</div>
+                            <span id="dash-descargue-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: #DCFCE7; color: #166534;">Cargando...</span>
+                        </div>
+                        <div id="dash-descargue-body" style="font-size: 12px; color: #334155;"></div>
+                    </div>
+
                     <!-- FILA SUPERIOR POWER BI: ANILLOS (DONA) + CALIDAD % POR PRODUCTO MAESTRO -->
                     <div class="dash-rep-analytics-grid" style="margin-top: 0; margin-bottom: 12px;">
                         <div class="rep-chart-box" style="background: #FFFFFF;">
@@ -2611,16 +2620,30 @@
                         </div>
                     </div>
 
-                    <!-- 1B. EVOLUCIÓN SEMANAL POR PARÁMETRO / ÍTEM (MULTI-LÍNEA ESTILO POWER BI) -->
+                    <!-- 1B. EVOLUCIÓN SEMANAL POR PARÁMETRO / ÍTEM (SLICER IZQUIERDO + MULTI-LÍNEA ESTILO POWER BI) -->
                     <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                             <div>
                                 <div class="rep-chart-title" style="font-size: 13px;">📉 Evolución Semanal por Ítem / Parámetro (% Afectación)</div>
-                                <div class="rep-chart-sub" style="margin-bottom: 0;">Cada línea representa un problema semana a semana · Pasa el cursor sobre cualquier semana para ver el % de todos los ítems (haz clic en la leyenda para ocultar/mostrar líneas)</div>
+                                <div class="rep-chart-sub" style="margin-bottom: 0;">Usa el segmentador de la izquierda para ver 1 problema o comparar varios semana a semana · Pasa el cursor sobre cualquier semana para ver el detalle</div>
                             </div>
                         </div>
-                        <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-params-sem" style="height: 270px;">
-                            <canvas id="dash-canvas-params-sem"></canvas>
+                        <div id="wrap-dash-params-sem-layout" style="display: grid; grid-template-columns: minmax(195px, 235px) 1fr; gap: 12px; align-items: stretch;">
+                            <!-- Slicer de daños alineado a la izquierda, misma altura que la gráfica -->
+                            <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; height: 280px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid #E2E8F0;">
+                                    <span style="font-size: 11px; font-weight: 800; color: #0F172A; text-transform: uppercase;">🎯 Daños / Ítems</span>
+                                    <div style="display: flex; gap: 4px;">
+                                        <button type="button" onclick="seleccionarTodosParamsSlicerSem(true)" style="font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid #0284C7; background: #E0F2FE; color: #0369A1; cursor: pointer;">Todos</button>
+                                        <button type="button" onclick="seleccionarTodosParamsSlicerSem(false)" style="font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #475569; cursor: pointer;">Limpiar</button>
+                                    </div>
+                                </div>
+                                <div id="dash-params-slicer-list" style="overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
+                            </div>
+                            <!-- Gráfica de líneas a la derecha -->
+                            <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-params-sem" style="height: 280px; min-width: 0;">
+                                <canvas id="dash-canvas-params-sem"></canvas>
+                            </div>
                         </div>
                         <div id="dash-params-sem-vacio" style="display: none; text-align: center; padding: 24px 10px; color: var(--ink-muted); font-size: 13px;">
                             No hay parámetros calificados por semana para el filtro seleccionado.
@@ -7431,6 +7454,56 @@
             const pctDanoGlobalPdf = baseMuestPdf > 0 ? (totalPlAfSem / baseMuestPdf) * 100 : 0;
             const pctSanaGlobalPdf = baseMuestPdf > 0 ? Math.max(0, 100 - pctDanoGlobalPdf) : calidadGlobal;
             const semSanaPdf = _colorSemaforoCalidad(pctSanaGlobalPdf);
+
+            // Resumen ejecutivo del Descargue del Camión para el PDF
+            let descPlFacPdf = 0, descPlRecPdf = 0, descContFacPdf = 0, descContRecPdf = 0;
+            const descRespSetPdf = new Set();
+            const descNovsPdf = [];
+            recs.forEach(r => {
+                if (r.responsable_descargue) descRespSetPdf.add(r.responsable_descargue);
+                let difPlR = 0, difContR = 0;
+                (r.variedades || []).forEach(v => {
+                    const pf = Number(v.plantas_factura != null ? v.plantas_factura : v.plantas_recibidas) || 0;
+                    const pr = Number(v.plantas_recibidas) || 0;
+                    const cf = Number(v.contenedores_factura != null ? v.contenedores_factura : v.contenedores_recibidos) || 0;
+                    const cr = Number(v.contenedores_recibidos) || 0;
+                    descPlFacPdf += pf; descPlRecPdf += pr;
+                    descContFacPdf += cf; descContRecPdf += cr;
+                    difPlR += (pr - pf); difContR += (cr - cf);
+                });
+                if (r.tiene_novedades_descargue || difPlR !== 0 || difContR !== 0 || (r.observaciones_descargue && r.observaciones_descargue.trim())) {
+                    descNovsPdf.push({
+                        pm: r.producto_maestro || '',
+                        fac: r.numero_factura || r.codigo_guia || '',
+                        difPl: difPlR,
+                        difCont: difContR,
+                        obs: (r.observaciones_descargue || '').trim(),
+                    });
+                }
+            });
+            const difPlTotPdf = descPlRecPdf - descPlFacPdf;
+            const difContTotPdf = descContRecPdf - descContFacPdf;
+            const hayNovDescPdf = descNovsPdf.length > 0 || difPlTotPdf !== 0 || difContTotPdf !== 0;
+            const htmlTarjetaDescarguePdf = `
+                <div class="rep-section rep-chart-box-avoid" style="background: ${hayNovDescPdf ? '#FFFBEB' : '#F0FDF4'}; border-bottom: 1.5px solid ${hayNovDescPdf ? '#FDE68A' : '#BBF7D0'}; padding: 12px 18px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                        <strong style="font-size: 12.5px; color: #0F172A;">🚚 INFORME DE DESCARGUE DEL CAMIÓN (CONTEO FÍSICO VS. FACTURA)</strong>
+                        <span style="font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${hayNovDescPdf ? '#FEF3C7' : '#DCFCE7'}; color: ${hayNovDescPdf ? '#92400E' : '#166534'}; border: 1px solid ${hayNovDescPdf ? '#F59E0B' : '#86EFAC'};">
+                            ${hayNovDescPdf ? `⚠️ ${descNovsPdf.length} novedad(es) en descargue` : '✅ Descargue conforme (sin diferencias)'}
+                        </span>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: #334155;">
+                        <span>📄 Facturado: <strong>${descPlFacPdf.toLocaleString()} pl</strong> (${descContFacPdf} unid.)</span>
+                        <span>📦 Recibido Físico: <strong>${descPlRecPdf.toLocaleString()} pl</strong> (${descContRecPdf} unid.)</span>
+                        <span>⚖️ Diferencia: <strong style="color: ${difPlTotPdf < 0 ? '#DC2626' : (difPlTotPdf > 0 ? '#0284C7' : '#15803D')};">${difPlTotPdf > 0 ? '+' : ''}${difPlTotPdf.toLocaleString()} pl (${difContTotPdf > 0 ? '+' : ''}${difContTotPdf} unid.)</strong></span>
+                        ${descRespSetPdf.size ? `<span>👷 Descargue: <strong>${Array.from(descRespSetPdf).join(', ')}</strong></span>` : ''}
+                    </div>
+                    ${descNovsPdf.length ? `<div style="margin-top: 6px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #78350F;">
+                        ${descNovsPdf.map(n => `<div>• <strong>${n.pm}</strong>${n.fac ? ` (Fac #${n.fac})` : ''}: ${n.difPl !== 0 ? `Dif. ${n.difPl > 0 ? '+' : ''}${n.difPl} pl / ${n.difCont > 0 ? '+' : ''}${n.difCont} unid.` : ''}${n.obs ? ` — ${n.obs}` : ''}</div>`).join('')}
+                    </div>` : ''}
+                </div>
+            `;
+
             const htmlGraficaDona = _renderDonaSvgVector(distVolSem, pctSanaGlobalPdf);
             const htmlGraficaRadar = _renderRadarSvgVector(
                 paramSemMap,
@@ -7491,6 +7564,8 @@
                             </div>
                         </div>
                     </div>
+
+                    ${htmlTarjetaDescarguePdf}
 
                     <!-- SECCIÓN 1: GRÁFICAS DE LA SEMANA -->
                     <div class="rep-section" style="background: #F8FAFC; border-bottom: 1.5px solid #E2E8F0;">
@@ -12206,6 +12281,66 @@ ${clon.outerHTML}
                 subUlt.textContent = `de ${totalMuestreadasFiltro.toLocaleString()} muest. (${pctDanoKpi.toFixed(1)}%)`;
             }
 
+            // Tarjeta Ejecutiva de Descargue del Camión en Reportes y Resumen
+            const descCardBody = document.getElementById("dash-descargue-body");
+            const descCardBadge = document.getElementById("dash-descargue-badge");
+            const descCardBox = document.getElementById("dash-rep-descargue-card");
+            if (descCardBody && descCardBadge) {
+                let dPlFac = 0, dPlRec = 0, dContFac = 0, dContRec = 0;
+                const dRespSet = new Set();
+                const dNovs = [];
+                recepcionesFiltradas.forEach(r => {
+                    if (r.responsable_descargue) dRespSet.add(r.responsable_descargue);
+                    const varsR = Array.isArray(r.variedades) ? r.variedades : [];
+                    const vList = varSet.size ? varsR.filter(v => varSet.has(String(v.variedad || "").trim())) : varsR;
+                    let difPlR = 0, difContR = 0;
+                    vList.forEach(v => {
+                        const pf = Number(v.plantas_factura != null ? v.plantas_factura : v.plantas_recibidas) || 0;
+                        const pr = Number(v.plantas_recibidas) || 0;
+                        const cf = Number(v.contenedores_factura != null ? v.contenedores_factura : v.contenedores_recibidos) || 0;
+                        const cr = Number(v.contenedores_recibidos) || 0;
+                        dPlFac += pf; dPlRec += pr; dContFac += cf; dContRec += cr;
+                        difPlR += (pr - pf); difContR += (cr - cf);
+                    });
+                    if (r.tiene_novedades_descargue || difPlR !== 0 || difContR !== 0 || (r.observaciones_descargue && r.observaciones_descargue.trim())) {
+                        dNovs.push({
+                            sem: r.semana || '',
+                            pm: r.producto_maestro || '',
+                            fac: r.numero_factura || r.codigo_guia || '',
+                            difPl: difPlR,
+                            difCont: difContR,
+                            obs: (r.observaciones_descargue || '').trim(),
+                        });
+                    }
+                });
+                const difPlT = dPlRec - dPlFac;
+                const difContT = dContRec - dContFac;
+                const hayNovD = dNovs.length > 0 || difPlT !== 0 || difContT !== 0;
+                if (descCardBox) {
+                    descCardBox.style.background = hayNovD ? "#FFFBEB" : "#F0FDF4";
+                    descCardBox.style.borderColor = hayNovD ? "#F59E0B" : "#86EFAC";
+                }
+                descCardBadge.style.background = hayNovD ? "#FEF3C7" : "#DCFCE7";
+                descCardBadge.style.color = hayNovD ? "#92400E" : "#166534";
+                descCardBadge.textContent = recepcionesFiltradas.length === 0
+                    ? "Sin guías en el filtro"
+                    : (hayNovD ? `⚠️ ${dNovs.length} guía(s) con novedad en descargue` : `✅ ${recepcionesFiltradas.length} guía(s) conformes (0 diferencias)`);
+
+                descCardBody.innerHTML = recepcionesFiltradas.length === 0
+                    ? `<span style="color:#64748B;">No hay recepciones en el filtro seleccionado.</span>`
+                    : `
+                        <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #1E293B; margin-bottom: ${dNovs.length ? '6px' : '0'};">
+                            <span>📄 Facturado: <strong>${dPlFac.toLocaleString()} pl</strong> (${dContFac.toLocaleString()} unid.)</span>
+                            <span>📦 Recibido Físico: <strong>${dPlRec.toLocaleString()} pl</strong> (${dContRec.toLocaleString()} unid.)</span>
+                            <span>⚖️ Diferencia Neta: <strong style="color: ${difPlT < 0 ? '#DC2626' : (difPlT > 0 ? '#0284C7' : '#15803D')};">${difPlT > 0 ? '+' : ''}${difPlT.toLocaleString()} pl (${difContT > 0 ? '+' : ''}${difContT} unid.)</strong></span>
+                            ${dRespSet.size ? `<span>👷 Responsable(s): <strong>${Array.from(dRespSet).join(', ')}</strong></span>` : ''}
+                        </div>
+                        ${dNovs.length ? `<div style="max-height: 92px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: #78350F; border-top: 1px dashed #FCD34D; padding-top: 5px;">
+                            ${dNovs.map(n => `<div>• <strong>Sem ${n.sem} · ${n.pm}</strong>${n.fac ? ` (Fac #${n.fac})` : ''}: ${n.difPl !== 0 ? `<span style="font-weight:800;color:${n.difPl < 0 ? '#B91C1C' : '#0369A1'};">Dif. ${n.difPl > 0 ? '+' : ''}${n.difPl} pl / ${n.difCont > 0 ? '+' : ''}${n.difCont} unid.</span> ` : ''}${n.obs || 'Novedad registrada'}</div>`).join('')}
+                        </div>` : ''}
+                    `;
+            }
+
             // Destruir instancias previas de Chart.js del dashboard antes de redibujar
             if (!window.DASH_REP_CHARTS) window.DASH_REP_CHARTS = {};
             const _destruirDashChart = (k) => {
@@ -12433,9 +12568,10 @@ ${clon.outerHTML}
             }
 
             // =========================================================================
-            // 1B. GRÁFICA MULTI-LÍNEA: EVOLUCIÓN SEMANAL POR CADA ÍTEM / PARÁMETRO (% AFECTACIÓN)
+            // 1B. GRÁFICA MULTI-LÍNEA + SLICER IZQUIERDO: EVOLUCIÓN SEMANAL POR ÍTEM (% AFECTACIÓN)
             // =========================================================================
-            const wrapParamsSem = document.getElementById("wrap-dash-canvas-params-sem");
+            const layoutParamsSem = document.getElementById("wrap-dash-params-sem-layout");
+            const slicerParamsSem = document.getElementById("dash-params-slicer-list");
             const vacioParamsSem = document.getElementById("dash-params-sem-vacio");
             _destruirDashChart("paramsSem");
 
@@ -12447,10 +12583,10 @@ ${clon.outerHTML}
             const allParamNamesSem = Array.from(allParamNamesSemSet).sort();
 
             if (semanasGraf.length === 0 || allParamNamesSem.length === 0 || !chartJsOk) {
-                if (wrapParamsSem) wrapParamsSem.style.display = "none";
+                if (layoutParamsSem) layoutParamsSem.style.display = "none";
                 if (vacioParamsSem) vacioParamsSem.style.display = "block";
             } else {
-                if (wrapParamsSem) wrapParamsSem.style.display = "block";
+                if (layoutParamsSem) layoutParamsSem.style.display = "grid";
                 if (vacioParamsSem) vacioParamsSem.style.display = "none";
 
                 const PALETA_ITEMS = [
@@ -12458,6 +12594,16 @@ ${clon.outerHTML}
                     "#0891B2", "#EA580C", "#DB2777", "#4F46E5", "#65A30D",
                     "#0F766E", "#B91C1C", "#1D4ED8", "#A16207"
                 ];
+
+                if (!window.DASH_PARAMS_SEM_SEL || !(window.DASH_PARAMS_SEM_SEL instanceof Set)) {
+                    window.DASH_PARAMS_SEM_SEL = new Set(allParamNamesSem);
+                } else {
+                    // Mantener selección del usuario, o si está vacía completamente al iniciar/cambiar, incluir nuevos ítems
+                    const inter = allParamNamesSem.filter(n => window.DASH_PARAMS_SEM_SEL.has(n));
+                    if (inter.length === 0 && !window._DASH_PARAMS_SLICER_EMPTY_MANUAL) {
+                        window.DASH_PARAMS_SEM_SEL = new Set(allParamNamesSem);
+                    }
+                }
 
                 const datasetsParamsSem = allParamNamesSem.map((pNom, idxP) => {
                     const col = PALETA_ITEMS[idxP % PALETA_ITEMS.length];
@@ -12479,13 +12625,37 @@ ${clon.outerHTML}
                         data: serie,
                         borderColor: col,
                         backgroundColor: col,
-                        borderWidth: 2.2,
+                        borderWidth: 2.3,
                         pointRadius: 3.5,
                         pointHoverRadius: 6,
                         tension: 0.25,
                         fill: false,
+                        hidden: !window.DASH_PARAMS_SEM_SEL.has(pNom),
                     };
                 });
+
+                // Renderizar Slicer izquierdo de ítems
+                if (slicerParamsSem) {
+                    slicerParamsSem.innerHTML = datasetsParamsSem.map((ds, idxP) => {
+                        const act = !ds.hidden;
+                        const ultVal = ds.data.length ? ds.data[ds.data.length - 1] : 0;
+                        const nomEsc = ds.label.replace(/'/g, "\\'");
+                        return `
+                            <button type="button" onclick="toggleParamSlicerSem(${idxP}, '${nomEsc}')"
+                                id="slicer-param-btn-${idxP}"
+                                style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; text-align:left; padding:5px 8px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; transition:all .12s;
+                                       border: 1.5px solid ${act ? ds.borderColor : '#E2E8F0'};
+                                       background: ${act ? '#FFFFFF' : '#F1F5F9'};
+                                       color: ${act ? '#0F172A' : '#94A3B8'};">
+                                <span style="display:flex; align-items:center; gap:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                    <span style="width:9px; height:9px; border-radius:50%; flex-shrink:0; background:${act ? ds.borderColor : '#CBD5E1'};"></span>
+                                    <span style="overflow:hidden; text-overflow:ellipsis;">${ds.label}</span>
+                                </span>
+                                <span class="tabular" style="font-size:10px; font-weight:800; color:${act ? ds.borderColor : '#94A3B8'}; flex-shrink:0;">${ultVal.toFixed(1)}%</span>
+                            </button>
+                        `;
+                    }).join("");
+                }
 
                 const ctxParamsSem = document.getElementById("dash-canvas-params-sem")?.getContext("2d");
                 if (ctxParamsSem) {
@@ -12500,16 +12670,7 @@ ${clon.outerHTML}
                             maintainAspectRatio: false,
                             interaction: { mode: "index", intersect: false },
                             plugins: {
-                                legend: {
-                                    display: true,
-                                    position: "bottom",
-                                    labels: {
-                                        boxWidth: 12,
-                                        padding: 10,
-                                        font: { size: 10.5, weight: "700" },
-                                        color: "#1E293B",
-                                    },
-                                },
+                                legend: { display: false },
                                 tooltip: {
                                     backgroundColor: "rgba(15, 23, 42, 0.95)",
                                     titleFont: { size: 12.5, weight: "800" },
@@ -12542,6 +12703,48 @@ ${clon.outerHTML}
                         },
                     });
                 }
+            }
+
+            if (!window.toggleParamSlicerSem) {
+                window.toggleParamSlicerSem = function(dsIdx, pNom) {
+                    const ch = window.DASH_REP_CHARTS && window.DASH_REP_CHARTS.paramsSem;
+                    if (!ch || !ch.data || !ch.data.datasets[dsIdx]) return;
+                    const ds = ch.data.datasets[dsIdx];
+                    const nowVisible = ch.isDatasetVisible(dsIdx);
+                    ch.setDatasetVisibility(dsIdx, !nowVisible);
+                    if (!nowVisible) window.DASH_PARAMS_SEM_SEL.add(pNom);
+                    else window.DASH_PARAMS_SEM_SEL.delete(pNom);
+                    window._DASH_PARAMS_SLICER_EMPTY_MANUAL = (window.DASH_PARAMS_SEM_SEL.size === 0);
+                    ch.update();
+                    const btn = document.getElementById(`slicer-param-btn-${dsIdx}`);
+                    if (btn) {
+                        const act = !nowVisible;
+                        btn.style.borderColor = act ? ds.borderColor : "#E2E8F0";
+                        btn.style.background = act ? "#FFFFFF" : "#F1F5F9";
+                        btn.style.color = act ? "#0F172A" : "#94A3B8";
+                        const dot = btn.querySelector("span span");
+                        if (dot) dot.style.background = act ? ds.borderColor : "#CBD5E1";
+                    }
+                };
+                window.seleccionarTodosParamsSlicerSem = function(activarTodos) {
+                    const ch = window.DASH_REP_CHARTS && window.DASH_REP_CHARTS.paramsSem;
+                    if (!ch || !ch.data) return;
+                    window.DASH_PARAMS_SEM_SEL = new Set();
+                    window._DASH_PARAMS_SLICER_EMPTY_MANUAL = !activarTodos;
+                    ch.data.datasets.forEach((ds, idx) => {
+                        ch.setDatasetVisibility(idx, activarTodos);
+                        if (activarTodos) window.DASH_PARAMS_SEM_SEL.add(ds.label);
+                        const btn = document.getElementById(`slicer-param-btn-${idx}`);
+                        if (btn) {
+                            btn.style.borderColor = activarTodos ? ds.borderColor : "#E2E8F0";
+                            btn.style.background = activarTodos ? "#FFFFFF" : "#F1F5F9";
+                            btn.style.color = activarTodos ? "#0F172A" : "#94A3B8";
+                            const dot = btn.querySelector("span span");
+                            if (dot) dot.style.background = activarTodos ? ds.borderColor : "#CBD5E1";
+                        }
+                    });
+                    ch.update();
+                };
             }
 
             // =========================================================================

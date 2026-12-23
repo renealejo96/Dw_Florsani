@@ -899,6 +899,16 @@ def create_app(config_class=Config):
         response.headers['Vary'] = 'Accept-Encoding'
         return response
 
+    @app.route('/api/dashboard/bloque-detalle/<path:block_name>')
+    def api_dashboard_bloque_detalle(block_name):
+        from flask import jsonify, request
+        if 'user_id' not in session:
+            return jsonify({'ok': False, 'error': 'Sesión requerida'}), 401
+        from app.modules.fumigacion.services.cost_service import CostService
+        week = request.args.get('week')
+        data = CostService.get_block_detail_360(block_name, week=week)
+        return jsonify(data)
+
     # Main dashboard route
     @app.route('/')
     def dashboard():

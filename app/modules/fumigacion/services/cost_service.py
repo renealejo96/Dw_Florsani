@@ -1009,10 +1009,15 @@ class CostService:
                 total_ha_treated = float(archived.get('ha_tratada', total_ha_treated))
                 avg_cost_ha = float(archived.get('costo_por_ha_tratada', avg_cost_ha))
 
-        # Formatear lista de top bloques
+        # Formatear lista de top bloques (ordenados del más caro al más barato por $/Ha)
+        area_map_blk = cls.get_block_area_map()
         top_blocks = []
         for b_name, b_val in block_totals.items():
             ha_b = b_val['ha']
+            b_clean = str(b_name).replace('BL', '').strip().upper()
+            a_info = area_map_blk.get(b_clean, {})
+            if ha_b <= 0.0001 and a_info.get('ha', 0) > 0:
+                ha_b = float(a_info['ha'])
             c_ha = round(b_val['total_cost'] / ha_b, 2) if ha_b > 0 else 0.0
             top_blocks.append({
                 'block_name': b_name,
@@ -1020,14 +1025,18 @@ class CostService:
                 'zone': b_val['zone'],
                 'total_cost': round(b_val['total_cost'], 2),
                 'ha': round(ha_b, 4),
+                'm2': round(ha_b * 10000.0, 1),
+                'metros_netos': round(float(a_info.get('metros_netos') or 0.0), 1),
                 'cost_per_ha': c_ha,
                 'applications_count': b_val['applications_count']
             })
-        top_blocks.sort(key=lambda x: x['total_cost'], reverse=True)
+        top_blocks.sort(key=lambda x: (x['cost_per_ha'], x['total_cost']), reverse=True)
 
-        # Formatear bodegas con porcentajes, lista de insumos y desglose por cultivo
+        # Formatear bodegas con porcentajes, lista de insumos y desglose por cultivo (solo bodegas con costo > 0)
         bodega_list = []
         for bod_nom, bod_c in sorted(bodega_totals.items(), key=lambda x: x[1], reverse=True):
+            if round(bod_c, 2) <= 0:
+                continue
             pct = round((bod_c / total_cost_all) * 100, 1) if total_cost_all > 0 else 0.0
             b_prods_dict = bodega_products_map.get(bod_nom, {})
             b_prods = list(b_prods_dict.values())
@@ -1142,3 +1151,340 @@ class CostService:
         cls._summary_cache[cache_key] = summary_data
         cls._summary_cache_time[cache_key] = now_ts
         return summary_data
+
+    @classmethod
+    def get_block_detail_360(cls, block_name: str, week: str = None) -> dict:
+        """
+        Ficha 360° integral de un bloque para el Dashboard Gerencial:
+        - Área real (m², ha, metros netos, camas std)
+        - Estado del cultivo (si está en producción, fecha/semana de siembra, última poda, variedades, edad)
+        - Desglose de costos por bodega (cuadrando Costo Total / ha = $/ha)
+        - Inversión semana a semana en químicos (fumigación + fertilización/drench/trichos)
+        - Conductividades recientes (CE, pH, NHO2, NHO3)
+        - Volumen de riego por semana (mm y m³ estimados)
+        """
+        blk_raw = str(block_name or '').strip().upper()
+        blk_clean = blk_raw.replace('BL', '').strip()
+        if not blk_clean:
+            return {'ok': False, 'error': 'Bloque requerido'}
+
+        area_map = cls.get_block_area_map()
+        a_info = area_map.get(blk_clean) or area_map.get(blk_raw) or {}
+        ha_real = float(a_info.get('ha') or 0.0)
+        m2_real = round(ha_real * 10000.0, 1)
+        metros_netos = float(a_info.get('metros_netos') or 0.0)
+        std_beds = float(a_info.get('std_beds') or 0.0)
+        zona_blk = a_info.get('zona') or ''
+
+        # 1. Estado del cultivo actual (última semana en crop_state_records) + eventos siembra/poda
+        cultivo_info = {
+            'cultivo': '-',
+            'variedades': [],
+            'camas_activas': 0,
+            'camas_std': round(std_beds, 2),
+            'edad_min': None,
+            'edad_max': None,
+            'en_produccion': False,
+            'estado_texto': 'Sin estado registrado',
+            'semana_censo': '',
+            'ultima_siembra_fecha': '',
+            'ultima_siembra_semana': '',
+            'ultima_poda_fecha': '',
+            'ultima_poda_semana': '',
+        }
+        try:
+            ult_wk = db.session.execute(text(
+                "SELECT week FROM crop_state_records WHERE week IS NOT NULL ORDER BY week DESC LIMIT 1"
+            )).scalar()
+            if ult_wk:
+                cultivo_info['semana_censo'] = str(ult_wk)
+                rows_cs = db.session.execute(text("""
+                    SELECT crop_master, variety, zone, standard_bed, real_age, status_raw
+                    FROM crop_state_records
+                    WHERE week = :wk
+                      AND (
+                          UPPER(TRIM(REPLACE(COALESCE(block_full, ''), 'BL', ''))) = :b
+                          OR UPPER(TRIM(REPLACE(COALESCE(block_num, ''), 'BL', ''))) = :b
+                          OR UPPER(TRIM(COALESCE(block_num, '') || COALESCE(suffix, ''))) = :b
+                      )
+                """), {'wk': ult_wk, 'b': blk_clean}).fetchall()
+                if rows_cs:
+                    crops_s = [str(r.crop_master).strip().upper() for r in rows_cs if r.crop_master and str(r.crop_master).strip().upper() not in ('VACIO', 'TUMBAR', 'SIN CULTIVO')]
+                    vars_s = sorted({str(r.variety).strip() for r in rows_cs if r.variety and str(r.variety).strip()})
+                    ages = [int(round(float(r.real_age))) for r in rows_cs if r.real_age is not None and float(r.real_age) >= 0]
+                    statuses = {str(r.status_raw or '').strip().upper() for r in rows_cs if r.status_raw}
+                    std_sum = sum(float(r.standard_bed or 0.0) for r in rows_cs)
+                    if not zona_blk:
+                        zona_blk = next((str(r.zone).strip() for r in rows_cs if r.zone), '')
+                    if ha_real <= 0.0001 and std_sum > 0:
+                        ha_real = round((std_sum * 33.0 * 1.2) / 10000.0, 4)
+                        m2_real = round(ha_real * 10000.0, 1)
+                    cultivo_info['cultivo'] = max(set(crops_s), key=crops_s.count) if crops_s else 'SIN CULTIVO'
+                    cultivo_info['variedades'] = vars_s[:12]
+                    cultivo_info['camas_activas'] = len(rows_cs)
+                    if std_sum > 0:
+                        cultivo_info['camas_std'] = round(std_sum, 2)
+                    if ages:
+                        cultivo_info['edad_min'] = min(ages)
+                        cultivo_info['edad_max'] = max(ages)
+                    en_prod = bool(crops_s) and not all(s in ('TUMBAR', 'VACIO', 'ERRADICADO') for s in statuses if s)
+                    cultivo_info['en_produccion'] = en_prod
+                    if not crops_s:
+                        cultivo_info['estado_texto'] = 'Vacío / Tumbado'
+                    elif ages and max(ages) >= 8:
+                        cultivo_info['estado_texto'] = 'En Producción'
+                    else:
+                        cultivo_info['estado_texto'] = 'Vegetativo / En Crecimiento'
+        except Exception:
+            db.session.rollback()
+
+        try:
+            ev_s = db.session.execute(text("""
+                SELECT tipo_evento, MAX(fecha_evento) AS f_max, MAX(semana_campo) AS s_max
+                FROM fact_eventos_cultivo
+                WHERE UPPER(TRIM(REPLACE(COALESCE(codigo_bloque, ''), 'BL', ''))) = :b
+                  AND UPPER(COALESCE(tipo_evento, '')) IN ('SIEMBRA', 'PODA')
+                GROUP BY tipo_evento
+            """), {'b': blk_clean}).fetchall()
+            for r in ev_s:
+                t_ev = str(r.tipo_evento or '').upper()
+                if t_ev == 'SIEMBRA':
+                    cultivo_info['ultima_siembra_fecha'] = r.f_max.isoformat() if r.f_max else ''
+                    cultivo_info['ultima_siembra_semana'] = str(r.s_max or '')
+                elif t_ev == 'PODA':
+                    cultivo_info['ultima_poda_fecha'] = r.f_max.isoformat() if r.f_max else ''
+                    cultivo_info['ultima_poda_semana'] = str(r.s_max or '')
+        except Exception:
+            db.session.rollback()
+
+        # 2. Costos semana a semana + desglose por bodega (Fumigación + Fertilización/Drench/Trichos)
+        cost_map = cls.get_product_cost_map()
+        semanal_map = {}   # week -> {'week', 'total_cost', 'by_bodega': {}}
+        bodega_sel_map = {}
+        productos_sel_map = {}
+        week_filter = str(week).strip() if (week and str(week).strip().upper() != 'ALL') else None
+
+        def _acumular_costo(wk_str, bod_nom, prod_code, prod_name, qty, unit_s, line_cost, programa_lbl):
+            if line_cost <= 0:
+                return
+            w_clean = str(wk_str or 'N/A').strip()
+            b_nom = (bod_nom or 'SIN BODEGA').strip().upper()
+            sw = semanal_map.setdefault(w_clean, {'week': w_clean, 'total_cost': 0.0, 'by_bodega': {}})
+            sw['total_cost'] += line_cost
+            sw['by_bodega'][b_nom] = sw['by_bodega'].get(b_nom, 0.0) + line_cost
+
+            if not week_filter or w_clean == week_filter:
+                bodega_sel_map[b_nom] = bodega_sel_map.get(b_nom, 0.0) + line_cost
+                pk = f"{b_nom}::{prod_code}"
+                if pk not in productos_sel_map:
+                    productos_sel_map[pk] = {
+                        'bodega': b_nom,
+                        'programa': programa_lbl,
+                        'product_code': prod_code,
+                        'commercial_name': prod_name or prod_code,
+                        'unit': unit_s or '',
+                        'amount': 0.0,
+                        'cost': 0.0,
+                    }
+                productos_sel_map[pk]['amount'] += float(qty or 0.0)
+                productos_sel_map[pk]['cost'] += line_cost
+
+        # 2a. Fumigación (FumigationOrderDetail)
+        try:
+            fum_rows = db.session.execute(text("""
+                SELECT fo.week, fod.product_code, fod.commercial_name, fod.unit, fod.product_amount, fod.round_name
+                FROM fumigation_order_details fod
+                JOIN fumigation_orders fo ON fo.id = fod.order_id
+                WHERE UPPER(TRIM(REPLACE(COALESCE(fod.block_name, ''), 'BL', ''))) = :b
+                   OR UPPER(TRIM(REPLACE(COALESCE(fod.block_name, '') || COALESCE(fod.suffix, ''), 'BL', ''))) = :b
+            """), {'b': blk_clean}).fetchall()
+            for r in fum_rows:
+                pc = str(r.product_code or '').strip().upper()
+                if not pc or pc == 'SIN PRODUCTO':
+                    continue
+                ci = cost_map.get(pc) or cost_map.get(str(r.commercial_name or '').strip().upper()) or {}
+                uc = float(ci.get('costo_unitario') or 0.0)
+                amt = float(r.product_amount or 0.0)
+                lc = amt * uc
+                bod = ci.get('bodega') or 'FUMIGANTES'
+                _acumular_costo(r.week, bod, pc, r.commercial_name, amt, r.unit, lc, f"Fumigación ({r.round_name or 'Vuelta'})")
+        except Exception:
+            db.session.rollback()
+
+        # 2b. Aplicaciones adicionales de fumigación
+        try:
+            add_rows = db.session.execute(text("""
+                SELECT week, product_name, total_product, unit
+                FROM additional_applications
+                WHERE UPPER(TRIM(REPLACE(COALESCE(block_name, ''), 'BL', ''))) = :b
+                   OR UPPER(TRIM(REPLACE(COALESCE(block_name, '') || COALESCE(suffix, ''), 'BL', ''))) = :b
+            """), {'b': blk_clean}).fetchall()
+            for r in add_rows:
+                pc = str(r.product_name or '').strip().upper()
+                ci = cost_map.get(pc) or {}
+                uc = float(ci.get('costo_unitario') or 0.0)
+                amt = float(r.total_product or 0.0)
+                _acumular_costo(r.week, ci.get('bodega') or 'FUMIGANTES', pc, pc, amt, r.unit, amt * uc, 'Aplicación Adicional')
+        except Exception:
+            db.session.rollback()
+
+        # 2c. Fertilización / Drench / Trichos / Presiembra (DrenchItem — misma fuente exacta del Dashboard Gerencial)
+        try:
+            from app.modules.fertilizacion.models import DrenchItem
+            from app.modules.fertilizacion.routes import procesar_calibracion_fertilizacion
+
+            d_q = DrenchItem.query.filter(
+                db.or_(
+                    DrenchItem.completado == True,
+                    DrenchItem.estado_calibracion.is_(None),
+                    DrenchItem.estado_calibracion == '',
+                    DrenchItem.estado_calibracion.in_(['ASIGNADO', 'EJECUTADA'])
+                )
+            )
+            d_all = d_q.all()
+            d_blk = [
+                d for d in d_all
+                if str(d.bloque or '').replace('BL', '').strip().upper() == blk_clean
+            ]
+            if d_blk:
+                # Agrupar por semana para respetar la calibración exacta semanal
+                by_wk_d = {}
+                for d in d_blk:
+                    wk_d = str(d.semana or 'N/A').strip()
+                    by_wk_d.setdefault(wk_d, []).append(d)
+                for wk_d, recs_w in by_wk_d.items():
+                    _, _, d_bombas = procesar_calibracion_fertilizacion(recs_w, semana=wk_d)
+                    for b_grp in d_bombas:
+                        grp_apar = (b_grp.get('apartado') or b_grp.get('tratamiento_key') or '').strip().upper()
+                        for it in b_grp.get('items', []):
+                            if str(it.get('bloque', '')).replace('BL', '').strip().upper() != blk_clean:
+                                continue
+                            for p in it.get('productos', []):
+                                pc = str(p.get('name', '')).strip().upper()
+                                if not pc:
+                                    continue
+                                ci = cost_map.get(pc) or {}
+                                uc = float(ci.get('costo_unitario') or 0.0)
+                                amt = float(p.get('total_producto') or 0.0) if p.get('total_producto') != '-' else 0.0
+                                lc = round(amt * uc, 4)
+                                bod = (ci.get('bodega') or 'FERTILIZANTES').strip().upper()
+                                _acumular_costo(
+                                    wk_d, bod, pc, ci.get('commercial_name') or pc,
+                                    amt, p.get('unit') or 'GR', lc,
+                                    f"Fertilización ({grp_apar or 'DRENCH'})"
+                                )
+        except Exception:
+            db.session.rollback()
+
+        costo_total_sel = round(sum(bodega_sel_map.values()), 2)
+        costo_ha_sel = round(costo_total_sel / ha_real, 2) if ha_real > 0 else 0.0
+        by_bodega_out = [
+            {
+                'bodega': k,
+                'cost': round(v, 2),
+                'pct': round((v / costo_total_sel) * 100.0, 1) if costo_total_sel > 0 else 0.0,
+            }
+            for k, v in sorted(bodega_sel_map.items(), key=lambda x: -x[1])
+            if round(v, 2) > 0
+        ]
+        productos_out = sorted(
+            [
+                {
+                    **v,
+                    'amount': round(v['amount'], 2),
+                    'cost': round(v['cost'], 2),
+                }
+                for v in productos_sel_map.values()
+                if round(v['cost'], 2) > 0
+            ],
+            key=lambda x: -x['cost'],
+        )
+        semanal_out = []
+        for sw in sorted(semanal_map.values(), key=lambda w: _week_sort_key(w['week'])):
+            c_w = round(sw['total_cost'], 2)
+            semanal_out.append({
+                'week': sw['week'],
+                'total_cost': c_w,
+                'cost_per_ha': round(c_w / ha_real, 2) if ha_real > 0 else 0.0,
+                'by_bodega': {k: round(v, 2) for k, v in sw['by_bodega'].items() if round(v, 2) > 0},
+            })
+
+        # 3. Conductividades recientes del bloque
+        conductividades_out = []
+        try:
+            c_rows = db.session.execute(text("""
+                SELECT fecha, semana, tipo_muestra, ce, ph, nho2, nho3
+                FROM suelo_lectura_conductividad
+                WHERE UPPER(TRIM(REPLACE(COALESCE(codigo_bloque, ''), 'BL', ''))) = :b
+                ORDER BY fecha DESC, id DESC
+                LIMIT 10
+            """), {'b': blk_clean}).fetchall()
+            for r in c_rows:
+                conductividades_out.append({
+                    'fecha': r.fecha.isoformat() if r.fecha else '',
+                    'semana': str(r.semana or ''),
+                    'tipo_muestra': str(r.tipo_muestra or ''),
+                    'ce': round(float(r.ce), 2) if r.ce is not None else None,
+                    'ph': round(float(r.ph), 2) if r.ph is not None else None,
+                    'nho2': round(float(r.nho2), 1) if r.nho2 is not None else None,
+                    'nho3': round(float(r.nho3), 1) if r.nho3 is not None else None,
+                })
+        except Exception:
+            db.session.rollback()
+
+        # 4. Volumen de riego por semana
+        riegos_out = []
+        try:
+            r_rows = db.session.execute(text("""
+                SELECT semana,
+                       COUNT(*) AS dias_reg,
+                       COALESCE(SUM(riego_goteo_mm), 0) AS goteo_mm,
+                       COALESCE(SUM(riego_caminos_mm), 0) AS caminos_mm,
+                       COALESCE(SUM(precipitacion_mm), 0) AS lluvia_mm,
+                       COALESCE(SUM(aporte_total_mm), 0) AS total_mm
+                FROM riego_diario
+                WHERE UPPER(TRIM(REPLACE(COALESCE(bloque, ''), 'BL', ''))) = :b
+                GROUP BY semana
+                ORDER BY semana DESC
+                LIMIT 8
+            """), {'b': blk_clean}).fetchall()
+            for r in r_rows:
+                tot_mm = float(r.total_mm or 0.0)
+                if tot_mm <= 0:
+                    tot_mm = float(r.goteo_mm or 0.0) + float(r.caminos_mm or 0.0) + float(r.lluvia_mm or 0.0)
+                vol_m3 = round((tot_mm * m2_real) / 1000.0, 1) if m2_real > 0 else 0.0
+                riegos_out.append({
+                    'semana': str(r.semana or ''),
+                    'dias': int(r.dias_reg or 0),
+                    'goteo_mm': round(float(r.goteo_mm or 0.0), 1),
+                    'caminos_mm': round(float(r.caminos_mm or 0.0), 1),
+                    'lluvia_mm': round(float(r.lluvia_mm or 0.0), 1),
+                    'total_mm': round(tot_mm, 1),
+                    'volumen_m3': vol_m3,
+                })
+        except Exception:
+            db.session.rollback()
+
+        return {
+            'ok': True,
+            'bloque': blk_clean,
+            'zona': zona_blk or '-',
+            'week_filter': week_filter or 'ALL',
+            'area': {
+                'ha': round(ha_real, 4),
+                'm2': m2_real,
+                'metros_netos': round(metros_netos, 1),
+                'camas_std': cultivo_info['camas_std'],
+            },
+            'cultivo': cultivo_info,
+            'costos': {
+                'total_cost': costo_total_sel,
+                'cost_per_ha': costo_ha_sel,
+                'by_bodega': by_bodega_out,
+                'productos': productos_out[:30],
+                'semanal': semanal_out[-12:],
+            },
+            'conductividades': conductividades_out,
+            'riegos_semanal': riegos_out,
+        }
+
