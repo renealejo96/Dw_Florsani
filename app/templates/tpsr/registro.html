@@ -712,6 +712,10 @@
                     <i class="fa-solid fa-bolt me-1"></i> Digitación Rápida TPSR / Llenar Bloque y Particiones
                 </button>
 
+                <button type="button" id="btnUnificarCamasBloque" class="btn btn-warning text-dark btn-sm fw-bold shadow-sm px-2 py-1" style="font-size: 0.72rem; display: none;" onclick="abrirModalUnificarCamas()" title="Consolidar divisiones A, B, C... en camas completas (suma metros y plantas sin borrar historial)">
+                    <i class="fa-solid fa-object-group me-1"></i>Unificar Divididas (<span id="lblCountDivididas">0</span>)
+                </button>
+
                 <button type="button" class="btn btn-outline-success btn-sm py-1 px-2" style="font-size: 0.72rem;" onclick="exportarExcelTPSR()" title="Exportar plano de camas del bloque a Excel">
                     <i class="fa-solid fa-file-excel me-1"></i>Excel
                 </button>
@@ -944,7 +948,13 @@
                     </div>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div id="wrapCheckUnificarModal" class="form-check form-switch mb-0 me-2 px-2 py-1 rounded border border-warning bg-warning-subtle" style="display: none; font-size: 0.72rem;" title="Si siembras o podas una cama dividida (A, B, C...) con la misma variedad/fecha, consolida metros y plantas en A y retira B/C del plano vigente (sin borrar historial).">
+                        <input class="form-check-input ms-0 me-1" type="checkbox" id="checkUnificarDivisionesModal" checked style="cursor: pointer;">
+                        <label class="form-check-label fw-bold text-dark" for="checkUnificarDivisionesModal" style="cursor: pointer;">
+                            <i class="fa-solid fa-object-group text-warning-emphasis me-1"></i>Unificar divisiones (A+B+C &rarr; A)
+                        </label>
+                    </div>
                     <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
                     <button type="button" class="btn btn-success btn-sm px-4 py-1 shadow-sm fw-bold" id="btnGuardarEvento" onclick="confirmarYGuardarEvento()" disabled>
                         <i class="fa-solid fa-cloud-arrow-up me-1"></i>Guardar Registro TPSR
@@ -994,6 +1004,66 @@
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Unificar Camas Divididas (A + B + C -> A) -->
+<div class="modal fade" id="modalUnificarCamas" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header py-2 px-3" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-bottom: 2px solid #f59e0b;">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" style="color: #ffffff !important;">
+                        <i class="fa-solid fa-object-group me-2" style="color: #facc15 !important;"></i>Unificar Camas Divididas &bull; Bloque <span id="lblBlqUnificar" style="color: #facc15 !important;">--</span>
+                    </h6>
+                    <div class="small" style="color: #cbd5e1 !important; font-size: 0.72rem;">
+                        Suma metros y plantas en la cama completa (A) y retira particiones B, C... del plano vigente sin borrar el historial.
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3 bg-light">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="small text-muted" id="lblResumenUnificar">Seleccione las camas divididas que desea consolidar:</div>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-success fw-semibold py-0 px-2" style="font-size: 0.72rem;" onclick="seleccionarCamasUnificar('RECOMENDADAS')">
+                            Solo recomendadas
+                        </button>
+                        <button type="button" class="btn btn-outline-primary fw-semibold py-0 px-2" style="font-size: 0.72rem;" onclick="seleccionarCamasUnificar('TODAS')">
+                            Todas
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;" onclick="seleccionarCamasUnificar('NINGUNA')">
+                            Ninguna
+                        </button>
+                    </div>
+                </div>
+                <div class="table-responsive bg-white rounded border" style="max-height: 52vh;">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.76rem;">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 34px;" class="text-center">#</th>
+                                <th style="width: 72px;" class="text-center">Cama</th>
+                                <th>Particiones Actuales (A, B, C...)</th>
+                                <th style="width: 110px;" class="text-end">Total Consolidado</th>
+                                <th style="width: 115px;" class="text-center">Sugerencia</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyUnificarCamas"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 justify-content-between">
+                <div class="small text-muted">
+                    Seleccionadas: <strong class="text-dark" id="lblCantSelUnificar">0</strong> cama(s)
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-warning text-dark btn-sm fw-bold px-3" id="btnConfirmarUnificar" onclick="confirmarUnificarCamas()">
+                        <i class="fa-solid fa-object-group me-1"></i>Unificar Camas Seleccionadas
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1408,6 +1478,7 @@ function renderizarPlanoVerticalCamas() {
     camasData.forEach(c => {
         conteoPorNum[c.num_cama] = (conteoPorNum[c.num_cama] || 0) + 1;
     });
+    actualizarBotonUnificarBloque(conteoPorNum);
 
     const filtradas = camasData.filter(cama => {
         const estColor = obtenerEstadoColorCama(cama);
@@ -1983,6 +2054,8 @@ function actualizarModoAccion() {
         btnGuardar.innerHTML = '<i class="fa-solid fa-scissors me-1"></i>Guardar Podas TPSR';
     }
 
+    actualizarVisibilidadCheckUnificarModal();
+
     if (camasData && camasData.length > 0) {
         renderizarCamas(true);
     }
@@ -2433,6 +2506,7 @@ async function confirmarYGuardarEvento() {
         }
 
         const plantas = inputPlantas && inputPlantas.value !== '' ? parseInt(inputPlantas.value, 10) || 0 : (cama ? cama.num_plantas : 0);
+        const manualPlantas = inputPlantas ? (inputPlantas.getAttribute('data-manual') === '1') : false;
         const fechaCama = inputFecha ? inputFecha.value : fechaHoyDefecto;
         const sufijoCama = inputSeg ? inputSeg.value.trim().toUpperCase() : (cama ? cama.sufijo : 'A');
 
@@ -2442,6 +2516,7 @@ async function confirmarYGuardarEvento() {
             sufijo: sufijoCama,
             fecha_evento: fechaCama,
             num_plantas: accion === 'TUMBA' ? 0 : plantas,
+            manual_plantas: manualPlantas,
             producto: accion === 'TUMBA' ? 'VACIO' : filaProd,
             variedad: accion === 'TUMBA' ? 'ERRADICADO' : filaVar
         });
@@ -2452,7 +2527,17 @@ async function confirmarYGuardarEvento() {
         return;
     }
 
-    if (!confirm(`¿Confirma guardar ${camasPayload.length} registro(s) de ${accion} en el Bloque ${blq} (Semana ${semana})?`)) {
+    const chkUni = document.getElementById('checkUnificarDivisionesModal');
+    const wrapUni = document.getElementById('wrapCheckUnificarModal');
+    const unificarDivisiones = Boolean(
+        chkUni && chkUni.checked && wrapUni && wrapUni.style.display !== 'none' && (accion === 'SIEMBRA' || accion === 'PODA')
+    );
+
+    const avisoUni = unificarDivisiones
+        ? '\n\n(Las camas divididas con la misma variedad/fecha se unificarán automáticamente en cama completa A.)'
+        : '';
+
+    if (!confirm(`¿Confirma guardar ${camasPayload.length} registro(s) de ${accion} en el Bloque ${blq} (Semana ${semana})?${avisoUni}`)) {
         return;
     }
 
@@ -2471,6 +2556,7 @@ async function confirmarYGuardarEvento() {
                 semana_campo: semana,
                 producto_maestro: prodGlobal,
                 variedad: '',
+                unificar_divisiones: unificarDivisiones,
                 camas: camasPayload
             })
         });
@@ -2615,6 +2701,175 @@ async function anularEvento(idEvento, tipo, cama) {
 }
 
 let modalNuevaCamaInstance = null;
+function obtenerMapaCamasDivididas() {
+    const porNum = {};
+    (camasData || []).forEach(c => {
+        const nc = parseInt(c.num_cama, 10);
+        if (!isNaN(nc)) {
+            if (!porNum[nc]) porNum[nc] = [];
+            porNum[nc].push(c);
+        }
+    });
+    const divididas = [];
+    Object.keys(porNum).map(Number).sort((a, b) => a - b).forEach(nc => {
+        if (porNum[nc].length > 1) {
+            divididas.push({ num_cama: nc, segs: porNum[nc] });
+        }
+    });
+    return divididas;
+}
+
+function actualizarBotonUnificarBloque(conteoPorNum) {
+    const btn = document.getElementById('btnUnificarCamasBloque');
+    const lbl = document.getElementById('lblCountDivididas');
+    const cantDiv = Object.values(conteoPorNum || {}).filter(v => v > 1).length;
+    if (btn) btn.style.display = cantDiv > 0 ? 'inline-block' : 'none';
+    if (lbl) lbl.innerText = cantDiv;
+    actualizarVisibilidadCheckUnificarModal(cantDiv);
+}
+
+function actualizarVisibilidadCheckUnificarModal(cantDivOpt) {
+    const wrap = document.getElementById('wrapCheckUnificarModal');
+    if (!wrap) return;
+    const accionEl = document.querySelector('input[name="tipo_accion"]:checked');
+    const accion = accionEl ? accionEl.value : 'SIEMBRA';
+    const cantDiv = (cantDivOpt !== undefined) ? cantDivOpt : obtenerMapaCamasDivididas().length;
+    const mostrar = cantDiv > 0 && (accion === 'SIEMBRA' || accion === 'PODA');
+    wrap.style.display = mostrar ? 'flex' : 'none';
+}
+
+function abrirModalUnificarCamas() {
+    const blq = bloqueActivo;
+    if (!blq) return;
+    const divididas = obtenerMapaCamasDivididas();
+    if (divididas.length === 0) {
+        alert('Este bloque no tiene camas divididas activas.');
+        return;
+    }
+
+    document.getElementById('lblBlqUnificar').innerText = blq;
+    const tbody = document.getElementById('tbodyUnificarCamas');
+    tbody.innerHTML = '';
+
+    divididas.forEach(item => {
+        const segs = item.segs;
+        const totNetos = segs.reduce((acc, s) => acc + Number(s.metros_netos || 0), 0);
+        const totStd = segs.reduce((acc, s) => acc + Number(s.cama_estandar || 0), 0);
+        const activas = segs.filter(s => !s.esta_vacia);
+        const varsActivas = new Set(activas.map(s => `${(s.producto || '').toUpperCase()}|${(s.variedad || '').toUpperCase()}`));
+
+        let esRecomendada = false;
+        let badgeSug = '';
+        if (activas.length === 0) {
+            esRecomendada = true;
+            badgeSug = '<span class="badge bg-secondary-subtle text-secondary border">Todas vacías</span>';
+        } else if (varsActivas.size === 1 && activas.length < segs.length) {
+            esRecomendada = true;
+            badgeSug = '<span class="badge bg-success-subtle text-success border border-success">Vacíos sobrantes</span>';
+        } else if (varsActivas.size === 1) {
+            esRecomendada = true;
+            badgeSug = '<span class="badge bg-primary-subtle text-primary border border-primary">Misma variedad</span>';
+        } else {
+            esRecomendada = false;
+            badgeSug = '<span class="badge bg-warning-subtle text-dark border border-warning">Variedades distintas</span>';
+        }
+
+        const chipsHtml = segs.map(s => {
+            const det = s.esta_vacia
+                ? '<span class="text-muted">Vacío</span>'
+                : `<span class="fw-semibold text-dark">${s.variedad || s.producto}</span>`;
+            const sem = s.semana_campo_ultimo_evento ? ` S${String(s.semana_campo_ultimo_evento).slice(-2)}` : '';
+            return `<span class="badge bg-light text-dark border me-1 mb-1" style="font-size:0.7rem;">
+                <strong class="text-primary">${s.sufijo}</strong>: ${det}${sem} (${Number(s.metros_netos || 0).toFixed(1)}m)
+            </span>`;
+        }).join('');
+
+        tbody.insertAdjacentHTML('beforeend', `
+            <tr>
+                <td class="text-center">
+                    <input type="checkbox" class="form-check-input chk-unificar-cama" value="${item.num_cama}" data-rec="${esRecomendada ? '1' : '0'}" ${esRecomendada ? 'checked' : ''} onchange="actualizarContadorUnificar()">
+                </td>
+                <td class="text-center fw-bold">Cama #${item.num_cama}</td>
+                <td>${chipsHtml}</td>
+                <td class="text-end tabular-nums">
+                    <div class="fw-bold text-success">${totNetos.toFixed(1)} m²</div>
+                    <div class="text-muted" style="font-size:0.68rem;">${totStd.toFixed(2)} std &rarr; A</div>
+                </td>
+                <td class="text-center">${badgeSug}</td>
+            </tr>
+        `);
+    });
+
+    actualizarContadorUnificar();
+    const modalEl = document.getElementById('modalUnificarCamas');
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
+function seleccionarCamasUnificar(modo) {
+    document.querySelectorAll('.chk-unificar-cama').forEach(chk => {
+        if (modo === 'TODAS') chk.checked = true;
+        else if (modo === 'NINGUNA') chk.checked = false;
+        else chk.checked = (chk.getAttribute('data-rec') === '1');
+    });
+    actualizarContadorUnificar();
+}
+
+function actualizarContadorUnificar() {
+    const n = document.querySelectorAll('.chk-unificar-cama:checked').length;
+    const lbl = document.getElementById('lblCantSelUnificar');
+    const btn = document.getElementById('btnConfirmarUnificar');
+    if (lbl) lbl.innerText = n;
+    if (btn) btn.disabled = (n === 0);
+}
+
+async function confirmarUnificarCamas() {
+    const blq = bloqueActivo;
+    const nums = Array.from(document.querySelectorAll('.chk-unificar-cama:checked')).map(c => parseInt(c.value, 10));
+    if (!blq || nums.length === 0) return;
+
+    if (!confirm(`¿Unificar ${nums.length} cama(s) dividida(s) del bloque ${blq} en cama completa (A)?\n\nSe sumarán metros y plantas en A y se retirarán las particiones B, C... del plano vigente sin borrar el historial.`)) {
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmarUnificar');
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Unificando...';
+
+    try {
+        const resp = await fetch('/tpsr/api/unificar-camas', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ blq: blq, num_camas: nums })
+        });
+        const res = await resp.json();
+        if (res.success) {
+            alert(res.message);
+            const modalEl = document.getElementById('modalUnificarCamas');
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+
+            const rCamas = await fetch(`/tpsr/api/bloque-camas/${encodeURIComponent(blq)}`);
+            const rawCamas = await rCamas.json();
+            camasData = (rawCamas || []).sort((a, b) => {
+                const nA = parseInt(a.num_cama, 10) || 0;
+                const nB = parseInt(b.num_cama, 10) || 0;
+                if (nA !== nB) return nA - nB;
+                return String(a.sufijo || 'A').localeCompare(String(b.sufijo || 'A'));
+            });
+            construirChipsVariedades();
+            renderizarPlanoVerticalCamas();
+            actualizarTileBloqueEnMemoria(blq, camasData);
+        } else {
+            alert('Error: ' + (res.error || 'No se pudo unificar.'));
+        }
+    } catch (e) {
+        alert('Error de conexión al unificar camas.');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+    }
+}
+
 function abrirModalNuevaCama() {
     const modalEl = document.getElementById('modalNuevaCama');
     if (!modalEl) return;

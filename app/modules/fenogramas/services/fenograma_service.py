@@ -1111,7 +1111,7 @@ def sync_from_mrt_estado_cultivo(semana_corte, anio=2026, fuente='AUTO', semana_
                 COALESCE(NULLIF(TRIM(MAX(c.area_producto_comercial)), ''), 'SIN CULTIVO') as prod_com
             FROM dim_camas c
             LEFT JOIN dim_bloques b ON c.codigo_bloque = b.codigo_bloque
-            WHERE c.num_cama IS NOT NULL
+            WHERE c.num_cama IS NOT NULL AND c.activa = TRUE
             GROUP BY 1, 2, 3
             ORDER BY 1, 2, 3;
         """)).fetchall()

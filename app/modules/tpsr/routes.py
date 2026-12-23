@@ -482,13 +482,130 @@ def api_bloque_camas(blq):
     return jsonify(camas)
 
 
+def _recalcular_dim_bloques_agregados(conn, codigos_bloque):
+    """Recalcula camas físicas, camas estándar y área neta de dim_bloques usando solo camas activas."""
+    for cb in set(c for c in codigos_bloque if c):
+        conn.execute(text("""
+            UPDATE dim_bloques
+            SET total_camas_fisicas = (SELECT COUNT(*) FROM dim_camas WHERE codigo_bloque = :cb AND activa = TRUE),
+                total_camas_estandar = (SELECT COALESCE(SUM(cama_estandar), 0) FROM dim_camas WHERE codigo_bloque = :cb AND activa = TRUE),
+                area_neta_m2 = (SELECT COALESCE(SUM(metros_netos), 0) FROM dim_camas WHERE codigo_bloque = :cb AND activa = TRUE)
+            WHERE codigo_bloque = :cb;
+        """), {'cb': cb})
+
+
+def _unificar_cama_fisica(conn, blq, num_cama, plantas_override=None, finca_id_default=1):
+    """
+    Unifica todas las particiones activas (A, B, C, ...) de una cama física (blq, num_cama)
+    en un solo registro principal (sufijo 'A'):
+    - Suma metros_netos, metros_brutos, cama_estandar, ha, largo_de_cama y num_plantas en la fila principal.
+    - Desactiva (activa = FALSE) y pone geometría actual en 0 en las particiones secundarias B, C, ...
+      SIN borrar ningún registro histórico de fact_eventos_cultivo.
+    """
+    segs = conn.execute(text("""
+        SELECT
+            id_cama, codigo_bloque, id_finca, sufijo,
+            COALESCE(cama_estandar, 0) AS cama_estandar,
+            COALESCE(metros_netos, 0) AS metros_netos,
+            COALESCE(metros_brutos, 0) AS metros_brutos,
+            COALESCE(ha, 0) AS ha,
+            COALESCE(largo_de_cama, 0) AS largo_de_cama,
+            COALESCE(num_plantas, 0) AS num_plantas,
+            zona, tecnico_de_riego
+        FROM dim_camas
+        WHERE blq = :blq AND num_cama = :num_cama AND activa = TRUE
+        ORDER BY CASE WHEN UPPER(TRIM(COALESCE(sufijo, 'A'))) = 'A' THEN 0 ELSE 1 END,
+                 UPPER(TRIM(COALESCE(sufijo, 'A'))) ASC,
+                 id_cama ASC;
+    """), {'blq': blq, 'num_cama': int(num_cama)}).fetchall()
+
+    if len(segs) <= 1:
+        return None
+
+    principal = segs[0]
+    secundarias = segs[1:]
+
+    total_std = round(sum(float(s[4] or 0.0) for s in segs), 4)
+    total_netos = round(sum(float(s[5] or 0.0) for s in segs), 4)
+    total_brutos = round(sum(float(s[6] or 0.0) for s in segs), 4)
+    total_ha = round(sum(float(s[7] or 0.0) for s in segs), 6)
+    total_largo = round(sum(float(s[8] or 0.0) for s in segs), 4)
+    total_plantas = int(plantas_override) if plantas_override is not None else int(sum(int(s[9] or 0) for s in segs))
+
+    cb_principal = f"{blq}A"
+    finca_cama = principal[2] or finca_id_default or 1
+    zona_cama = principal[10] or 'SIN ZONA'
+    tecnico_cama = principal[11] or 'C1'
+
+    # Garantizar existencia de dim_bloques para blq + 'A'
+    conn.execute(text("""
+        INSERT INTO dim_bloques (codigo_bloque, id_finca, blq, sufijo, zona, tecnico_de_riego)
+        VALUES (:cb, :id_finca, :blq, 'A', :z, :t)
+        ON CONFLICT (codigo_bloque) DO NOTHING;
+    """), {'cb': cb_principal, 'id_finca': finca_cama, 'blq': blq, 'z': zona_cama, 't': tecnico_cama})
+
+    # Consolidar toda el área física en la fila principal (sufijo 'A')
+    conn.execute(text("""
+        UPDATE dim_camas
+        SET sufijo = 'A',
+            codigo_bloque = :cb,
+            cama_estandar = :std,
+            metros_netos = :netos,
+            metros_brutos = :brutos,
+            ha = :ha,
+            largo_de_cama = :largo,
+            num_plantas = :plantas,
+            activa = TRUE
+        WHERE id_cama = :id_principal;
+    """), {
+        'cb': cb_principal,
+        'std': total_std,
+        'netos': total_netos,
+        'brutos': total_brutos,
+        'ha': total_ha,
+        'largo': total_largo,
+        'plantas': total_plantas,
+        'id_principal': principal[0]
+    })
+
+    # Retirar del plano vigente las particiones secundarias sin borrar historial en fact_eventos_cultivo
+    sec_ids = [s[0] for s in secundarias]
+    for sec_id in sec_ids:
+        conn.execute(text("""
+            UPDATE dim_camas
+            SET activa = FALSE,
+                cama_estandar = 0,
+                metros_netos = 0,
+                metros_brutos = 0,
+                ha = 0,
+                largo_de_cama = 0,
+                num_plantas = 0,
+                area_producto_comercial = 'UNIFICADO',
+                variedad_comercial = 'UNIFICADO'
+            WHERE id_cama = :sec_id;
+        """), {'sec_id': sec_id})
+
+    codigos_afectados = [cb_principal, principal[1]] + [s[1] for s in secundarias]
+    _recalcular_dim_bloques_agregados(conn, codigos_afectados)
+
+    return {
+        'principal_id': principal[0],
+        'codigo_bloque': cb_principal,
+        'unificadas': sec_ids,
+        'total_std': total_std,
+        'total_netos': total_netos,
+        'total_plantas': total_plantas
+    }
+
+
 @tpsr_bp.route('/api/guardar-evento', methods=['POST'])
 @login_required
 @permission_required('tpsr')
 def api_guardar_evento():
     """
     Guarda eventos de campo (SIEMBRA, PODA, TUMBA) y refresca la base de datos en tiempo real.
-    Soporta llenado rápido por rangos/particiones (producto, variedad, sufijo/partición, fecha y plantas por cama).
+    Soporta llenado rápido por rangos/particiones (producto, variedad, sufijo/partición, fecha y plantas por cama)
+    y unificación automática de divisiones (A+B+C -> A) al sembrar o podar la cama completa con la misma variedad.
     """
     data = request.get_json() or {}
     tipo_evento_global = data.get('tipo_evento', '').strip().upper()
@@ -497,6 +614,7 @@ def api_guardar_evento():
     variedad_global = data.get('variedad', '').strip()
     fecha_global_str = data.get('fecha_evento', '').strip()
     semana_campo_param = data.get('semana_campo')
+    unificar_divisiones = bool(data.get('unificar_divisiones', False))
     camas_data = data.get('camas', [])
 
     # Retrocompatibilidad
@@ -506,9 +624,116 @@ def api_guardar_evento():
     if not tipo_evento_global or not blq or not camas_data:
         return jsonify({'success': False, 'error': 'Faltan campos obligatorios o no seleccionó ninguna cama.'}), 400
 
+    camas_unificadas_count = 0
+    segmentos_retirados_count = 0
+
     with db.engine.begin() as conn:
+        # Pre-proceso de unificación de divisiones (A+B+C -> A) para SIEMBRA o PODA
+        if unificar_divisiones and tipo_evento_global in ('SIEMBRA', 'PODA'):
+            activas_blq = conn.execute(text("""
+                SELECT
+                    dc.id_cama, dc.num_cama, COALESCE(dc.sufijo, 'A') AS sufijo,
+                    COALESCE(m.ultimo_evento, 'SIN EVENTO') AS ultimo_evento,
+                    COALESCE(m.producto_actual, 'VACIO') AS producto_actual,
+                    COALESCE(m.variedad_actual, 'DISPONIBLE') AS variedad_actual,
+                    COALESCE(m.num_poda_actual, 0) AS num_poda_actual,
+                    COALESCE(m.num_plantas_actual, dc.num_plantas, 0) AS num_plantas_actual
+                FROM dim_camas dc
+                LEFT JOIN mrt_estado_cultivo_actual m ON m.id_cama = dc.id_cama
+                WHERE dc.blq = :blq AND dc.activa = TRUE;
+            """), {'blq': blq}).fetchall()
+
+            por_num_cama = {}
+            id_a_num = {}
+            for r in activas_blq:
+                nc = int(r[1]) if r[1] is not None else 0
+                id_a_num[str(r[0])] = nc
+                por_num_cama.setdefault(nc, []).append({
+                    'id_cama': str(r[0]),
+                    'sufijo': str(r[2] or 'A').strip().upper(),
+                    'esta_vacia': (r[3] in ('TUMBA', 'SIN EVENTO', None) or r[4] == 'VACIO' or r[5] == 'ERRADICADO'),
+                    'num_poda': int(r[6] or 0),
+                    'num_plantas': int(r[7] or 0)
+                })
+
+            items_por_num = {}
+            sin_num = []
+            for item in camas_data:
+                cid = str(item.get('id_cama') or '')
+                nc = id_a_num.get(cid)
+                if nc is None:
+                    sin_num.append(item)
+                else:
+                    items_por_num.setdefault(nc, []).append(item)
+
+            nueva_camas_data = list(sin_num)
+            for nc, grp_items in items_por_num.items():
+                segs_act = por_num_cama.get(nc, [])
+                if len(segs_act) <= 1:
+                    nueva_camas_data.extend(grp_items)
+                    continue
+
+                # Verificar que todos los segmentos seleccionados compartan el mismo producto y variedad
+                pares_pv = set(
+                    (
+                        (it.get('producto') or producto_global or '').strip().upper(),
+                        (it.get('variedad') or variedad_global or '').strip().upper()
+                    )
+                    for it in grp_items
+                )
+                selected_ids = set(str(it.get('id_cama')) for it in grp_items)
+                unselected_segs = [s for s in segs_act if s['id_cama'] not in selected_ids]
+
+                puede_unificar = False
+                if len(pares_pv) == 1:
+                    if not unselected_segs:
+                        # Todos los segmentos activos de esta cama física fueron seleccionados con la misma variedad
+                        puede_unificar = True
+                    elif tipo_evento_global == 'SIEMBRA' and all(s['esta_vacia'] for s in unselected_segs):
+                        # En siembra nueva: los segmentos no seleccionados (ej. B y C) estaban vacíos
+                        puede_unificar = True
+
+                if not puede_unificar:
+                    nueva_camas_data.extend(grp_items)
+                    continue
+
+                # Calcular plantas consolidadas evitando multiplicar densidad fija en SIEMBRA
+                if tipo_evento_global == 'PODA':
+                    plantas_consolidado = sum(int(it.get('num_plantas') or 0) for it in grp_items)
+                else:
+                    vals_pl = [int(it.get('num_plantas') or 0) for it in grp_items]
+                    alguna_manual = any(bool(it.get('manual_plantas')) for it in grp_items)
+                    if len(vals_pl) > 1 and not alguna_manual and len(set(vals_pl)) == 1:
+                        # Todas las filas recibieron la misma densidad de cama completa desde "Plantas / Cama (Base)"
+                        plantas_consolidado = vals_pl[0]
+                    else:
+                        plantas_consolidado = sum(vals_pl)
+
+                max_poda_prev = max((s['num_poda'] for s in segs_act), default=0)
+                finca_sess = session.get('finca_id', 1) or 1
+                res_uni = _unificar_cama_fisica(
+                    conn, blq, nc,
+                    plantas_override=plantas_consolidado,
+                    finca_id_default=finca_sess
+                )
+                if res_uni:
+                    camas_unificadas_count += 1
+                    segmentos_retirados_count += len(res_uni['unificadas'])
+                    base_item = dict(grp_items[0])
+                    base_item['id_cama'] = res_uni['principal_id']
+                    base_item['codigo_bloque'] = res_uni['codigo_bloque']
+                    base_item['sufijo'] = 'A'
+                    base_item['num_plantas'] = plantas_consolidado
+                    base_item['_num_poda_base'] = max_poda_prev
+                    nueva_camas_data.append(base_item)
+                else:
+                    nueva_camas_data.extend(grp_items)
+
+            camas_data = nueva_camas_data
+
         total_guardadas = 0
         total_plantas_guardadas = 0
+        semana_campo_val = int(semana_campo_param) if semana_campo_param else None
 
         for item in camas_data:
             id_cama = item.get('id_cama')
@@ -584,7 +809,8 @@ def api_guardar_evento():
 
             # Lógica por tipo de evento (prioriza el producto/variedad individual de la partición de la cama)
             if tipo_evento == 'PODA':
-                nuevo_num_poda = num_poda_actual_cama + 1
+                base_poda = item.get('_num_poda_base')
+                nuevo_num_poda = (int(base_poda) if base_poda is not None else num_poda_actual_cama) + 1
                 prod_final = item.get('producto') or prod_actual_cama or producto_global or 'HYPERICUM'
                 var_final = item.get('variedad') or var_actual_cama or variedad_global or 'MAGICAL TRIUMPH'
                 plantas_final = int(item.get('num_plantas', plantas_actuales_cama))
@@ -638,9 +864,158 @@ def api_guardar_evento():
         # Sincronizar en tiempo real crop_state_records para fumigación y analítica en la semana del evento
         sync_crop_state_records(conn, semana_target=semana_campo_val)
 
+    if camas_unificadas_count > 0:
+        try:
+            from app.modules.fumigacion.services.cost_service import CostService
+            CostService._block_area_cache = None
+        except Exception:
+            pass
+
+    uni_txt = (
+        f" · {camas_unificadas_count} cama(s) dividida(s) unificadas en cama completa A "
+        f"({segmentos_retirados_count} particiones B/C retiradas del plano vigente, historial preservado)."
+        if camas_unificadas_count > 0 else ""
+    )
+
     return jsonify({
         'success': True,
-        'message': f'¡Se registraron con éxito {total_guardadas} eventos en el bloque {blq}! ({total_plantas_guardadas:,} plantas registradas).'
+        'camas_unificadas': camas_unificadas_count,
+        'segmentos_retirados': segmentos_retirados_count,
+        'message': f'¡Se registraron con éxito {total_guardadas} eventos en el bloque {blq}! ({total_plantas_guardadas:,} plantas registradas){uni_txt}'
+    })
+
+
+@tpsr_bp.route('/api/unificar-camas', methods=['POST'])
+@login_required
+@permission_required('tpsr')
+def api_unificar_camas():
+    """
+    Unifica explícitamente camas divididas (A, B, C...) de un bloque en una sola cama completa (A).
+    - Suma metros_netos, metros_brutos, cama_estandar, ha, largo y plantas en la partición A.
+    - Si A estaba vacía pero B/C tenía un cultivo activo, conserva el cultivo activo en A sin perder su fecha/edad.
+    - Retira B, C... del plano vigente (activa = FALSE) sin borrar su historial en fact_eventos_cultivo.
+    """
+    data = request.get_json() or {}
+    blq = str(data.get('blq') or '').strip()
+    num_camas_req = data.get('num_camas') or []
+
+    if not blq:
+        return jsonify({'success': False, 'error': 'Debe especificar el bloque.'}), 400
+
+    try:
+        num_camas_clean = sorted(set(int(x) for x in num_camas_req if str(x).strip().isdigit()))
+    except Exception:
+        num_camas_clean = []
+
+    if not num_camas_clean:
+        return jsonify({'success': False, 'error': 'Seleccione al menos una cama dividida para unificar.'}), 400
+
+    unificadas_ok = 0
+    segmentos_retirados = 0
+    finca_sess = session.get('finca_id', 1) or 1
+
+    with db.engine.begin() as conn:
+        for nc in num_camas_clean:
+            # Revisar estado actual de los segmentos antes de unificar para no perder un cultivo vivo si estaba en B/C
+            segs_estado = conn.execute(text("""
+                SELECT
+                    dc.id_cama, COALESCE(dc.sufijo, 'A') AS sufijo,
+                    m.ultimo_evento, m.producto_actual, m.variedad_actual,
+                    m.num_poda_actual, m.fecha_ultimo_evento, m.semana_campo_ultimo_evento,
+                    COALESCE(m.num_plantas_actual, dc.num_plantas, 0) AS plantas_act
+                FROM dim_camas dc
+                LEFT JOIN mrt_estado_cultivo_actual m ON m.id_cama = dc.id_cama
+                WHERE dc.blq = :blq AND dc.num_cama = :nc AND dc.activa = TRUE
+                ORDER BY CASE WHEN UPPER(TRIM(COALESCE(dc.sufijo, 'A'))) = 'A' THEN 0 ELSE 1 END,
+                         UPPER(TRIM(COALESCE(dc.sufijo, 'A'))) ASC,
+                         dc.id_cama ASC;
+            """), {'blq': blq, 'nc': nc}).fetchall()
+
+            if len(segs_estado) <= 1:
+                continue
+
+            principal_row = segs_estado[0]
+            principal_vacia = (
+                principal_row[2] in ('TUMBA', 'SIN EVENTO', None)
+                or principal_row[3] == 'VACIO'
+                or principal_row[4] == 'ERRADICADO'
+            )
+
+            # Sumar plantas vivas solo de los segmentos con cultivo activo
+            plantas_vivas = 0
+            fuente_cultivo_vivo = None
+            for s in segs_estado:
+                es_vacia = (s[2] in ('TUMBA', 'SIN EVENTO', None) or s[3] == 'VACIO' or s[4] == 'ERRADICADO')
+                if not es_vacia:
+                    plantas_vivas += int(s[8] or 0)
+                    if fuente_cultivo_vivo is None:
+                        fuente_cultivo_vivo = s
+
+            res_uni = _unificar_cama_fisica(
+                conn, blq, nc,
+                plantas_override=plantas_vivas,
+                finca_id_default=finca_sess
+            )
+            if not res_uni:
+                continue
+
+            # Si A estaba vacía pero B/C tenía un cultivo activo, replicar el evento vigente en A conservando su fecha y semana
+            if principal_vacia and fuente_cultivo_vivo is not None:
+                conn.execute(text("""
+                    INSERT INTO fact_eventos_cultivo (
+                        id_cama, codigo_bloque, fecha_evento, semana_campo,
+                        tipo_evento, num_poda, producto_maestro, variedad,
+                        num_plantas, fecha_hora_registro, origen_evento, estado_evento
+                    ) VALUES (
+                        :id_cama, :cb, :fecha_ev, :sem_ev,
+                        :tipo_ev, :num_poda, :prod, :var,
+                        :plantas, NOW(), 'Unificación de Cama TPSR', 'ACTIVO'
+                    );
+                """), {
+                    'id_cama': res_uni['principal_id'],
+                    'cb': res_uni['codigo_bloque'],
+                    'fecha_ev': fuente_cultivo_vivo[6] or date.today(),
+                    'sem_ev': fuente_cultivo_vivo[7],
+                    'tipo_ev': fuente_cultivo_vivo[2],
+                    'num_poda': fuente_cultivo_vivo[5],
+                    'prod': fuente_cultivo_vivo[3],
+                    'var': fuente_cultivo_vivo[4],
+                    'plantas': plantas_vivas
+                })
+            elif not principal_vacia and plantas_vivas > 0 and plantas_vivas != int(principal_row[8] or 0):
+                # Actualizar num_plantas en el último evento activo de la fila principal para que mrt_estado_cultivo_actual refleje el total consolidado
+                conn.execute(text("""
+                    UPDATE fact_eventos_cultivo
+                    SET num_plantas = :plantas
+                    WHERE id_evento = (
+                        SELECT id_evento FROM fact_eventos_cultivo
+                        WHERE id_cama = :id_cama AND estado_evento = 'ACTIVO'
+                        ORDER BY fecha_evento DESC, id_evento DESC
+                        LIMIT 1
+                    );
+                """), {'plantas': plantas_vivas, 'id_cama': res_uni['principal_id']})
+
+            unificadas_ok += 1
+            segmentos_retirados += len(res_uni['unificadas'])
+
+        if unificadas_ok > 0:
+            sync_crop_state_records(conn)
+
+    if unificadas_ok > 0:
+        try:
+            from app.modules.fumigacion.services.cost_service import CostService
+            CostService._block_area_cache = None
+        except Exception:
+            pass
+
+    return jsonify({
+        'success': True,
+        'camas_unificadas': unificadas_ok,
+        'segmentos_retirados': segmentos_retirados,
+        'message': (
+            f'¡Se unificaron {unificadas_ok} cama(s) dividida(s) en el bloque {blq}! '
+            f'({segmentos_retirados} particiones B/C consolidadas en A; metros y plantas sumados; historial preservado).'
+        )
     })
 
 
@@ -960,42 +1335,57 @@ def api_crear_cama():
             tecnico = brow[1]
             finca_cama = session.get('finca_id', 1) or 1
 
-        # Verificar si ya existe id_cama
-        q_exists = text("SELECT 1 FROM dim_camas WHERE id_cama = :id;")
-        if conn.execute(q_exists, {'id': id_cama}).fetchone():
-            return jsonify({'success': False, 'error': f'La cama {id_cama} ya existe en el sistema.'}), 400
+        # Verificar si ya existe id_cama (si existe inactiva tras una unificación previa, reactivarla)
+        row_exists = conn.execute(text("SELECT activa FROM dim_camas WHERE id_cama = :id;"), {'id': id_cama}).fetchone()
+        if row_exists:
+            if row_exists[0]:
+                return jsonify({'success': False, 'error': f'La cama {id_cama} ya existe y está activa en el sistema.'}), 400
+            conn.execute(text("""
+                UPDATE dim_camas
+                SET activa = TRUE,
+                    codigo_bloque = :codigo_bloque,
+                    sufijo = :sufijo,
+                    cama_estandar = :cama_std,
+                    metros_netos = :metros_netos,
+                    metros_brutos = :metros_netos,
+                    zona = :zona,
+                    tecnico_de_riego = :tecnico
+                WHERE id_cama = :id_cama;
+            """), {
+                'id_cama': id_cama,
+                'codigo_bloque': codigo_bloque,
+                'sufijo': sufijo,
+                'cama_std': cama_std,
+                'metros_netos': metros_netos,
+                'zona': zona,
+                'tecnico': tecnico
+            })
+        else:
+            # Insertar en dim_camas
+            insert_cama = text("""
+                INSERT INTO dim_camas (
+                    id_cama, codigo_bloque, id_finca, blq, sufijo, num_cama,
+                    cama_estandar, metros_netos, metros_brutos, zona, tecnico_de_riego, activa
+                ) VALUES (
+                    :id_cama, :codigo_bloque, :id_finca, :blq, :sufijo, :num_cama,
+                    :cama_std, :metros_netos, :metros_netos, :zona, :tecnico, TRUE
+                );
+            """)
+            conn.execute(insert_cama, {
+                'id_cama': id_cama,
+                'codigo_bloque': codigo_bloque,
+                'id_finca': finca_cama,
+                'blq': blq,
+                'sufijo': sufijo,
+                'num_cama': num_cama,
+                'cama_std': cama_std,
+                'metros_netos': metros_netos,
+                'zona': zona,
+                'tecnico': tecnico
+            })
 
-        # Insertar en dim_camas
-        insert_cama = text("""
-            INSERT INTO dim_camas (
-                id_cama, codigo_bloque, id_finca, blq, sufijo, num_cama,
-                cama_estandar, metros_netos, metros_brutos, zona, tecnico_de_riego
-            ) VALUES (
-                :id_cama, :codigo_bloque, :id_finca, :blq, :sufijo, :num_cama,
-                :cama_std, :metros_netos, :metros_netos, :zona, :tecnico
-            );
-        """)
-        conn.execute(insert_cama, {
-            'id_cama': id_cama,
-            'codigo_bloque': codigo_bloque,
-            'id_finca': finca_cama,
-            'blq': blq,
-            'sufijo': sufijo,
-            'num_cama': num_cama,
-            'cama_std': cama_std,
-            'metros_netos': metros_netos,
-            'zona': zona,
-            'tecnico': tecnico
-        })
-
-        # Actualizar agregados de dim_bloques
-        conn.execute(text("""
-            UPDATE dim_bloques 
-            SET total_camas_fisicas = (SELECT COUNT(*) FROM dim_camas WHERE codigo_bloque = :cb),
-                total_camas_estandar = (SELECT COALESCE(SUM(cama_estandar), 0) FROM dim_camas WHERE codigo_bloque = :cb),
-                area_neta_m2 = (SELECT COALESCE(SUM(metros_netos), 0) FROM dim_camas WHERE codigo_bloque = :cb)
-            WHERE codigo_bloque = :cb;
-        """), {'cb': codigo_bloque})
+        # Actualizar agregados de dim_bloques (solo camas activas)
+        _recalcular_dim_bloques_agregados(conn, [codigo_bloque])
 
         # Sincronizar analítica viva
         sync_crop_state_records(conn)

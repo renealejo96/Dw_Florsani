@@ -627,7 +627,8 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
         # para no contar como ejecutados/emitidos antes de tiempo; Agronomía los confirma con "Asignar Masivo / Día"
         # cuando ya toque emitir el programa oficial de campo.
         ed_val = int(s.get('edad') or 0)
-        es_auto_asignable = (not es_semana_futura) and (ed_val >= 2 or s.get('clasificacion') in ['MOSHE', 'MOSHE-AD', 'ALCAPLANT'])
+        # Las mesas proyectadas inician en SIN_TOCAR para permitir calibrar y guardar borradores
+        # antes de asignar y enviar el programa definitivo a Estadística y Pesaje.
         # Día por defecto según apartado agronómico: Alcaplant -> JUEVES, Moshe -> MARTES, demás -> LUNES
         dia_def = 'JUEVES' if s.get('apartado') == 'ALCAPLANT' or 'ALCAPLANT' in (s.get('clasificacion') or '') else ('MARTES' if s.get('apartado') == 'MOSHE' or 'MOSHE' in (s.get('clasificacion') or '') else 'LUNES')
         item = DrenchItem(
@@ -646,7 +647,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
             grupo_id=1,
             segmento_edades=f"Semana {s['edad']}",
             dia_aplicacion=dia_def,
-            estado_calibracion='ASIGNADO' if es_auto_asignable else 'SIN_TOCAR',
+            estado_calibracion='SIN_TOCAR',
             completado=False
         )
         created_items.append(item)
@@ -1550,6 +1551,10 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
     for b in calibracion_bombas:
         if b.get('camas_totales', 0) <= 0:
             continue
+        # REGLA ESTRICTA: Solo las mesas confirmadas (ASIGNADO o EJECUTADA) pasan a Estadística y Pesaje.
+        # Los borradores (BORRADOR / EDITADO / SIN_TOCAR) permanecen en Agronomía hasta ser enviados.
+        if (b.get('estado_calibracion') or '').strip().upper() not in ('ASIGNADO', 'EJECUTADA'):
+            continue
         apar = (b.get('apartado') or 'TRICHOS').upper()
         if apar not in programas:
             apar = 'TRICHOS'
@@ -1583,9 +1588,9 @@ def obtener_programas_oficiales_fertilizacion(calibracion_bombas):
     result = []
     for apar_key in ['TRICHOS', 'MOSHE', 'ALCAPLANT', 'PRESIEMBRAS']:
         p = programas[apar_key]
-        # REGLA ESTRICTA: Un programa oficial SOLO pasa a Estadística si ha sido guardado / asignado por Agronomía
+        # REGLA ESTRICTA: Un programa oficial SOLO pasa a Estadística si tiene bombas ASIGNADAS / EJECUTADAS
         has_assigned_bombas = any(
-            b.get('estado_calibracion') in ('ASIGNADO', 'EDITADO', 'EJECUTADA') for b in p['bombas_list']
+            b.get('estado_calibracion') in ('ASIGNADO', 'EJECUTADA') for b in p['bombas_list']
         )
         if not has_assigned_bombas or p['camas_totales'] <= 0:
             continue
@@ -2078,7 +2083,45 @@ def api_calibracion_asignar_masivo():
         )
     )
 
-    if modo == 'edad_mayor_1':
+    if modo == 'enviar_programa':
+        # Envía el programa completo (o un apartado específico) a Estadística y Pesaje,
+        # respetando el día ya configurado/guardado en cada mesa (no sobreescribe días personalizados).
+        apartado_req = str(data.get('apartado') or 'TODOS').strip().upper()
+        q_env = base_q
+        if apartado_req and apartado_req not in ('TODOS', 'ALL'):
+            clasif_map_env = {
+                'MOSHE': ['MOSHE', 'MOSHE-AD'],
+                'ALCAPLANT': ['ALCAPLANT'],
+                'PRESIEMBRAS': ['PRESIEMBRA', 'PRESIEMBRAS'],
+                'TRICHOS': ['TRICHOS', 'BIOLOGICOS', 'ENRAIZANTE', 'DRENCH', 'DRENCH HIERRO', 'SOLIDOS', 'SÓLIDOS']
+            }
+            if apartado_req in clasif_map_env:
+                q_env = q_env.filter(DrenchItem.clasificacion.in_(clasif_map_env[apartado_req]))
+
+        items_env = q_env.all()
+        updated = 0
+        for it in items_env:
+            if (it.estado_calibracion or '').strip().upper() == 'EJECUTADA':
+                continue
+            if not it.dia_aplicacion or not str(it.dia_aplicacion).strip():
+                cl_up = (it.clasificacion or '').upper()
+                if 'ALCAPLANT' in cl_up:
+                    it.dia_aplicacion = 'JUEVES'
+                elif 'MOSHE' in cl_up:
+                    it.dia_aplicacion = 'MARTES'
+                else:
+                    it.dia_aplicacion = dia or 'LUNES'
+            it.estado_calibracion = 'ASIGNADO'
+            updated += 1
+
+        db.session.commit()
+        alcance = f"del apartado {apartado_req}" if apartado_req not in ('TODOS', 'ALL') else "de toda la semana"
+        return jsonify({
+            "success": True,
+            "message": f"Programa enviado a Estadística y Pesaje: {updated} registro(s) {alcance} asignados respetando sus días programados.",
+            "updated": updated
+        })
+    elif modo == 'edad_mayor_1':
         # Mesas automáticas confiables de edad >= 2 (y programas completos de nutrición como Moshe y Alcaplant)
         # Respetar días reglamentarios agronómicos:
         # - Alcaplant -> JUEVES

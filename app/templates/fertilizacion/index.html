@@ -219,45 +219,87 @@
     </div>
     {% endif %}
 
+    <!-- Slicer de Filtro por Apartado / Programa (ARRIBA de la Mesa de Calibración) -->
+    <div class="card border-0 shadow-sm mb-3 bg-white">
+      <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <span class="small fw-bold text-dark"><i class="fa-solid fa-layer-group text-primary me-1"></i>Filtrar por Apartado:</span>
+        </div>
+        <div class="btn-group btn-group-sm flex-wrap" role="group" id="apartado-filter-group">
+          <button type="button" class="btn btn-outline-success fw-bold btn-apartado" id="btn-filtro-trichos" onclick="filtrarApartado('TRICHOS', this)">
+            <i class="fa-solid fa-shield-virus me-1"></i> TRICHOS & BIOLÓGICOS
+          </button>
+          <button type="button" class="btn btn-outline-warning text-dark fw-bold btn-apartado" id="btn-filtro-moshe" onclick="filtrarApartado('MOSHE', this)">
+            <i class="fa-solid fa-vial me-1"></i> MOSHE
+          </button>
+          <button type="button" class="btn btn-outline-info text-dark fw-bold btn-apartado" id="btn-filtro-alcaplant" onclick="filtrarApartado('ALCAPLANT', this)">
+            <i class="fa-solid fa-cubes me-1"></i> ALCAPLANT
+          </button>
+          <button type="button" class="btn btn-outline-danger fw-bold btn-apartado" id="btn-filtro-presiembras" onclick="filtrarApartado('PRESIEMBRAS', this)">
+            <i class="fa-solid fa-seedling me-1"></i> PRESIEMBRAS (PLANNING)
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ============================================================== -->
     <!-- CONTENEDOR MESA DE CALIBRACIÓN INTERACTIVA (WORKBENCH CARD ÚNICA) -->
     <!-- ============================================================== -->
     <div id="ferti-workbench-container" class="card border border-primary shadow-sm mb-4 bg-white rounded-3 d-none">
-      <!-- Encabezado Principal con Botones de Acción Arriba (Sticky Header) -->
-      <div class="card-header bg-dark text-white p-2.5 p-md-3 d-flex justify-content-between align-items-center flex-wrap gap-2 sticky-top shadow-sm" style="top: 0; z-index: 1020; border-radius: 8px 8px 0 0;">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <i class="fa-solid fa-sliders text-warning fs-5"></i>
-          <span class="fw-bold font-monospace fs-6 text-white text-truncate" style="max-width: 460px;" id="wb-title">MESA DE CALIBRACIÓN</span>
-          <span class="badge bg-warning text-dark font-monospace fw-bold" id="wb-vol-badge">41.7 L/cama</span>
-          <span class="badge bg-warning text-dark font-monospace fw-bold d-none shadow-2xs border border-dark" id="wb-draft-badge"><i class="fa-solid fa-file-pen me-1"></i>EDITADA (BORRADOR)</span>
-          <span class="badge bg-white bg-opacity-25 text-white font-monospace border border-white-50"><i class="fa-solid fa-layer-group me-1"></i><span id="wb-top-camas">0</span> camas</span>
-          <span class="badge bg-white bg-opacity-25 text-white font-monospace border border-white-50"><i class="fa-solid fa-water me-1"></i><span id="wb-top-litros">0 L</span></span>
-        </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
-          <div class="d-flex align-items-center gap-1 bg-white text-dark px-2 py-1 rounded shadow-xs">
-            <label for="wb-dia-aplicacion" class="small fw-bold mb-0 text-muted" style="font-size: 0.70rem;"><i class="fa-solid fa-calendar-day text-primary me-1"></i>Día:</label>
-            <select id="wb-dia-aplicacion" class="form-select form-select-sm py-0 fw-bold font-monospace border-0" style="font-size: 0.72rem; height: 24px; width: auto;">
-              <option value="LUNES">LUNES</option>
-              <option value="MARTES">MARTES</option>
-              <option value="MIERCOLES">MIÉRCOLES</option>
-              <option value="JUEVES">JUEVES</option>
-              <option value="VIERNES">VIERNES</option>
-              <option value="SABADO">SÁBADO</option>
-              <option value="DOMINGO">DOMINGO</option>
-            </select>
+      <!-- Encabezado Principal con Identificación Completa (Bomba, Productos, Semanas) y Acciones Únicas Arriba -->
+      <div class="card-header p-2.5 p-md-3 sticky-top shadow-sm" style="top: 0; z-index: 1020; border-radius: 8px 8px 0 0; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important; border-bottom: 2px solid #f59e0b;">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+          <!-- Identidad clara de la Bomba, Semanas y Métricas -->
+          <div class="d-flex flex-column gap-1.5" style="min-width: 280px; flex: 1;">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="badge bg-warning text-dark font-monospace fw-bold" id="wb-apartado-badge">PROGRAMA &bull; SEM {{ semana_activa }}</span>
+              <span class="badge bg-info text-dark font-monospace fw-bold" id="wb-edad-badge">EDAD: --</span>
+              <span class="badge bg-warning text-dark font-monospace fw-bold d-none shadow-2xs border border-light" id="wb-draft-badge"><i class="fa-solid fa-file-pen me-1"></i>BORRADOR</span>
+              <span class="badge bg-success text-white font-monospace fw-bold d-none shadow-2xs" id="wb-assigned-badge"><i class="fa-solid fa-circle-check me-1"></i>ASIGNADA A ESTADÍSTICA</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <i class="fa-solid fa-sliders fs-5" style="color: #facc15 !important;"></i>
+              <span class="fw-bold font-monospace fs-6" style="color: #ffffff !important; line-height: 1.25;" id="wb-title">MESA DE CALIBRACIÓN</span>
+            </div>
+            <!-- Detalle de Productos a Aplicar + Volumen + Camas + Litros -->
+            <div class="d-flex align-items-center gap-2 flex-wrap" style="font-size: 0.75rem;">
+              <div id="wb-productos-pills" class="d-flex align-items-center flex-wrap gap-1.5"></div>
+              <span class="badge font-monospace fw-bold" style="background: rgba(250, 204, 21, 0.2); color: #fde047 !important; border: 1px solid rgba(250, 204, 21, 0.45);" id="wb-vol-badge">41.7 L/cama</span>
+              <span class="badge font-monospace" style="background: rgba(255,255,255,0.14); color: #ffffff !important; border: 1px solid rgba(255,255,255,0.3);"><i class="fa-solid fa-layer-group me-1"></i><span id="wb-top-camas">0</span> camas</span>
+              <span class="badge font-monospace" style="background: rgba(255,255,255,0.14); color: #ffffff !important; border: 1px solid rgba(255,255,255,0.3);"><i class="fa-solid fa-water me-1"></i><span id="wb-top-litros">0 L</span></span>
+            </div>
           </div>
-          <button type="button" class="btn btn-warning btn-sm fw-bold text-dark shadow-sm px-2.5 py-1" onclick="agregarFilaBloqueDirecta()" title="Añadir una nueva fila de bloque directamente a esta calibración">
-            <i class="fa-solid fa-plus me-1"></i> + Añadir Fila de Bloque
-          </button>
-          <button type="button" class="btn btn-warning btn-sm fw-bold shadow-sm px-3 py-1" onclick="guardarMesaCalibracion('BORRADOR')" title="Guardar borrador de la calibración sin asignación definitiva">
-            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Borrador
-          </button>
-          <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm px-3 py-1" onclick="guardarMesaCalibracion('ASIGNADO')" title="Cargar y confirmar asignación a la mesa de calibración">
-            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Cargar a la Mesa de Calibración
-          </button>
-          <button type="button" class="btn btn-light btn-sm fw-bold shadow-xs px-2 py-1" onclick="cerrarMesaCalibracion()" title="Cerrar mesa y volver a las tarjetas">
-            <i class="fa-solid fa-xmark me-1"></i> Cerrar Mesa
-          </button>
+
+          <!-- Botonera Única en Encabezado (sin duplicados abajo) -->
+          <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+            <div class="d-flex align-items-center gap-1 bg-white text-dark px-2 py-1 rounded shadow-xs">
+              <label for="wb-dia-aplicacion" class="small fw-bold mb-0 text-muted" style="font-size: 0.70rem;"><i class="fa-solid fa-calendar-day text-primary me-1"></i>Día:</label>
+              <select id="wb-dia-aplicacion" class="form-select form-select-sm py-0 fw-bold font-monospace border-0" style="font-size: 0.72rem; height: 24px; width: auto;">
+                <option value="LUNES">LUNES</option>
+                <option value="MARTES">MARTES</option>
+                <option value="MIERCOLES">MIÉRCOLES</option>
+                <option value="JUEVES">JUEVES</option>
+                <option value="VIERNES">VIERNES</option>
+                <option value="SABADO">SÁBADO</option>
+                <option value="DOMINGO">DOMINGO</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-outline-info btn-sm fw-bold shadow-sm px-2.5 py-1" style="color: #e0f2fe !important; border-color: #38bdf8;" onclick="ejecutarSincronizarPlanoFerti('{{ semana_activa }}')" title="Sincronizar camas, edades y siembras/podas del último Estado de Cultivo para la Semana {{ semana_activa }}">
+              <i class="fa-solid fa-arrows-rotate me-1"></i> Sincronizar Plano
+            </button>
+            <button type="button" class="btn btn-outline-warning btn-sm fw-bold shadow-sm px-2.5 py-1" style="color: #fef08a !important; border-color: #facc15;" onclick="agregarFilaBloqueDirecta()" title="Añadir una nueva fila de bloque directamente a esta calibración">
+              <i class="fa-solid fa-plus me-1"></i> Añadir Fila
+            </button>
+            <button type="button" class="btn btn-warning btn-sm fw-bold text-dark shadow-sm px-3 py-1" onclick="guardarMesaCalibracion('BORRADOR')" title="Guardar cambios de esta mesa como borrador (no envía todavía a Estadística ni Pesaje)">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Borrador
+            </button>
+            <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm px-3 py-1" onclick="guardarMesaCalibracion('ASIGNADO')" title="Guardar esta mesa y asignarla directamente a Estadística y Pesaje">
+              <i class="fa-solid fa-paper-plane me-1"></i> Guardar y Asignar
+            </button>
+            <button type="button" class="btn btn-light btn-sm fw-bold shadow-xs px-2 py-1" onclick="cerrarMesaCalibracion()" title="Cerrar mesa y volver a las tarjetas">
+              <i class="fa-solid fa-xmark me-1"></i> Cerrar
+            </button>
+          </div>
         </div>
       </div>
 
@@ -295,50 +337,15 @@
         </table>
       </div>
 
-      <!-- Pie de Tarjeta con Botones de Acción Rápida -->
-      <div class="card-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2 border-top">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <button type="button" class="btn btn-warning btn-sm fw-bold text-dark shadow-xs" onclick="agregarFilaBloqueDirecta()">
-            <i class="fa-solid fa-plus me-1"></i> + Añadir Fila de Bloque
-          </button>
-          <button type="button" class="btn btn-warning btn-sm fw-bold shadow-xs px-2.5" onclick="guardarMesaCalibracion('BORRADOR')" title="Guardar borrador de la calibración sin asignación definitiva">
-            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Borrador
-          </button>
-          <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm px-2.5" onclick="guardarMesaCalibracion('ASIGNADO')" title="Cargar y confirmar asignación a la mesa de calibración">
-            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Cargar a la Mesa de Calibración
-          </button>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <span class="small text-muted font-monospace d-none d-md-inline">
-            <i class="fa-solid fa-keyboard me-1 text-primary"></i>Metodología Fumigación: Ingrese bloques directamente en la tabla y presione <strong>Cargar a la Mesa de Calibración</strong>.
-          </span>
-          <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-3 fw-bold" onclick="cerrarMesaCalibracion()">
-            <i class="fa-solid fa-xmark me-1"></i> Cerrar Mesa
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Slicer de Filtro por Apartado / Programa -->
-    <div class="card border-0 shadow-sm mb-3 bg-white">
-      <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-          <span class="small fw-bold text-dark"><i class="fa-solid fa-layer-group text-primary me-1"></i>Filtrar por Apartado:</span>
-        </div>
-        <div class="btn-group btn-group-sm flex-wrap" role="group" id="apartado-filter-group">
-          <button type="button" class="btn btn-outline-success fw-bold btn-apartado" id="btn-filtro-trichos" onclick="filtrarApartado('TRICHOS', this)">
-            <i class="fa-solid fa-shield-virus me-1"></i> TRICHOS & BIOLÓGICOS
-          </button>
-          <button type="button" class="btn btn-outline-warning text-dark fw-bold btn-apartado" id="btn-filtro-moshe" onclick="filtrarApartado('MOSHE', this)">
-            <i class="fa-solid fa-vial me-1"></i> MOSHE
-          </button>
-          <button type="button" class="btn btn-outline-info text-dark fw-bold btn-apartado" id="btn-filtro-alcaplant" onclick="filtrarApartado('ALCAPLANT', this)">
-            <i class="fa-solid fa-cubes me-1"></i> ALCAPLANT
-          </button>
-          <button type="button" class="btn btn-outline-danger fw-bold btn-apartado" id="btn-filtro-presiembras" onclick="filtrarApartado('PRESIEMBRAS', this)">
-            <i class="fa-solid fa-seedling me-1"></i> PRESIEMBRAS (PLANNING)
-          </button>
-        </div>
+      <!-- Pie Informativo Compacto (sin repetir botones del encabezado) -->
+      <div class="card-footer bg-light py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2 border-top">
+        <span class="small text-muted font-monospace" style="font-size: 0.72rem;">
+          <i class="fa-solid fa-circle-info text-primary me-1"></i>
+          Guarde sus ediciones como <strong>Borrador</strong> mesa por mesa; cuando todo el programa esté revisado, use <strong>Asignar y Enviar Programa a Estadística y Pesaje</strong> arriba.
+        </span>
+        <span class="small text-muted font-monospace" style="font-size: 0.70rem;">
+          <i class="fa-solid fa-grip-vertical me-1"></i>Arrastre filas para ordenar &bull; <strong>Enter</strong> avanza celda
+        </span>
       </div>
     </div>
 
@@ -395,8 +402,11 @@
     <div class="card border-0 shadow-xs mb-3 bg-white rounded-3 p-2.5">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-          <button type="button" class="btn btn-success btn-sm fw-bold shadow-xs d-flex align-items-center gap-1.5" onclick="asignarMasivoEdadMayor1()">
-            <i class="fa-solid fa-bolt-lightning text-warning"></i> Confirmar y Asignar Mesas Automáticas (Edad ≥ 2)
+          <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5" onclick="enviarProgramaEstadisticaPesaje('TODOS')" title="Asigna todas las mesas calibradas / borradores de la semana respetando sus días y las envía a Estadística y Pesaje">
+            <i class="fa-solid fa-paper-plane text-warning"></i> Asignar y Enviar Programa a Estadística / Pesaje
+          </button>
+          <button type="button" id="btn-enviar-apartado-actual" class="btn btn-outline-success btn-sm fw-bold shadow-xs d-none align-items-center gap-1" onclick="enviarProgramaEstadisticaPesaje(window.apartadoActivoFerti || 'TODOS')" title="Enviar únicamente el apartado que estás viendo a Estadística y Pesaje">
+            <i class="fa-solid fa-check-to-slot"></i> Enviar solo <span id="lbl-enviar-apartado-actual">Apartado</span>
           </button>
           <div class="d-flex align-items-center gap-1 bg-light border px-2 py-1 rounded">
             <span class="small text-muted fw-bold" style="font-size: 0.70rem;">Día Defecto:</span>
@@ -1058,6 +1068,19 @@ function escapeHtml(str) {
 }
 
 function filtrarApartado(apartado, btnEl) {
+  window.apartadoActivoFerti = apartado;
+  // Cerrar mesa abierta al cambiar de apartado para ver limpiamente las tarjetas del nuevo apartado
+  const wbOpen = document.getElementById('ferti-workbench-container');
+  if (wbOpen && !wbOpen.classList.contains('d-none')) {
+    wbOpen.classList.add('d-none');
+  }
+  const btnEnvAp = document.getElementById('btn-enviar-apartado-actual');
+  const lblEnvAp = document.getElementById('lbl-enviar-apartado-actual');
+  if (btnEnvAp && lblEnvAp) {
+    lblEnvAp.textContent = apartado;
+    btnEnvAp.classList.remove('d-none');
+    btnEnvAp.classList.add('d-flex');
+  }
   // Resetear estilos de todos los botones de apartado a outline
   const btnTrichos = document.getElementById('btn-filtro-trichos');
   const btnMoshe = document.getElementById('btn-filtro-moshe');
@@ -1524,17 +1547,46 @@ function abrirMesaCalibracionParaBomba(bGrp, bIdx) {
     wbDiaSelect.value = (activeWorkbenchState.dia_aplicacion || 'LUNES').toUpperCase();
   }
 
-  const ageLabel = bGrp.es_programa_completo ? `SEMANAS ${bGrp.edad}` : `SEMANA ${bGrp.edad}`;
-  wbTitle.textContent = `MESA DE CALIBRACIÓN • ${bGrp.bomba.toUpperCase()} (${ageLabel})`;
+  const ageLabel = bGrp.es_programa_completo ? `EDADES: SEM ${bGrp.edad}` : `EDAD: SEM ${bGrp.edad}`;
+  const apartLbl = (bGrp.apartado || bGrp.tratamiento_key || 'PROGRAMA').toUpperCase();
+  const wbApartBadge = document.getElementById('wb-apartado-badge');
+  const wbEdadBadge = document.getElementById('wb-edad-badge');
+  const wbProdPills = document.getElementById('wb-productos-pills');
+
+  if (wbApartBadge) wbApartBadge.textContent = `${apartLbl} • PROGRAMA SEM {{ semana_activa }}`;
+  if (wbEdadBadge) wbEdadBadge.textContent = `${ageLabel} • ${(bGrp.cultivo || 'TODOS').toUpperCase()}`;
+
+  wbTitle.textContent = `BOMBA: ${(bGrp.bomba || 'MESA DE CALIBRACIÓN').toUpperCase()}`;
   const isZeroVol = (bGrp.vol_default === 0 || bGrp.es_presiembra || (bGrp.apartado && bGrp.apartado.toUpperCase().includes('PRESIEMBRA')));
-  wbVolBadge.textContent = isZeroVol ? `Espolvoreo directo (0 L) • ${bGrp.descripcion}` : `${bGrp.vol_default} L/cama (${bGrp.descripcion})`;
-  
+  wbVolBadge.textContent = isZeroVol ? `Espolvoreo directo (0 L) • ${bGrp.descripcion || apartLbl}` : `${bGrp.vol_default} L/cama • ${bGrp.descripcion || apartLbl}`;
+
+  if (wbProdPills) {
+    const prodsCalc = Array.isArray(bGrp.productos_calculados) ? bGrp.productos_calculados : [];
+    if (prodsCalc.length > 0) {
+      wbProdPills.innerHTML = `<span class="fw-bold font-monospace" style="color:#94a3b8 !important;">🧪 Productos:</span>` + prodsCalc.map(p => {
+        const nom = escapeHtml(p.name || '');
+        const dose = p.dose_str ? ` (${escapeHtml(p.dose_str)})` : '';
+        return `<span class="badge font-monospace" style="background: rgba(56, 189, 248, 0.20); color: #e0f2fe !important; border: 1px solid rgba(56, 189, 248, 0.45);">${nom}${dose}</span>`;
+      }).join('');
+    } else {
+      wbProdPills.innerHTML = `<span class="badge font-monospace" style="background: rgba(56, 189, 248, 0.18); color: #e0f2fe !important; border: 1px solid rgba(56, 189, 248, 0.4);">🧪 ${escapeHtml(bGrp.bomba || 'Sin productos definidos')}</span>`;
+    }
+  }
+
   const draftBadge = document.getElementById('wb-draft-badge');
+  const assignedBadge = document.getElementById('wb-assigned-badge');
   if (draftBadge) {
     if (bGrp.estado_calibracion === 'BORRADOR' || bGrp.estado_calibracion === 'EDITADO') {
       draftBadge.classList.remove('d-none');
     } else {
       draftBadge.classList.add('d-none');
+    }
+  }
+  if (assignedBadge) {
+    if (bGrp.estado_calibracion === 'ASIGNADO' || bGrp.estado_calibracion === 'EJECUTADA') {
+      assignedBadge.classList.remove('d-none');
+    } else {
+      assignedBadge.classList.add('d-none');
     }
   }
 
@@ -2279,6 +2331,37 @@ function toggleSelectAllCards(checkState) {
     }
   });
   actualizarSeleccionBombas();
+}
+
+async function enviarProgramaEstadisticaPesaje(apartado = 'TODOS') {
+  const diaDef = document.getElementById('select-dia-masivo-defecto')?.value || 'LUNES';
+  const desc = (apartado && apartado !== 'TODOS')
+    ? `todas las mesas del apartado ${apartado}`
+    : `TODAS las mesas (Trichos, Moshe, Alcaplant y Presiembras) de la Semana {{ semana_activa }}`;
+  if (!confirm(`¿Asignar y enviar ${desc} a Estadística y Pesaje?\n\nSe respetarán los días ya configurados en cada mesa (y cualquier mesa sin día usará su día reglamentario / ${diaDef}).`)) {
+    return;
+  }
+  try {
+    const res = await fetch("{{ url_for('fertilizacion.api_calibracion_asignar_masivo') }}", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        semana: "{{ semana_activa }}",
+        modo: "enviar_programa",
+        apartado: apartado || 'TODOS',
+        dia: diaDef
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert("✅ " + data.message);
+      location.reload();
+    } else {
+      alert("❌ Error: " + (data.message || 'Error desconocido'));
+    }
+  } catch (err) {
+    alert("Error de conexión al enviar el programa: " + err);
+  }
 }
 
 async function asignarMasivoEdadMayor1() {

@@ -129,6 +129,7 @@ class CostService:
                 COALESCE(SUM(metros_netos), 0.0) as total_netos,
                 MAX(zona) as zona
             FROM dim_camas
+            WHERE activa = TRUE
             GROUP BY TRIM(UPPER(blq));
         """)
         rows = db.session.execute(query).fetchall()
@@ -175,7 +176,7 @@ class CostService:
             c_nom = (d.commercial_name or '').strip().upper()
             cost_info = prod_map.get(p_code) or prod_map.get(c_nom) or {}
             unit_cost = float(cost_info.get('costo_unitario') or 0.0)
-            bodega_name = cost_info.get('bodega') or 'SIN BODEGA'
+            bodega_name = (cost_info.get('bodega') or 'SIN BODEGA').strip().upper()
             
             p_amt = float(d.product_amount or 0.0)
             line_cost = round(p_amt * unit_cost, 4)
@@ -240,7 +241,7 @@ class CostService:
                 c_nom = (ps.commercial_name or '').strip().upper()
                 cost_info = prod_map.get(p_code) or prod_map.get(c_nom) or {}
                 unit_cost = float(cost_info.get('costo_unitario') or 0.0)
-                bodega_name = cost_info.get('bodega') or 'SIN BODEGA'
+                bodega_name = (cost_info.get('bodega') or 'SIN BODEGA').strip().upper()
                 p_amt = float(ps.total_required_quantity or 0.0)
                 line_cost = round(p_amt * unit_cost, 4)
                 total_cost += line_cost
@@ -279,7 +280,8 @@ class CostService:
                 'cost_per_ha': cost_ha,
                 'standard_beds': b_data['standard_beds'],
                 'liters': b_data['liters'],
-                'products_count': len(b_data['products'])
+                'products_count': len(b_data['products']),
+                'products': b_data['products']
             })
         block_list.sort(key=lambda x: x['cost'], reverse=True)
 
@@ -612,11 +614,12 @@ class CostService:
             weekly_history[w_key]['orders_count'] += 1
 
             for bod_nom, b_data in calc['by_bodega'].items():
-                bodega_totals[bod_nom] = bodega_totals.get(bod_nom, 0.0) + b_data['total_cost']
+                bod_nom_u = (bod_nom or 'SIN BODEGA').strip().upper()
+                bodega_totals[bod_nom_u] = bodega_totals.get(bod_nom_u, 0.0) + b_data['total_cost']
 
             # Acumular productos por bodega
             for p_item in calc.get('products', []):
-                b_name = (p_item.get('bodega') or 'FUMIGANTES').strip()
+                b_name = (p_item.get('bodega') or 'FUMIGANTES').strip().upper()
                 if b_name not in bodega_products_map:
                     bodega_products_map[b_name] = {}
                 p_code = (p_item.get('product_code') or '').strip().upper()
@@ -671,17 +674,17 @@ class CostService:
                         if prog_fumi not in bodega_programs_map[p_bod]:
                             bodega_programs_map[p_bod][prog_fumi] = {'program': prog_fumi, 'total_cost': 0.0, 'products': {}}
                         bodega_programs_map[p_bod][prog_fumi]['total_cost'] += p_cost
-                        p_code = (p_b.get('product_code') or p_b.get('name') or '').strip().upper()
+                        p_code = (p_b.get('product_code') or p_b.get('commercial_name') or p_b.get('name') or '').strip().upper()
                         if p_code not in bodega_programs_map[p_bod][prog_fumi]['products']:
                             bodega_programs_map[p_bod][prog_fumi]['products'][p_code] = {
                                 'product_code': p_code,
-                                'commercial_name': p_b.get('name') or p_code,
+                                'commercial_name': p_b.get('commercial_name') or p_b.get('name') or p_code,
                                 'unit': p_b.get('unit') or 'CC',
                                 'unit_cost': float(p_b.get('unit_cost') or 0.0),
                                 'total_amount': 0.0,
                                 'total_cost': 0.0
                             }
-                        bodega_programs_map[p_bod][prog_fumi]['products'][p_code]['total_amount'] += float(p_b.get('dose') or 0.0)
+                        bodega_programs_map[p_bod][prog_fumi]['products'][p_code]['total_amount'] += float(p_b.get('amount') if p_b.get('amount') is not None else (p_b.get('dose') or 0.0))
                         bodega_programs_map[p_bod][prog_fumi]['products'][p_code]['total_cost'] += p_cost
 
         # Si no hay órdenes con costo mayor a 0, consultar rotaciones de la semana (con eager load)
@@ -751,6 +754,8 @@ class CostService:
                                 })
 
                     rd_cost = 0.0
+                    rd_bodega_costs = {}
+                    prog_fumi_rot = 'Fumigación Foliar Rotaciones'
                     for ps in rd_prods:
                         p_code = str(ps.get('product_code', '')).strip().upper()
                         c_nom = str(ps.get('commercial_name', '')).strip().upper()
@@ -761,8 +766,10 @@ class CostService:
                         rd_cost += line_cost
                         total_cost_all += line_cost
 
-                        bod_name = c_info.get('bodega') or 'FUMIGANTES'
+                        bod_name = (c_info.get('bodega') or 'FUMIGANTES').strip().upper()
                         bodega_totals[bod_name] = bodega_totals.get(bod_name, 0.0) + line_cost
+                        rd_bodega_costs[bod_name] = rd_bodega_costs.get(bod_name, 0.0) + line_cost
+
                         p_k = f"{bod_name}|||{p_code or c_nom}"
                         if bod_name not in bodega_products_map:
                             bodega_products_map[bod_name] = {}
@@ -777,6 +784,25 @@ class CostService:
                             }
                         bodega_products_map[bod_name][p_k]['total_amount'] += tot_req
                         bodega_products_map[bod_name][p_k]['total_cost'] += line_cost
+
+                        if line_cost > 0:
+                            if bod_name not in bodega_programs_map:
+                                bodega_programs_map[bod_name] = {}
+                            if prog_fumi_rot not in bodega_programs_map[bod_name]:
+                                bodega_programs_map[bod_name][prog_fumi_rot] = {'program': prog_fumi_rot, 'total_cost': 0.0, 'products': {}}
+                            bodega_programs_map[bod_name][prog_fumi_rot]['total_cost'] += line_cost
+                            pk_pr = p_code or c_nom
+                            if pk_pr not in bodega_programs_map[bod_name][prog_fumi_rot]['products']:
+                                bodega_programs_map[bod_name][prog_fumi_rot]['products'][pk_pr] = {
+                                    'product_code': p_code,
+                                    'commercial_name': c_nom or p_code,
+                                    'unit': c_info.get('unidad_medida') or 'CC',
+                                    'unit_cost': unit_cost,
+                                    'total_amount': 0.0,
+                                    'total_cost': 0.0
+                                }
+                            bodega_programs_map[bod_name][prog_fumi_rot]['products'][pk_pr]['total_amount'] += tot_req
+                            bodega_programs_map[bod_name][prog_fumi_rot]['products'][pk_pr]['total_cost'] += line_cost
 
                     rd_liters = float(calc_res.get('totals', {}).get('total_liters', 1.0)) or 1.0
                     for seg in rd_segs:
@@ -799,7 +825,8 @@ class CostService:
                             c_nom = raw_c
 
                         seg_liters = float(seg.get('total_liters', 0.0))
-                        seg_cost = round((seg_liters / rd_liters) * rd_cost, 2)
+                        ratio_seg = seg_liters / rd_liters if rd_liters > 0 else 0.0
+                        seg_cost = round(ratio_seg * rd_cost, 2)
 
                         if raw_blk not in block_totals:
                             block_totals[raw_blk] = {
@@ -817,6 +844,17 @@ class CostService:
                             crop_totals[c_nom] = {'crop': c_nom, 'total_cost': 0.0, 'ha': 0.0}
                         crop_totals[c_nom]['total_cost'] += seg_cost
                         crop_totals[c_nom]['ha'] += b_ha
+
+                        # Distribuir el costo de cada bodega de esta vuelta hacia los cultivos tratados
+                        if ratio_seg > 0:
+                            for bod_k, bod_v in rd_bodega_costs.items():
+                                share_bc = bod_v * ratio_seg
+                                if share_bc > 0:
+                                    if bod_k not in bodega_crops_map:
+                                        bodega_crops_map[bod_k] = {}
+                                    if c_nom not in bodega_crops_map[bod_k]:
+                                        bodega_crops_map[bod_k][c_nom] = {'crop': c_nom, 'total_cost': 0.0}
+                                    bodega_crops_map[bod_k][c_nom]['total_cost'] += share_bc
 
                     orders_count += 1
 

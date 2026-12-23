@@ -208,6 +208,7 @@ def index():
             FROM dim_camas c
             LEFT JOIN mrt_estado_cultivo_actual m ON m.id_cama = c.id_cama
             LEFT JOIN crops cr ON UPPER(cr.name) = UPPER(m.producto_actual)
+            WHERE c.activa = TRUE
             GROUP BY c.blq;
         """)).fetchall()
         for tr in tpsr_rows:

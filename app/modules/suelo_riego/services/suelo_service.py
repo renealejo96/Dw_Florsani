@@ -474,6 +474,7 @@ def obtener_camas_por_bloque(codigo_bloque, finca_id=None, fecha_ref=None):
                     FROM dim_camas dc
                     WHERE UPPER(TRIM(dc.blq)) = :blq
                       AND dc.num_cama IS NOT NULL
+                      AND dc.activa = TRUE
                       {where_f_dc}
                     ORDER BY dc.num_cama ASC
                     """
