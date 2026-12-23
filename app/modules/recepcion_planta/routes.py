@@ -1057,10 +1057,9 @@ def api_guardar_recepcion():
                     cod = param_def['codigo']
                     datos_p = parametros_ingresados.get(cod) or {}
                     try:
-                        puntaje = int(datos_p.get('puntaje', 3))
+                        puntaje_raw = int(datos_p.get('puntaje')) if datos_p.get('puntaje') not in (None, '') else 0
                     except (ValueError, TypeError):
-                        puntaje = 3
-                    puntaje = max(1, min(3, puntaje))
+                        puntaje_raw = 0
                     obs = (datos_p.get('observacion') or '').strip()
 
                     try:
@@ -1075,9 +1074,6 @@ def api_guardar_recepcion():
 
                     if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
                         porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
-
-                    if cod == 'empaque' and puntaje == 1:
-                        alerta_empaque = True
 
                     foto_path_rel = ''
                     foto_b64 = datos_p.get('foto_base64')
@@ -1097,18 +1093,29 @@ def api_guardar_recepcion():
                         if existing_url.startswith('/recepcion-planta/media/'):
                             foto_path_rel = existing_url[len('/recepcion-planta/media/'):]
 
-                    # En revisión parcial (VALIDADO_DESCARGUE), solo sumar los ítems realmente revisados/marcados
-                    # para que el % avance de 0% a 100% en lugar de arrancar artificialmente en 94%-100%.
+                    # Determinar si este ítem fue realmente calificado/marcado:
+                    # - En COMPLETADA/CERRADA: todo ítem sin puntaje cae en 3 (salvo que venga validado).
+                    # - En EN_CONTEO / VALIDADO_DESCARGUE (avance parcial): los ítems NO seleccionados
+                    #   se guardan con puntaje = 0 (Sin calificar) y NO se rellenan con 3.
                     fue_revisado_param = bool(
                         estado_flujo in ('COMPLETADA', 'CERRADA')
-                        or datos_p.get('marcado')
-                        or puntaje < 3
+                        or datos_p.get('marcado') is True
+                        or (puntaje_raw in (1, 2))
+                        or (puntaje_raw == 3 and datos_p.get('marcado') is not False and (
+                            estado_flujo in ('COMPLETADA', 'CERRADA') or 'marcado' not in datos_p
+                        ))
                         or plantas_afectadas > 0
                         or bool(obs)
                         or bool(foto_path_rel)
                     )
-                    if fue_revisado_param:
+                    if estado_flujo in ('EN_CONTEO', 'VALIDADO_DESCARGUE') and not fue_revisado_param:
+                        puntaje = 0
+                    else:
+                        puntaje = max(1, min(3, puntaje_raw if puntaje_raw > 0 else 3))
                         suma_puntos += puntaje
+
+                    if cod == 'empaque' and puntaje == 1:
+                        alerta_empaque = True
 
                     cal_p = RecepcionCalificacionParametro(
                         evaluacion_variedad_id=eval_var.id,

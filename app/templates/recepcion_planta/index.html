@@ -3114,7 +3114,7 @@
         function crearObjetoVariedad(nombreVariedad, pmExplicito = "") {
             const params = {};
             PARAMETROS_CALIDAD.forEach(p => {
-                params[p.codigo] = { puntaje: 3, observacion: "" };
+                params[p.codigo] = { puntaje: 0, marcado: false, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
             });
             const pmDetectado = (pmExplicito || obtenerProductoMaestroDeVariedad(nombreVariedad) || productoMaestroActual || "").toUpperCase();
             const fechaFacActual = (document.getElementById("input-fecha-factura")?.value || "").split(",")[0].trim();
@@ -3245,27 +3245,29 @@
 
             PARAMETROS_CALIDAD.forEach(p => {
                 if (!itemVar.parametros[p.codigo]) {
-                    itemVar.parametros[p.codigo] = { puntaje: 3, marcado: esCerradaVar, observacion: "" };
+                    itemVar.parametros[p.codigo] = { puntaje: 0, marcado: false, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
                 }
                 const st = itemVar.parametros[p.codigo];
-                const pts = parseInt(st.puntaje, 10) || 3;
+                const pts = parseInt(st.puntaje, 10) || 0;
                 const plAf = parseInt(st.plantas_afectadas, 10) || 0;
                 const estaMarcado = Boolean(
-                    esCerradaVar || st.marcado || pts < 3 || plAf > 0
+                    (pts > 0 && (esCerradaVar || st.marcado || pts < 3))
+                    || plAf > 0
                     || (st.observacion && st.observacion.trim() !== "")
                     || st.foto_url || st.foto_base64
                 );
+                const ptsEfectivo = estaMarcado ? (pts > 0 ? pts : 3) : 0;
                 if (estaMarcado) {
                     revisados += 1;
-                    suma += pts;
+                    suma += ptsEfectivo;
                 }
-                if (p.codigo === "empaque" && estaMarcado && pts === 1) alertaEmpaque = true;
+                if (p.codigo === "empaque" && estaMarcado && ptsEfectivo === 1) alertaEmpaque = true;
 
-                const etiqNivel = pts === 3 ? "Óptimo" : (pts === 2 ? "Regular" : "Grave");
+                const etiqNivel = ptsEfectivo === 3 ? "Óptimo" : (ptsEfectivo === 2 ? "Regular" : "Grave");
                 if (st.observacion && st.observacion.trim() !== "") {
-                    observaciones.push(`${p.nombre_corto} (${pts} - ${etiqNivel}): ${st.observacion.trim()}`);
-                } else if (estaMarcado && pts < 3) {
-                    observaciones.push(`${p.nombre_corto}: ${pts}/3 (${etiqNivel})`);
+                    observaciones.push(`${p.nombre_corto} (${ptsEfectivo} - ${etiqNivel}): ${st.observacion.trim()}`);
+                } else if (estaMarcado && ptsEfectivo < 3) {
+                    observaciones.push(`${p.nombre_corto}: ${ptsEfectivo}/3 (${etiqNivel})`);
                 }
             });
 
@@ -4553,9 +4555,17 @@
             const pm = pmAValidar || (itemActual && itemActual.producto_maestro) || filtroPMPaso3 || "GENERAL";
             const indicesFiltrados = obtenerIndicesVariedadesFiltradasPaso3();
             const posActualEnLista = indicesFiltrados.indexOf(indiceVariedadPaso3);
+            // Solo marcar la variedad como 100% calificada si TODOS sus ítems fueron revisados;
+            // si es avance parcial, mantener los demás ítems SIN marcar (puntaje 0) para no rellenarlos con 3.
+            let calAvance = null;
             if (itemActual) {
-                itemActual.calificada = true;
-                marcarVariedadRevisadaLocal(itemActual._recepcion_id || recepcionIdActual, itemActual.variedad, itemActual._origenes);
+                calAvance = calcularCalificacionVariedad(itemActual);
+                if (calAvance.revisados >= calAvance.totalParams) {
+                    itemActual.calificada = true;
+                    marcarVariedadRevisadaLocal(itemActual._recepcion_id || recepcionIdActual, itemActual.variedad, itemActual._origenes);
+                } else {
+                    itemActual.calificada = false;
+                }
             }
             guardarBorradorLocal();
 
@@ -4575,17 +4585,18 @@
                 _guardandoCalidadEnCurso = false;
             }
 
+            const detalleAvance = calAvance ? ` (${calAvance.revisados}/${calAvance.totalParams} ítems revisados)` : "";
             if (avanzarSiguienteVariedad && posActualEnLista !== -1 && posActualEnLista < indicesFiltrados.length - 1) {
                 indiceVariedadPaso3 = indicesFiltrados[posActualEnLista + 1];
                 const sigVar = variedadesAgregadas[indiceVariedadPaso3];
                 renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
                 window.scrollTo({ top: 0, behavior: "smooth" });
-                mostrarToast(`✅ Avance de ${itemActual ? itemActual.variedad : pm} guardado · Pasando a ${sigVar ? sigVar.variedad : 'siguiente variedad'} (${posActualEnLista + 2}/${indicesFiltrados.length}).`, false, 8000);
+                mostrarToast(`✅ Avance de ${itemActual ? itemActual.variedad : pm} guardado${detalleAvance} · Pasando a ${sigVar ? sigVar.variedad : 'siguiente variedad'}.`, false, 8000);
             } else {
                 renderizarBannerGuiasPendientesCalidad();
                 renderizarPaso4Calificacion();
-                mostrarToast(`✅ Avance de ${itemActual ? itemActual.variedad : pm} guardado correctamente.`, false, 8000);
+                mostrarToast(`✅ Avance guardado en ${itemActual ? itemActual.variedad : pm}${detalleAvance}. Los ítems sin seleccionar siguen pendientes.`, false, 8000);
             }
             return true;
         }
@@ -4624,11 +4635,21 @@
                 return false;
             }
 
-            // Validar que todas las variedades de este PM tengan muestreo válido (10%)
+            // Validar que todas las variedades de este PM (con plantas > 0) tengan muestreo válido y TODOS sus ítems calificados
             for (const v of varsPM) {
+                if ((v.plantas_recibidas || 0) <= 0) continue;
                 const m = calcularMuestreoDetallado(v);
                 if (!m.valido) {
                     mostrarToast(`⚠️ Ingresa cuántas Bandejas o Gavetas llegaron en "${v.variedad}" (${pm}) para calcular el 10%.`, true);
+                    filtroPMPaso3 = pm;
+                    indiceVariedadPaso3 = variedadesAgregadas.indexOf(v);
+                    renderizarPaso4Calificacion();
+                    return false;
+                }
+                const calV = calcularCalificacionVariedad(v);
+                if (calV.revisados < calV.totalParams) {
+                    const faltan = calV.totalParams - calV.revisados;
+                    mostrarToast(`⚠️ Faltan ${faltan} parámetro(s) sin calificar en "${v.variedad}". Márcalos (1, 2 o 3) o usa "✅ Marcar todos en 3" antes de finalizar el producto.`, true, 9000);
                     filtroPMPaso3 = pm;
                     indiceVariedadPaso3 = variedadesAgregadas.indexOf(v);
                     renderizarPaso4Calificacion();
@@ -5931,7 +5952,8 @@
             const totalParamsCal = PARAMETROS_CALIDAD.length;
             const marcadosParamsCal = PARAMETROS_CALIDAD.filter(p => {
                 const st = itemVar.parametros[p.codigo];
-                return st && (st.marcado || st.puntaje < 3 || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
+                const ptV = st ? (parseInt(st.puntaje, 10) || 0) : 0;
+                return st && ((ptV > 0 && (st.marcado || ptV < 3)) || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
             }).length;
 
             // En Revisión de Calidad las cantidades vienen validadas desde Descargue (solo lectura en la tarjeta de muestreo)
@@ -5947,10 +5969,17 @@
                         🎯 <strong id="lbl-conteo-params-marcados">${marcadosParamsCal} de ${totalParamsCal}</strong> parámetros marcados ·
                         <span style="color: #64748B;">El % avanza de 0% a 100% según los ítems que marques. Toca un número para marcarlo o volver a quitarlo.</span>
                     </div>
-                    <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
-                        style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
-                        ✅ Marcar todos en 3 (Óptimo)
-                    </button>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" class="btn-action" onclick="desmarcarOptimosSinDefectoVariedadActual()"
+                            style="height: 32px; padding: 0 10px; font-size: 11px; font-weight: 700; background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; border-radius: 8px; white-space: nowrap;"
+                            title="Quita la marca de 3 en ítems que no tienen novedades ni fotos">
+                            ↩️ Desmarcar 3 sin defecto
+                        </button>
+                        <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
+                            style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
+                            ✅ Marcar todos en 3 (Óptimo)
+                        </button>
+                    </div>
                 </div>` : ''}
 
                 <div class="params-grid-responsive">
@@ -5959,7 +5988,7 @@
             PARAMETROS_CALIDAD.forEach(p => {
                 if (!itemVar.parametros[p.codigo]) {
                     itemVar.parametros[p.codigo] = {
-                        puntaje: 3,
+                        puntaje: bloqueado ? 3 : 0,
                         marcado: Boolean(bloqueado || itemVar.calificada),
                         observacion: "",
                         plantas_afectadas: 0,
@@ -5969,13 +5998,13 @@
                     };
                 }
                 const st = itemVar.parametros[p.codigo];
-                const pts = parseInt(st.puntaje, 10) || 3;
+                const pts = parseInt(st.puntaje, 10) || 0;
                 const plAfectadas = parseInt(st.plantas_afectadas, 10) || 0;
                 const totMuestreo = m.totalPlantasARevisar || 1;
                 const pctNum = plAfectadas > 0 ? ((plAfectadas / totMuestreo) * 100) : 0;
                 const pctCalc = pctNum.toFixed(1);
-                const estaMarcado = Boolean(bloqueado || st.marcado || pts < 3 || plAfectadas > 0 || (st.observacion && st.observacion.trim()) || st.foto_url);
-                const tieneDefecto = plAfectadas > 0 || pts < 3 || Boolean(st.foto_url);
+                const estaMarcado = Boolean((pts > 0 && (bloqueado || st.marcado || pts < 3)) || plAfectadas > 0 || (st.observacion && st.observacion.trim()) || st.foto_url);
+                const tieneDefecto = plAfectadas > 0 || (estaMarcado && pts > 0 && pts < 3) || Boolean(st.foto_url);
                 const cardCls = !estaMarcado ? "" : (pts === 1 ? "score-1" : (pts === 2 ? "score-2" : (plAfectadas > 0 ? "score-2" : "")));
 
                 let pctBadgeColor = "#64748B";
@@ -6265,9 +6294,32 @@
             if (!lbl || !itemVar) return;
             const marcados = PARAMETROS_CALIDAD.filter(p => {
                 const st = itemVar.parametros[p.codigo];
-                return st && (st.marcado || st.puntaje < 3 || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
+                const ptV = st ? (parseInt(st.puntaje, 10) || 0) : 0;
+                return st && ((ptV > 0 && (st.marcado || ptV < 3)) || (st.plantas_afectadas && st.plantas_afectadas > 0) || (st.observacion && st.observacion.trim()) || st.foto_url);
             }).length;
             lbl.textContent = `${marcados} de ${PARAMETROS_CALIDAD.length}`;
+        }
+
+        function desmarcarOptimosSinDefectoVariedadActual() {
+            if (estaCalificacionBloqueada()) return;
+            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
+            if (!itemVar) return;
+            PARAMETROS_CALIDAD.forEach(p => {
+                const st = itemVar.parametros[p.codigo];
+                if (!st) return;
+                const sinDefecto = (parseInt(st.puntaje, 10) === 3 || parseInt(st.puntaje, 10) === 0)
+                    && (!st.plantas_afectadas || st.plantas_afectadas === 0)
+                    && !(st.observacion && st.observacion.trim())
+                    && !st.foto_url && !st.foto_base64;
+                if (sinDefecto) {
+                    st.puntaje = 0;
+                    st.marcado = false;
+                }
+            });
+            itemVar.calificada = false;
+            renderizarPaso4Calificacion();
+            guardarBorradorLocal();
+            mostrarToast("↩️ Ítems sin defecto desmarcados (pendientes de revisar).");
         }
 
         function marcarTodosOptimosVariedadActual() {
@@ -6275,8 +6327,10 @@
             const itemVar = variedadesAgregadas[indiceVariedadPaso3];
             if (!itemVar) return;
             PARAMETROS_CALIDAD.forEach(p => {
-                const st = itemVar.parametros[p.codigo] || { puntaje: 3, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
-                if (st.puntaje === 3 && (!st.plantas_afectadas || st.plantas_afectadas === 0)) {
+                const st = itemVar.parametros[p.codigo] || { puntaje: 0, marcado: false, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "", foto_base64: "" };
+                const ptV = parseInt(st.puntaje, 10) || 0;
+                if ((!st.marcado || ptV === 0 || ptV === 3) && (!st.plantas_afectadas || st.plantas_afectadas === 0)) {
+                    st.puntaje = 3;
                     st.marcado = true;
                 }
                 itemVar.parametros[p.codigo] = st;
@@ -6292,11 +6346,11 @@
             if (!itemVar || !itemVar.parametros[codigoParam]) return;
             const st = itemVar.parametros[codigoParam];
 
-            // Toggle: si el operario vuelve a tocar el botón que ya estaba activo, quitar/desmarcar la calificación
+            // Toggle: si el operario vuelve a tocar el botón que ya estaba activo, quitar/desmarcar la calificación (puntaje = 0)
             const esToggleQuitar = !forzarSeleccion && st.marcado && Number(st.puntaje) === Number(pts);
             if (esToggleQuitar) {
                 st.marcado = false;
-                st.puntaje = 3;
+                st.puntaje = 0;
                 st.plantas_afectadas = 0;
                 st.porcentaje = 0;
                 const inpPl = document.getElementById(`inp-pl-afectadas-${codigoParam}`);
@@ -8528,11 +8582,13 @@ ${clon.outerHTML}
                 (r.variedades || []).forEach(v => {
                     const paramsMap = {};
                     PARAMETROS_CALIDAD.forEach(p => {
-                        paramsMap[p.codigo] = { puntaje: 3, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "" };
+                        paramsMap[p.codigo] = { puntaje: 0, marcado: false, observacion: "", plantas_afectadas: 0, porcentaje: 0, foto_url: "" };
                     });
                     (v.parametros || []).forEach(p => {
+                        const ptDb = parseInt(p.puntaje, 10) || 0;
                         paramsMap[p.codigo] = {
-                            puntaje: p.puntaje,
+                            puntaje: ptDb,
+                            marcado: ptDb > 0,
                             observacion: p.observacion || "",
                             plantas_afectadas: p.plantas_afectadas || 0,
                             porcentaje: p.porcentaje_afectacion || p.porcentaje || 0,
@@ -9210,10 +9266,11 @@ ${clon.outerHTML}
 
                         if (!mapaConsolVars.has(vKey)) {
                             const paramsMap = {};
+                            const esGuiaFinalizada = esEstadoCalificado(r.estado_flujo);
                             PARAMETROS_CALIDAD.forEach(p => {
                                 paramsMap[p.codigo] = {
-                                    puntaje: 3,
-                                    marcado: varRevisada,
+                                    puntaje: esGuiaFinalizada ? 3 : 0,
+                                    marcado: esGuiaFinalizada,
                                     observacion: "",
                                     plantas_afectadas: 0,
                                     porcentaje: 0,
@@ -9222,10 +9279,12 @@ ${clon.outerHTML}
                                 };
                             });
                             (v.parametros || []).forEach(p => {
-                                const tieneAlgo = (p.puntaje < 3) || (p.plantas_afectadas > 0) || Boolean(p.observacion && p.observacion.trim()) || Boolean(p.foto_url || p.foto);
+                                const ptDb = parseInt(p.puntaje, 10) || 0;
+                                const tieneAlgo = (ptDb > 0 && ptDb < 3) || (p.plantas_afectadas > 0) || Boolean(p.observacion && p.observacion.trim()) || Boolean(p.foto_url || p.foto);
+                                const marcadoReal = esGuiaFinalizada ? true : (ptDb > 0 || tieneAlgo);
                                 paramsMap[p.codigo] = {
-                                    puntaje: p.puntaje,
-                                    marcado: varRevisada || tieneAlgo,
+                                    puntaje: marcadoReal ? (ptDb > 0 ? ptDb : 3) : 0,
+                                    marcado: marcadoReal,
                                     observacion: p.observacion || "",
                                     plantas_afectadas: parseInt(p.plantas_afectadas, 10) || 0,
                                     porcentaje: p.porcentaje_afectacion || p.porcentaje || 0,
@@ -9716,10 +9775,12 @@ ${clon.outerHTML}
                 }
 
                 variedadesAgregadas = (r.variedades || []).map(v => {
+                    const esGuiaFinalizada = esEstadoCalificado(r.estado_flujo);
                     const paramsMap = {};
                     PARAMETROS_CALIDAD.forEach(p => {
                         paramsMap[p.codigo] = {
-                            puntaje: 3,
+                            puntaje: esGuiaFinalizada ? 3 : 0,
+                            marcado: esGuiaFinalizada,
                             observacion: "",
                             plantas_afectadas: 0,
                             porcentaje: 0,
@@ -9728,8 +9789,12 @@ ${clon.outerHTML}
                         };
                     });
                     (v.parametros || []).forEach(p => {
+                        const ptDb = parseInt(p.puntaje, 10) || 0;
+                        const tieneAlgo = (ptDb > 0 && ptDb < 3) || (p.plantas_afectadas > 0) || Boolean(p.observacion && p.observacion.trim()) || Boolean(p.foto_url || p.foto);
+                        const marcadoReal = esGuiaFinalizada ? true : (ptDb > 0 || tieneAlgo);
                         paramsMap[p.codigo] = {
-                            puntaje: p.puntaje,
+                            puntaje: marcadoReal ? (ptDb > 0 ? ptDb : 3) : 0,
+                            marcado: marcadoReal,
                             observacion: p.observacion || "",
                             plantas_afectadas: p.plantas_afectadas || 0,
                             porcentaje: p.porcentaje_afectacion || p.porcentaje || 0,
