@@ -2069,6 +2069,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 </tr>`).join('')
                 : '<tr><td colspan="6" class="text-center text-muted py-3">Sin mediciones de conductividad registradas en este bloque.</td></tr>';
 
+            const cosObj = res.cosechas || { total_tallos: 0, tallos_m2: 0, semanal: [] };
+            const cosRows = (cosObj.semanal || []).length
+                ? cosObj.semanal.map(cs => `<tr>
+                    <td class="fw-bold font-monospace">Sem ${cs.label}</td>
+                    <td class="text-end font-monospace fw-bold text-success">${Number(cs.total_tallos || 0).toLocaleString('es-EC')}</td>
+                    <td class="text-end font-monospace">${Number(cs.tallos_m2 || 0).toFixed(2)}</td>
+                    <td class="small text-muted">${cs.variedades || '-'}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="4" class="text-center text-muted py-3">Sin cosechas registradas para este bloque.</td></tr>';
+
             bodyEl.innerHTML = `
                 <!-- Resumen Superior: Área Exacta, Cuadre Costo/Ha y Ciclo de Cultivo -->
                 <div class="row g-2 mb-3">
@@ -2126,7 +2136,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
 
                 <!-- Fila 3: Volumen de Riego Semanal + Conductividades -->
-                <div class="row g-3">
+                <div class="row g-3 mb-3">
                     <div class="col-lg-6">
                         <div class="bg-white border rounded-3 p-3 h-100">
                             <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-droplet text-info me-1"></i> Volumen de Riego por Semana</h6>
@@ -2152,6 +2162,25 @@ document.addEventListener('DOMContentLoaded', function() {
                                 </table>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Fila 4: Producción / Histórico de Cosechas del Bloque -->
+                <div class="bg-white border rounded-3 p-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-spa text-success me-1"></i> Producción / Histórico de Cosechas del Bloque</h6>
+                        <div class="d-flex gap-2 small">
+                            <span class="badge bg-success-subtle text-success border border-success">Total: ${Number(cosObj.total_tallos || 0).toLocaleString('es-EC')} tallos</span>
+                            <span class="badge bg-light text-dark border">${Number(cosObj.tallos_m2 || 0).toFixed(2)} tallos/m²</span>
+                        </div>
+                    </div>
+                    <div class="table-responsive" style="max-height:200px; overflow-y:auto;">
+                        <table class="table table-sm table-hover align-middle mb-0" style="font-size:.79rem;">
+                            <thead class="table-light sticky-top">
+                                <tr><th>Semana</th><th class="text-end">Tallos Cosechados</th><th class="text-end">Tallos / m²</th><th>Variedades</th></tr>
+                            </thead>
+                            <tbody>${cosRows}</tbody>
+                        </table>
                     </div>
                 </div>
             `;

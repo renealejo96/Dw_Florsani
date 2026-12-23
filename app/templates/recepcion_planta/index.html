@@ -2631,13 +2631,14 @@
                         <div id="wrap-dash-params-sem-layout" style="display: grid; grid-template-columns: minmax(195px, 235px) 1fr; gap: 12px; align-items: stretch;">
                             <!-- Slicer de daños alineado a la izquierda, misma altura que la gráfica -->
                             <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; height: 280px;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid #E2E8F0;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid #E2E8F0;">
                                     <span style="font-size: 11px; font-weight: 800; color: #0F172A; text-transform: uppercase;">🎯 Daños / Ítems</span>
                                     <div style="display: flex; gap: 4px;">
                                         <button type="button" onclick="seleccionarTodosParamsSlicerSem(true)" style="font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid #0284C7; background: #E0F2FE; color: #0369A1; cursor: pointer;">Todos</button>
                                         <button type="button" onclick="seleccionarTodosParamsSlicerSem(false)" style="font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #475569; cursor: pointer;">Limpiar</button>
                                     </div>
                                 </div>
+                                <div style="font-size: 9.8px; color: #64748B; margin-bottom: 5px; line-height: 1.2;">Clic: ver solo 1 · <strong>Ctrl+Clic</strong>: varios</div>
                                 <div id="dash-params-slicer-list" style="overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
                             </div>
                             <!-- Gráfica de líneas a la derecha -->
@@ -12641,7 +12642,7 @@ ${clon.outerHTML}
                         const ultVal = ds.data.length ? ds.data[ds.data.length - 1] : 0;
                         const nomEsc = ds.label.replace(/'/g, "\\'");
                         return `
-                            <button type="button" onclick="toggleParamSlicerSem(${idxP}, '${nomEsc}')"
+                            <button type="button" onclick="toggleParamSlicerSem(${idxP}, '${nomEsc}', event)"
                                 id="slicer-param-btn-${idxP}"
                                 style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; text-align:left; padding:5px 8px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; transition:all .12s;
                                        border: 1.5px solid ${act ? ds.borderColor : '#E2E8F0'};
@@ -12706,25 +12707,51 @@ ${clon.outerHTML}
             }
 
             if (!window.toggleParamSlicerSem) {
-                window.toggleParamSlicerSem = function(dsIdx, pNom) {
+                window._refrescarBotonesParamsSlicerSem = function(ch) {
+                    if (!ch || !ch.data) return;
+                    ch.data.datasets.forEach((ds, idx) => {
+                        const act = ch.isDatasetVisible(idx);
+                        const btn = document.getElementById(`slicer-param-btn-${idx}`);
+                        if (btn) {
+                            btn.style.borderColor = act ? ds.borderColor : "#E2E8F0";
+                            btn.style.background = act ? "#FFFFFF" : "#F1F5F9";
+                            btn.style.color = act ? "#0F172A" : "#94A3B8";
+                            const dot = btn.querySelector("span span");
+                            if (dot) dot.style.background = act ? ds.borderColor : "#CBD5E1";
+                            const valSp = btn.querySelector(".tabular");
+                            if (valSp) valSp.style.color = act ? ds.borderColor : "#94A3B8";
+                        }
+                    });
+                };
+                window.toggleParamSlicerSem = function(dsIdx, pNom, evt) {
                     const ch = window.DASH_REP_CHARTS && window.DASH_REP_CHARTS.paramsSem;
                     if (!ch || !ch.data || !ch.data.datasets[dsIdx]) return;
-                    const ds = ch.data.datasets[dsIdx];
-                    const nowVisible = ch.isDatasetVisible(dsIdx);
-                    ch.setDatasetVisibility(dsIdx, !nowVisible);
-                    if (!nowVisible) window.DASH_PARAMS_SEM_SEL.add(pNom);
-                    else window.DASH_PARAMS_SEM_SEL.delete(pNom);
+                    const esMulti = Boolean(evt && (evt.ctrlKey || evt.metaKey));
+                    const totalDs = ch.data.datasets.length;
+                    const visibles = [];
+                    for (let i = 0; i < totalDs; i++) {
+                        if (ch.isDatasetVisible(i)) visibles.push(i);
+                    }
+
+                    if (esMulti) {
+                        // Ctrl+Clic: sumar o quitar este ítem de la selección múltiple (estilo Power BI)
+                        const nowVisible = ch.isDatasetVisible(dsIdx);
+                        ch.setDatasetVisibility(dsIdx, !nowVisible);
+                        if (!nowVisible) window.DASH_PARAMS_SEM_SEL.add(pNom);
+                        else window.DASH_PARAMS_SEM_SEL.delete(pNom);
+                    } else {
+                        // Clic simple: mostrar SOLO este ítem (y si ya era el único visible, volver a mostrar Todos)
+                        const yaEsUnico = (visibles.length === 1 && visibles[0] === dsIdx);
+                        window.DASH_PARAMS_SEM_SEL = new Set();
+                        for (let i = 0; i < totalDs; i++) {
+                            const mostrar = yaEsUnico ? true : (i === dsIdx);
+                            ch.setDatasetVisibility(i, mostrar);
+                            if (mostrar) window.DASH_PARAMS_SEM_SEL.add(ch.data.datasets[i].label);
+                        }
+                    }
                     window._DASH_PARAMS_SLICER_EMPTY_MANUAL = (window.DASH_PARAMS_SEM_SEL.size === 0);
                     ch.update();
-                    const btn = document.getElementById(`slicer-param-btn-${dsIdx}`);
-                    if (btn) {
-                        const act = !nowVisible;
-                        btn.style.borderColor = act ? ds.borderColor : "#E2E8F0";
-                        btn.style.background = act ? "#FFFFFF" : "#F1F5F9";
-                        btn.style.color = act ? "#0F172A" : "#94A3B8";
-                        const dot = btn.querySelector("span span");
-                        if (dot) dot.style.background = act ? ds.borderColor : "#CBD5E1";
-                    }
+                    window._refrescarBotonesParamsSlicerSem(ch);
                 };
                 window.seleccionarTodosParamsSlicerSem = function(activarTodos) {
                     const ch = window.DASH_REP_CHARTS && window.DASH_REP_CHARTS.paramsSem;
@@ -12734,16 +12761,9 @@ ${clon.outerHTML}
                     ch.data.datasets.forEach((ds, idx) => {
                         ch.setDatasetVisibility(idx, activarTodos);
                         if (activarTodos) window.DASH_PARAMS_SEM_SEL.add(ds.label);
-                        const btn = document.getElementById(`slicer-param-btn-${idx}`);
-                        if (btn) {
-                            btn.style.borderColor = activarTodos ? ds.borderColor : "#E2E8F0";
-                            btn.style.background = activarTodos ? "#FFFFFF" : "#F1F5F9";
-                            btn.style.color = activarTodos ? "#0F172A" : "#94A3B8";
-                            const dot = btn.querySelector("span span");
-                            if (dot) dot.style.background = activarTodos ? ds.borderColor : "#CBD5E1";
-                        }
                     });
                     ch.update();
+                    window._refrescarBotonesParamsSlicerSem(ch);
                 };
             }
 

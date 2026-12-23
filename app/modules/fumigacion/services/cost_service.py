@@ -1239,13 +1239,15 @@ class CostService:
             db.session.rollback()
 
         try:
+            # fact_eventos_cultivo suele incluir el sufijo de cama ('A'/'B'), ej: '35BA', '36A'
+            blq_cands = [blk_clean, f"{blk_clean}A", f"{blk_clean}B"]
             ev_s = db.session.execute(text("""
                 SELECT tipo_evento, MAX(fecha_evento) AS f_max, MAX(semana_campo) AS s_max
                 FROM fact_eventos_cultivo
-                WHERE UPPER(TRIM(REPLACE(COALESCE(codigo_bloque, ''), 'BL', ''))) = :b
+                WHERE UPPER(TRIM(REPLACE(COALESCE(codigo_bloque, ''), 'BL', ''))) IN (:b0, :b1, :b2)
                   AND UPPER(COALESCE(tipo_evento, '')) IN ('SIEMBRA', 'PODA')
                 GROUP BY tipo_evento
-            """), {'b': blk_clean}).fetchall()
+            """), {'b0': blq_cands[0], 'b1': blq_cands[1], 'b2': blq_cands[2]}).fetchall()
             for r in ev_s:
                 t_ev = str(r.tipo_evento or '').upper()
                 if t_ev == 'SIEMBRA':
@@ -1465,6 +1467,37 @@ class CostService:
         except Exception:
             db.session.rollback()
 
+        # 5. Histórico de Producción (Cosechas por Semana del Bloque)
+        cosechas_semanal = []
+        total_tallos_blk = 0
+        try:
+            blq_cos_cands = [blk_clean, f"{blk_clean}A"]
+            cos_rows = db.session.execute(text("""
+                SELECT EXTRACT(isoyear FROM fecha)::int AS anio,
+                       semana::int AS sem,
+                       COALESCE(SUM(total_tallos), 0)::int AS tallos_tot,
+                       STRING_AGG(DISTINCT TRIM(variedad), ', ') AS vars_txt
+                FROM registro_cosecha
+                WHERE UPPER(TRIM(REPLACE(COALESCE(modulo, ''), 'BL', ''))) IN (:b0, :b1)
+                  AND fecha IS NOT NULL
+                GROUP BY 1, 2
+                ORDER BY 1 DESC, 2 DESC
+                LIMIT 12
+            """), {'b0': blq_cos_cands[0], 'b1': blq_cos_cands[1]}).fetchall()
+            for r in cos_rows:
+                t_tot = int(r.tallos_tot or 0)
+                total_tallos_blk += t_tot
+                cosechas_semanal.append({
+                    'anio': int(r.anio or 0),
+                    'semana': int(r.sem or 0),
+                    'label': f"{r.anio}-{int(r.sem or 0):02d}",
+                    'total_tallos': t_tot,
+                    'tallos_m2': round(t_tot / m2_real, 2) if m2_real > 0 else 0.0,
+                    'variedades': str(r.vars_txt or '')[:90],
+                })
+        except Exception:
+            db.session.rollback()
+
         return {
             'ok': True,
             'bloque': blk_clean,
@@ -1486,5 +1519,10 @@ class CostService:
             },
             'conductividades': conductividades_out,
             'riegos_semanal': riegos_out,
+            'cosechas': {
+                'total_tallos': total_tallos_blk,
+                'tallos_m2': round(total_tallos_blk / m2_real, 2) if m2_real > 0 else 0.0,
+                'semanal': cosechas_semanal,
+            },
         }
 
