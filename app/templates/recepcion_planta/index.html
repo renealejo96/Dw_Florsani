@@ -2611,6 +2611,22 @@
                         </div>
                     </div>
 
+                    <!-- 1B. EVOLUCIÓN SEMANAL POR PARÁMETRO / ÍTEM (MULTI-LÍNEA ESTILO POWER BI) -->
+                    <div class="rep-chart-box" style="background: #FFFFFF; border: 1.5px solid #CBD5E1; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 6px;">
+                            <div>
+                                <div class="rep-chart-title" style="font-size: 13px;">📉 Evolución Semanal por Ítem / Parámetro (% Afectación)</div>
+                                <div class="rep-chart-sub" style="margin-bottom: 0;">Cada línea representa un problema semana a semana · Pasa el cursor sobre cualquier semana para ver el % de todos los ítems (haz clic en la leyenda para ocultar/mostrar líneas)</div>
+                            </div>
+                        </div>
+                        <div class="dash-chart-canvas-wrap" id="wrap-dash-canvas-params-sem" style="height: 270px;">
+                            <canvas id="dash-canvas-params-sem"></canvas>
+                        </div>
+                        <div id="dash-params-sem-vacio" style="display: none; text-align: center; padding: 24px 10px; color: var(--ink-muted); font-size: 13px;">
+                            No hay parámetros calificados por semana para el filtro seleccionado.
+                        </div>
+                    </div>
+
                     <!-- 2, 3, 4 y 5: ANALÍTICA EJECUTIVA COMPACTA -->
                     <div id="dash-rep-analytics-section" style="margin-top: 10px;">
                         <div class="rep-section-title" style="margin-bottom: 10px;">
@@ -3928,7 +3944,9 @@
             let revisadasCount = 0;
             indicesFiltrados.forEach(idx => {
                 const v = variedadesAgregadas[idx];
-                if (v && (v.calificada || productosMaestrosCalificados.has(v.producto_maestro))) {
+                if (!v) return;
+                const calTmp = calcularCalificacionVariedad(v);
+                if (calTmp.revisados >= calTmp.totalParams || productosMaestrosCalificados.has(v.producto_maestro)) {
                     revisadasCount++;
                 }
             });
@@ -3957,10 +3975,10 @@
             indicesFiltrados.forEach((vIdxGlobal, pos) => {
                 const v = variedadesAgregadas[vIdxGlobal];
                 const cal = calcularCalificacionVariedad(v);
-                const estaCalificada = Boolean(v.calificada || productosMaestrosCalificados.has(v.producto_maestro));
+                const estaCalificada = Boolean(cal.revisados >= cal.totalParams || productosMaestrosCalificados.has(v.producto_maestro));
                 const paramsArr = Object.values(v.parametros || {});
-                const tieneMarcados = paramsArr.some(p => p && (p.marcado || p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0) || (p.observacion && p.observacion.trim()) || p.foto_url));
-                const tieneDefectos = paramsArr.some(p => p && (p.puntaje < 3 || (p.plantas_afectadas && p.plantas_afectadas > 0)));
+                const tieneMarcados = cal.revisados > 0;
+                const tieneDefectos = paramsArr.some(p => p && ((p.puntaje > 0 && p.puntaje < 3) || (p.plantas_afectadas && p.plantas_afectadas > 0)));
 
                 const btn = document.createElement("button");
                 btn.type = "button";
@@ -5969,17 +5987,10 @@
                         🎯 <strong id="lbl-conteo-params-marcados">${marcadosParamsCal} de ${totalParamsCal}</strong> parámetros marcados ·
                         <span style="color: #64748B;">El % avanza de 0% a 100% según los ítems que marques. Toca un número para marcarlo o volver a quitarlo.</span>
                     </div>
-                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                        <button type="button" class="btn-action" onclick="desmarcarOptimosSinDefectoVariedadActual()"
-                            style="height: 32px; padding: 0 10px; font-size: 11px; font-weight: 700; background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; border-radius: 8px; white-space: nowrap;"
-                            title="Quita la marca de 3 en ítems que no tienen novedades ni fotos">
-                            ↩️ Desmarcar 3 sin defecto
-                        </button>
-                        <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
-                            style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
-                            ✅ Marcar todos en 3 (Óptimo)
-                        </button>
-                    </div>
+                    <button type="button" class="btn-action" onclick="marcarTodosOptimosVariedadActual()"
+                        style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; border-radius: 8px; white-space: nowrap;">
+                        ✅ Marcar todos en 3 (Óptimo)
+                    </button>
                 </div>` : ''}
 
                 <div class="params-grid-responsive">
@@ -6300,28 +6311,6 @@
             lbl.textContent = `${marcados} de ${PARAMETROS_CALIDAD.length}`;
         }
 
-        function desmarcarOptimosSinDefectoVariedadActual() {
-            if (estaCalificacionBloqueada()) return;
-            const itemVar = variedadesAgregadas[indiceVariedadPaso3];
-            if (!itemVar) return;
-            PARAMETROS_CALIDAD.forEach(p => {
-                const st = itemVar.parametros[p.codigo];
-                if (!st) return;
-                const sinDefecto = (parseInt(st.puntaje, 10) === 3 || parseInt(st.puntaje, 10) === 0)
-                    && (!st.plantas_afectadas || st.plantas_afectadas === 0)
-                    && !(st.observacion && st.observacion.trim())
-                    && !st.foto_url && !st.foto_base64;
-                if (sinDefecto) {
-                    st.puntaje = 0;
-                    st.marcado = false;
-                }
-            });
-            itemVar.calificada = false;
-            renderizarPaso4Calificacion();
-            guardarBorradorLocal();
-            mostrarToast("↩️ Ítems sin defecto desmarcados (pendientes de revisar).");
-        }
-
         function marcarTodosOptimosVariedadActual() {
             if (estaCalificacionBloqueada()) return;
             const itemVar = variedadesAgregadas[indiceVariedadPaso3];
@@ -6351,6 +6340,7 @@
             if (esToggleQuitar) {
                 st.marcado = false;
                 st.puntaje = 0;
+                itemVar.calificada = false;
                 st.plantas_afectadas = 0;
                 st.porcentaje = 0;
                 const inpPl = document.getElementById(`inp-pl-afectadas-${codigoParam}`);
@@ -12434,6 +12424,118 @@ ${clon.outerHTML}
                                         callback: v => Number(v).toLocaleString(),
                                     },
                                     title: { display: true, text: "Plantas Recibidas", color: "#0284C7", font: { weight: "700", size: 11 } },
+                                    grid: { color: "rgba(148, 163, 184, 0.22)" },
+                                },
+                            },
+                        },
+                    });
+                }
+            }
+
+            // =========================================================================
+            // 1B. GRÁFICA MULTI-LÍNEA: EVOLUCIÓN SEMANAL POR CADA ÍTEM / PARÁMETRO (% AFECTACIÓN)
+            // =========================================================================
+            const wrapParamsSem = document.getElementById("wrap-dash-canvas-params-sem");
+            const vacioParamsSem = document.getElementById("dash-params-sem-vacio");
+            _destruirDashChart("paramsSem");
+
+            const allParamNamesSemSet = new Set();
+            semanasGraf.forEach(s => {
+                const pMap = (paramPorSemanaMap[s] && paramPorSemanaMap[s].params) || {};
+                Object.keys(pMap).forEach(k => allParamNamesSemSet.add(k));
+            });
+            const allParamNamesSem = Array.from(allParamNamesSemSet).sort();
+
+            if (semanasGraf.length === 0 || allParamNamesSem.length === 0 || !chartJsOk) {
+                if (wrapParamsSem) wrapParamsSem.style.display = "none";
+                if (vacioParamsSem) vacioParamsSem.style.display = "block";
+            } else {
+                if (wrapParamsSem) wrapParamsSem.style.display = "block";
+                if (vacioParamsSem) vacioParamsSem.style.display = "none";
+
+                const PALETA_ITEMS = [
+                    "#DC2626", "#2563EB", "#D97706", "#16A34A", "#9333EA",
+                    "#0891B2", "#EA580C", "#DB2777", "#4F46E5", "#65A30D",
+                    "#0F766E", "#B91C1C", "#1D4ED8", "#A16207"
+                ];
+
+                const datasetsParamsSem = allParamNamesSem.map((pNom, idxP) => {
+                    const col = PALETA_ITEMS[idxP % PALETA_ITEMS.length];
+                    const serie = semanasGraf.map(s => {
+                        const semInfo = paramPorSemanaMap[s];
+                        const po = semInfo && semInfo.params ? semInfo.params[pNom] : null;
+                        if (!po) return 0;
+                        const muestDen = (po.muestVar > 0) ? po.muestVar : (semInfo._muestreadas || 0);
+                        if (muestDen > 0) {
+                            return Number(Math.min(100, (po.plAf / muestDen) * 100).toFixed(1));
+                        }
+                        if (po.countAf > 0 && po.sumPctAf > 0) {
+                            return Number((po.sumPctAf / po.countAf).toFixed(1));
+                        }
+                        return 0;
+                    });
+                    return {
+                        label: pNom,
+                        data: serie,
+                        borderColor: col,
+                        backgroundColor: col,
+                        borderWidth: 2.2,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 6,
+                        tension: 0.25,
+                        fill: false,
+                    };
+                });
+
+                const ctxParamsSem = document.getElementById("dash-canvas-params-sem")?.getContext("2d");
+                if (ctxParamsSem) {
+                    window.DASH_REP_CHARTS.paramsSem = new Chart(ctxParamsSem, {
+                        type: "line",
+                        data: {
+                            labels: semanasGraf.map(s => `Sem ${s}`),
+                            datasets: datasetsParamsSem,
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: { mode: "index", intersect: false },
+                            plugins: {
+                                legend: {
+                                    display: true,
+                                    position: "bottom",
+                                    labels: {
+                                        boxWidth: 12,
+                                        padding: 10,
+                                        font: { size: 10.5, weight: "700" },
+                                        color: "#1E293B",
+                                    },
+                                },
+                                tooltip: {
+                                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                                    titleFont: { size: 12.5, weight: "800" },
+                                    bodyFont: { size: 11.5 },
+                                    padding: 10,
+                                    itemSort: (a, b) => Number(b.raw || 0) - Number(a.raw || 0),
+                                    callbacks: {
+                                        title: items => items.length ? `📅 ${items[0].label} — % Afectación por Ítem` : "",
+                                        label: ctx => ` ${ctx.dataset.label}: ${Number(ctx.raw || 0).toFixed(1)}%`,
+                                    },
+                                },
+                            },
+                            scales: {
+                                x: {
+                                    grid: { display: false },
+                                    ticks: { font: { weight: "700", size: 11.5 }, color: "#1E293B" },
+                                },
+                                y: {
+                                    beginAtZero: true,
+                                    suggestedMax: 10,
+                                    ticks: {
+                                        callback: v => `${v}%`,
+                                        color: "#475569",
+                                        font: { weight: "700", size: 11 },
+                                    },
+                                    title: { display: true, text: "% Afectación", color: "#475569", font: { weight: "700", size: 11 } },
                                     grid: { color: "rgba(148, 163, 184, 0.22)" },
                                 },
                             },
