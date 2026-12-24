@@ -4,12 +4,171 @@
 
 {% block extra_css %}
 <style>
-  .metric-tabular {
-    font-variant-numeric: tabular-nums;
+  .metric-tabular { font-variant-numeric: tabular-nums; }
+
+  /* Botonera compacta Zonas / Bloques */
+  .chk-slicer-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
   }
-  .table-success-subtle {
-    background-color: #d1e7dd !important;
+  .chk-zone-btn {
+    position: relative;
+    overflow: hidden;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    border-radius: 8px;
+    padding: 0.3rem 0.68rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    transition: border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
   }
+  .chk-zone-btn .z-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.24), rgba(22, 163, 74, 0.36));
+    border-right: 2px solid rgba(22, 163, 74, 0.55);
+    transition: width 0.3s ease;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .chk-zone-btn .z-fill.is-zero,
+  .chk-zone-btn .z-fill.is-full {
+    border-right: none;
+  }
+  .chk-zone-btn .z-lbl,
+  .chk-zone-btn .z-cnt {
+    position: relative;
+    z-index: 1;
+  }
+  .chk-zone-btn:hover { border-color: #3b82f6; color: #0f172a; }
+  .chk-zone-btn.active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  }
+  .chk-zone-btn.active .z-fill {
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.45), rgba(16, 185, 129, 0.65));
+  }
+  .chk-zone-btn .z-cnt {
+    font-size: 0.68rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(226, 232, 240, 0.85);
+    color: #1e293b;
+    font-family: monospace;
+  }
+  .chk-zone-btn.active .z-cnt { background: rgba(255,255,255,0.2); color: #ffffff; }
+  .chk-zone-btn.all-done {
+    border-color: #16a34a;
+    color: #14532d;
+  }
+  .chk-zone-btn.all-done .z-fill {
+    background: linear-gradient(90deg, #86efac, #4ade80);
+  }
+  .chk-zone-btn.all-done.active {
+    color: #ffffff;
+    border-color: #16a34a;
+  }
+  .chk-zone-btn.all-done.active .z-fill {
+    background: linear-gradient(90deg, #16a34a, #15803d);
+  }
+  .chk-zone-btn.all-done .z-cnt { background: rgba(255,255,255,0.75); color: #14532d; font-weight: 800; }
+  .chk-zone-btn.all-done.active .z-cnt { background: rgba(255,255,255,0.22); color: #ffffff; }
+
+  .chk-blq-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 8px;
+    padding: 0.24rem 0.55rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    font-family: monospace;
+    transition: all 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .chk-blq-btn:hover { border-color: #3b82f6; background: #eff6ff; }
+  .chk-blq-btn.st-pending { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+  .chk-blq-btn.st-partial { border-color: #3b82f6; background: #eff6ff; color: #1e40af; }
+  .chk-blq-btn.st-done    { border-color: #22c55e; background: #f0fdf4; color: #166534; }
+  .chk-blq-btn.selected {
+    background: #1d4ed8 !important;
+    border-color: #1e3a8a !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
+  }
+  .chk-blq-btn .b-cnt {
+    font-size: 0.66rem;
+    opacity: 0.85;
+  }
+
+  /* Clasificación pills compactas */
+  .chk-cat-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    border-radius: 999px;
+    padding: 0.22rem 0.65rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    transition: all 0.14s ease;
+  }
+  .chk-cat-btn:hover { border-color: #0f172a; }
+  .chk-cat-btn.active { background: #0f172a; border-color: #0f172a; color: #ffffff; }
+
+  /* Nueva técnica de registro (sin verde en pendientes) */
+  .chk-row-done {
+    background-color: #ecfdf5 !important;
+  }
+  .chk-row-pending {
+    background-color: #ffffff;
+  }
+  .btn-marcar-pendiente {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1.5px solid #475569;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.3rem 0.7rem;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+  }
+  .btn-marcar-pendiente:hover {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+  }
+  .btn-aplicado-ok {
+    background: #dcfce7;
+    color: #166534;
+    border: 1.5px solid #22c55e;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.28rem 0.65rem;
+    white-space: nowrap;
+  }
+  .btn-aplicado-ok:hover {
+    background: #fee2e2;
+    color: #991b1b;
+    border-color: #ef4444;
+  }
+  .btn-aplicado-ok .lbl-undo { display: none; }
+  .btn-aplicado-ok:hover .lbl-done { display: none; }
+  .btn-aplicado-ok:hover .lbl-undo { display: inline; }
 </style>
 {% endblock %}
 
@@ -17,30 +176,31 @@
 <div class="container-fluid px-3 px-md-4 py-3">
 
   <!-- Header Bento Card -->
-  <div class="bento-card p-3 p-md-4 mb-4">
+  <div class="bento-card p-3 p-md-4 mb-3">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
       <div>
-        <div class="d-flex align-items-center gap-2 mb-1">
-          <span class="badge bg-success-subtle text-success border border-success fw-bold font-monospace">EJECUCIÓN DE CAMPO</span>
-          <span class="badge bg-light text-muted border font-monospace">PERSONAL OPERATIVO</span>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="badge bg-dark text-white font-monospace">EJECUCIÓN DE CAMPO</span>
+          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace">APORTE HÍDRICO INTEGRADO</span>
         </div>
         <h4 class="fw-bold mb-1 text-dark">
-          <i class="fa-solid fa-list-check text-success me-2"></i>Check List & Aplicaciones de Fertilización
+          <i class="fa-solid fa-list-check text-primary me-2"></i>Check List & Aplicaciones de Fertilización
         </h4>
         <p class="text-muted small mb-0">
-          Control de ejecución en campo procedente de las mesas de calibración de Trichos y Sólidos.
+          Selecciona <strong>Zona → Bloque</strong> para ver todas sus bombas y rangos de camas/edades, marcar lo aplicado y sumar el aporte hídrico de Drench.
         </p>
       </div>
 
       <div class="d-flex flex-wrap align-items-center gap-2">
-        <a href="{{ url_for('fertilizacion.index', semana=semana_activa) }}" class="btn btn-outline-primary btn-sm fw-bold shadow-xs">
-          <i class="fa-solid fa-calculator me-1"></i> Programas Trichos y Sólidos (Calibración)
+        <a href="{{ url_for('fertilizacion.index', semana=semana_activa) }}" class="btn btn-outline-primary btn-sm fw-bold">
+          <i class="fa-solid fa-calculator me-1"></i> Calibración
         </a>
-
-        <!-- Selector de Semana -->
+        <a href="{{ url_for('suelo_riego.riegos') }}" class="btn btn-outline-info btn-sm fw-bold" title="Ir al Registro de Riegos (mm)">
+          <i class="fa-solid fa-droplet me-1"></i> Registro Riegos (mm)
+        </a>
         <form method="GET" action="{{ url_for('fertilizacion.checklist') }}" class="d-flex align-items-center gap-1">
           <label class="small fw-bold text-muted mb-0"><i class="fa-solid fa-calendar me-1"></i>Sem:</label>
-          <select name="semana" onchange="this.form.submit()" class="form-select form-select-sm fw-bold border-success" style="width: auto; min-width: 105px;">
+          <select name="semana" onchange="this.form.submit()" class="form-select form-select-sm fw-bold border-primary" style="width: auto; min-width: 105px;">
             {% for s in semanas_disponibles %}
               <option value="{{ s }}" {% if s == semana_activa %}selected{% endif %}>Sem. {{ s }}</option>
             {% endfor %}
@@ -50,326 +210,213 @@
     </div>
   </div>
 
-  <!-- Pestañas Operativas del Check List -->
+  {% if items_json|length == 0 %}
+  <div class="alert alert-warning border-warning d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div>
+      <i class="fa-solid fa-triangle-exclamation me-2"></i>
+      <strong>Sin bombas asignadas para la Semana {{ semana_activa }}.</strong>
+      Solo se habilitan en el Check List las mesas/bombas ya calibradas con <strong>día asignado y guardadas</strong> en Programas Trichos y Sólidos.
+      {% if sin_asignar_count > 0 %}
+        <span class="badge bg-dark text-white ms-1">{{ sin_asignar_count }} bloques aún en borrador / sin asignar</span>
+      {% endif %}
+    </div>
+    <a href="{{ url_for('fertilizacion.index', semana=semana_activa) }}" class="btn btn-sm btn-dark fw-bold text-nowrap">
+      <i class="fa-solid fa-calculator me-1"></i> Ir a Asignar Bombas
+    </a>
+  </div>
+  {% elif sin_asignar_count > 0 %}
+  <div class="alert alert-light border d-flex justify-content-between align-items-center py-2 px-3 mb-3 small">
+    <span class="text-muted">
+      <i class="fa-solid fa-circle-info text-primary me-1"></i>
+      Mostrando solo bombas <strong>asignadas</strong>. Hay <strong>{{ sin_asignar_count }}</strong> bloques adicionales todavía en borrador/sin asignar en Calibración.
+    </span>
+    <a href="{{ url_for('fertilizacion.index', semana=semana_activa) }}" class="text-decoration-none fw-bold small">Ver en Calibración &rarr;</a>
+  </div>
+  {% endif %}
+
+  <!-- Pestañas Operativas (sin Riego Ducha ni Válvulas duplicados) -->
   <ul class="nav nav-pills gap-2 mb-3" id="checklistTabs" role="tablist">
     <li class="nav-item" role="presentation">
-      <button class="nav-link active fw-bold px-3 py-2 rounded-3 shadow-xs" id="trichos-tab" data-bs-toggle="pill" data-bs-target="#tab-trichos" type="button" role="tab">
-        <i class="fa-solid fa-shield-virus me-1.5 text-success"></i> 1. Trichos & Biológicos ({{ trichos_items|length }})
+      <button class="nav-link active fw-bold px-3 py-2 rounded-3 shadow-xs" id="ejecucion-tab" data-bs-toggle="pill" data-bs-target="#tab-ejecucion" type="button" role="tab">
+        <i class="fa-solid fa-clipboard-check me-1"></i> Check List por Zona & Bloque (<span id="tab-cnt-total">{{ items_json|length }}</span>)
       </button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link fw-bold px-3 py-2 rounded-3 shadow-xs" id="solidos-tab" data-bs-toggle="pill" data-bs-target="#tab-solidos" type="button" role="tab">
-        <i class="fa-solid fa-cubes-stacked me-1.5 text-warning"></i> 2. Moshe & Sólidos ({{ solidos_items|length }})
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link fw-bold px-3 py-2 rounded-3 shadow-xs" id="riego-tab" data-bs-toggle="pill" data-bs-target="#tab-riego" type="button" role="tab">
-        <i class="fa-solid fa-shower me-1.5 text-info"></i> 3. Riego Ducha ({{ riego_ducha_items|length }})
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link fw-bold px-3 py-2 rounded-3 shadow-xs" id="valvulas-tab" data-bs-toggle="pill" data-bs-target="#tab-valvulas" type="button" role="tab">
-        <i class="fa-solid fa-gauge-high me-1.5 text-secondary"></i> 4. Control de Válvulas ({{ valvula_items|length }})
+      <button class="nav-link fw-bold px-3 py-2 rounded-3 shadow-xs" id="aporte-tab" data-bs-toggle="pill" data-bs-target="#tab-aporte" type="button" role="tab">
+        <i class="fa-solid fa-flask-vial me-1 text-info"></i> Aporte Drench (L / m³ / mm)
       </button>
     </li>
   </ul>
 
-  <!-- Contenido de las Pestañas -->
   <div class="tab-content" id="checklistTabsContent">
 
     <!-- ============================================================== -->
-    <!-- TAB 1: CHECKLIST TRICHOS (BIOLÓGICOS & ENRAIZANTES) -->
+    <!-- TAB 1: CHECKLIST UNIFICADO CON BOTONERA ZONA -> BLOQUE -->
     <!-- ============================================================== -->
-    <div class="tab-pane fade show active" id="tab-trichos" role="tabpanel">
-      <div class="bento-card p-3 p-md-4 mb-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
-          <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="badge bg-success text-white font-monospace">CHECKLIST OPERATIVO</span>
-              <span class="badge bg-light text-dark border">Trichos & Biológicos</span>
+    <div class="tab-pane fade show active" id="tab-ejecucion" role="tabpanel">
+
+      <!-- KPI Strip en vivo -->
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+          <div class="bento-card p-2 px-3 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="text-muted text-uppercase fw-bold" style="font-size: 0.68rem;">Avance Filtro</div>
+              <div class="fs-5 fw-bold metric-tabular text-dark" id="kpi-chk-avance">0%</div>
             </div>
-            <h5 class="fw-bold mb-0">Checklist Trichos (Biológicos & Enraizantes)</h5>
-            <p class="text-muted small mb-0">Marca las camas y bombas de biológicos aplicadas. El estado se sincroniza al instante.</p>
-          </div>
-          <div class="d-flex flex-wrap gap-2">
-            <input type="text" id="filtro-busqueda-trichos" onkeyup="filtrarTablaGenerica('tabla-trichos', this.value)" placeholder="Buscar bloque, bomba..." class="form-control form-control-sm" style="max-width: 220px;">
+            <span class="badge bg-light text-dark border font-monospace" id="kpi-chk-conteo">0/0</span>
           </div>
         </div>
+        <div class="col-6 col-md-3">
+          <div class="bento-card p-2 px-3 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="text-muted text-uppercase fw-bold" style="font-size: 0.68rem;">Pendientes</div>
+              <div class="fs-5 fw-bold metric-tabular text-warning-emphasis" id="kpi-chk-pend">0</div>
+            </div>
+            <i class="fa-regular fa-clock text-warning fs-4"></i>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="bento-card p-2 px-3 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="text-muted text-uppercase fw-bold" style="font-size: 0.68rem;">Aplicado (Aporte Agua)</div>
+              <div class="fs-5 fw-bold metric-tabular text-success" id="kpi-chk-m3-ap">0.00 m³</div>
+            </div>
+            <span class="small text-muted font-monospace" id="kpi-chk-l-ap">0 L</span>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="bento-card p-2 px-3 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="text-muted text-uppercase fw-bold" style="font-size: 0.68rem;">Programado Total</div>
+              <div class="fs-5 fw-bold metric-tabular text-primary" id="kpi-chk-m3-prog">0.00 m³</div>
+            </div>
+            <span class="small text-muted font-monospace" id="kpi-chk-camas">0 std</span>
+          </div>
+        </div>
+      </div>
 
+      <!-- BOTONERA COMPACTA: ZONAS -> BLOQUES + CLASIFICACIONES -->
+      <div class="chk-slicer-box mb-3">
+        <!-- Fila 1: Zonas -->
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <div class="small fw-bold text-uppercase text-secondary" style="font-size: 0.72rem;">
+            <i class="fa-solid fa-layer-group me-1 text-primary"></i>1. Zona
+          </div>
+          <div class="d-flex flex-wrap gap-1 align-items-center">
+            <select id="filtro-bomba-sel" onchange="onFiltroBombaChange()" class="form-select form-select-sm fw-semibold" style="max-width: 240px; font-size: 0.76rem;">
+              <option value="TODAS">Todas las Bombas</option>
+            </select>
+            <select id="filtro-estado-sel" onchange="renderChecklistTable()" class="form-select form-select-sm fw-semibold" style="width: auto; font-size: 0.76rem;">
+              <option value="TODOS">Todos</option>
+              <option value="PENDIENTES">Solo Pendientes</option>
+              <option value="APLICADOS">Solo Aplicados</option>
+            </select>
+            <input type="text" id="filtro-texto-chk" oninput="renderCategoriasBotonera(); renderChecklistTable();" placeholder="Buscar bloque, bomba..." class="form-control form-control-sm" style="max-width: 170px; font-size: 0.76rem;">
+            <button type="button" onclick="limpiarFiltrosChecklist()" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.74rem;" title="Limpiar filtros">
+              <i class="fa-solid fa-broom"></i>
+            </button>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-1 mb-2" id="botonera-zonas"></div>
+
+        <!-- Fila 2: Bloques de la zona seleccionada -->
+        <div class="pt-2 border-top" id="contenedor-botonera-bloques">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <div class="small fw-bold text-uppercase text-secondary" style="font-size: 0.72rem;">
+              <i class="fa-solid fa-table-cells me-1 text-primary"></i>2. Bloques <span id="lbl-zona-activa" class="text-primary"></span>
+              <span class="text-muted fw-normal ms-1" id="lbl-blq-hint"></span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <button type="button" id="btn-multi-bloque" onclick="toggleModoMultiBloque()" class="btn btn-sm btn-outline-secondary py-0 px-2 fw-semibold d-none" style="font-size: 0.72rem;" title="Activar para seleccionar varios bloques en celular/tablet (en PC también funciona Ctrl+Clic)">
+                <i class="fa-regular fa-square me-1"></i>Selección múltiple
+              </button>
+              <button type="button" id="btn-ver-toda-zona" onclick="toggleVerTodaZona()" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold d-none" style="font-size: 0.73rem;">
+                Ver toda la zona
+              </button>
+              <button type="button" id="btn-limpiar-bloques" onclick="limpiarSeleccionBloques()" class="btn btn-xs btn-link text-decoration-none p-0 small d-none">
+                Limpiar selección
+              </button>
+              <button type="button" id="btn-marcar-bloque-todo" onclick="marcarBloqueSeleccionadoTodo()" class="btn btn-sm btn-outline-dark py-0 px-2 fw-bold d-none" style="font-size: 0.74rem;">
+                <i class="fa-regular fa-square-check me-1"></i>Marcar pendientes visibles (<span id="cnt-pend-visibles">0</span>)
+              </button>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-1" id="botonera-bloques"></div>
+        </div>
+
+        <!-- Fila 3: Clasificaciones / Apartados (solo visible cuando hay bloque o búsqueda activa) -->
+        <div class="pt-2 mt-2 border-top d-flex flex-wrap align-items-center gap-1 d-none" id="botonera-categorias"></div>
+      </div>
+
+      <!-- Estado inicial guiado (cuando aún no se selecciona bloque) -->
+      <div class="bento-card p-4 p-md-5 text-center mb-4" id="checklist-empty-prompt">
+        <div class="mb-2">
+          <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary" style="width: 56px; height: 56px;">
+            <i class="fa-solid fa-hand-pointer fs-4"></i>
+          </span>
+        </div>
+        <h5 class="fw-bold text-dark mb-1" id="empty-prompt-title">Selecciona una Zona y luego un Bloque</h5>
+        <p class="text-muted small mb-0" id="empty-prompt-sub">
+          Al tocar un bloque en la botonera se desplegarán todas sus bombas, camas y rangos de edad para marcar lo aplicado. También puedes escribir directo un bloque en el buscador.
+        </p>
+      </div>
+
+      <!-- Tabla Unificada de Aplicaciones (oculta hasta seleccionar bloque/búsqueda) -->
+      <div class="bento-card p-2 p-md-3 mb-4 d-none" id="checklist-table-card">
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" id="tabla-trichos">
+          <table class="table table-hover align-middle mb-0" id="tabla-checklist-unificada">
             <thead class="table-light">
-              <tr class="small text-uppercase text-secondary">
-                <th style="width: 50px;" class="text-center">Estado</th>
-                <th>Clasificación</th>
-                <th>Bloque</th>
-                <th>Zona</th>
+              <tr class="small text-uppercase text-secondary" style="font-size: 0.72rem;">
+                <th style="width: 95px;">Estado</th>
+                <th>Bloque / Zona</th>
+                <th>Categoría</th>
+                <th>Bomba / Fórmula</th>
                 <th>Camas</th>
                 <th>Edad</th>
-                <th>Bomba</th>
                 <th>Cultivo</th>
-                <th>Cuarto / Técnico</th>
-                <th>Acción</th>
+                <th class="text-end">Aporte Agua</th>
+                <th>Registro</th>
+                <th class="text-end" style="width: 150px;">Marcar</th>
               </tr>
             </thead>
-            <tbody>
-              {% for item in trichos_items %}
-              <tr id="row-drench-{{ item.id }}" class="{% if item.completado %}table-success-subtle opacity-75{% endif %}">
-                <td class="text-center">
-                  {% if item.completado %}
-                    <i class="fa-solid fa-circle-check text-success fs-5"></i>
-                  {% else %}
-                    <i class="fa-regular fa-circle text-secondary fs-5"></i>
-                  {% endif %}
-                </td>
-                <td>
-                  <span class="badge rounded-pill bg-success-subtle text-success fw-bold">{{ item.clasificacion }}</span>
-                </td>
-                <td class="fw-bold font-monospace">{{ item.bloque }}</td>
-                <td class="font-monospace small"><span class="badge bg-light text-dark border">{{ item.zona or 'GENERAL' }}</span></td>
-                <td class="metric-tabular font-monospace">
-                  C{{ item.cama_inicial }} - C{{ item.cama_final }} 
-                  <span class="text-muted small">({{ item.cantidad_camas }} camas)</span>
-                </td>
-                <td class="metric-tabular font-monospace">{{ item.edad }} sem</td>
-                <td class="small fw-semibold font-monospace text-truncate" style="max-width: 250px;" title="{{ item.bomba }}">
-                  {{ item.bomba }}
-                </td>
-                <td><span class="badge bg-secondary-subtle text-secondary">{{ item.cultivo }}</span></td>
-                <td class="small text-muted">
-                  {% if item.completado %}
-                    <strong>{{ item.aplicador or 'N/A' }}</strong> &bull; {{ item.tecnico or 'N/A' }}
-                  {% else %}
-                    <span class="text-warning-emphasis">Pendiente</span>
-                  {% endif %}
-                </td>
-                <td>
-                  <button type="button" onclick="toggleDrenchItem({{ item.id }}, {{ 'true' if not item.completado else 'false' }})" class="btn btn-sm {% if item.completado %}btn-outline-secondary{% else %}btn-success{% endif %} fw-semibold">
-                    {% if item.completado %}
-                      <i class="fa-solid fa-rotate-left me-1"></i> Deshacer
-                    {% else %}
-                      <i class="fa-solid fa-check me-1"></i> Completar
-                    {% endif %}
-                  </button>
-                </td>
-              </tr>
-              {% else %}
-              <tr>
-                <td colspan="10" class="text-center py-4 text-muted">
-                  No hay aplicaciones de Trichos/Biológicos registradas para la Semana {{ semana_activa }}.
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
+            <tbody id="tbody-checklist"></tbody>
           </table>
         </div>
       </div>
     </div>
 
     <!-- ============================================================== -->
-    <!-- TAB 2: CHECKLIST SÓLIDOS (MOSHE, ALCAPLANT & SULFATO) -->
+    <!-- TAB 2: RESUMEN APORTE DRENCH (L / m3 / mm) -->
     <!-- ============================================================== -->
-    <div class="tab-pane fade" id="tab-solidos" role="tabpanel">
+    <div class="tab-pane fade" id="tab-aporte" role="tabpanel">
       <div class="bento-card p-3 p-md-4 mb-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
           <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="badge bg-warning text-dark font-monospace">CHECKLIST OPERATIVO</span>
-              <span class="badge bg-light text-dark border">Sólidos & Nutrición</span>
-            </div>
-            <h5 class="fw-bold mb-0">Checklist Sólidos (Moshe, Alcaplant & Sulfato)</h5>
-            <p class="text-muted small mb-0">Marca las camas y bombas de fertilizantes sólidos aplicadas.</p>
+            <h5 class="fw-bold mb-1"><i class="fa-solid fa-droplet text-info me-2"></i>Aporte Hídrico de Drench & Fertilización — Semana {{ semana_activa }}</h5>
+            <p class="text-muted small mb-0">
+              Cálculo oficial: <strong>41.7 L/cama</strong> (1.26 mm) en Enraizantes, Trichos, Biológicos y Drench Hierro &bull;
+              <strong>30.0 L/cama</strong> (0.91 mm) en Moshe, Alcaplant y Sólidos &bull; <strong>1 cama estándar = 33 m²</strong>.
+            </p>
           </div>
-          <div class="d-flex flex-wrap gap-2">
-            <input type="text" id="filtro-busqueda-solidos" onkeyup="filtrarTablaGenerica('tabla-solidos', this.value)" placeholder="Buscar bloque, bomba..." class="form-control form-control-sm" style="max-width: 220px;">
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" id="tabla-solidos">
-            <thead class="table-light">
-              <tr class="small text-uppercase text-secondary">
-                <th style="width: 50px;" class="text-center">Estado</th>
-                <th>Clasificación</th>
-                <th>Bloque</th>
-                <th>Zona</th>
-                <th>Camas</th>
-                <th>Edad</th>
-                <th>Bomba</th>
-                <th>Cultivo</th>
-                <th>Cuarto / Técnico</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for item in solidos_items %}
-              <tr id="row-drench-{{ item.id }}" class="{% if item.completado %}table-success-subtle opacity-75{% endif %}">
-                <td class="text-center">
-                  {% if item.completado %}
-                    <i class="fa-solid fa-circle-check text-success fs-5"></i>
-                  {% else %}
-                    <i class="fa-regular fa-circle text-secondary fs-5"></i>
-                  {% endif %}
-                </td>
-                <td>
-                  <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis fw-bold">{{ item.clasificacion }}</span>
-                </td>
-                <td class="fw-bold font-monospace">{{ item.bloque }}</td>
-                <td class="font-monospace small"><span class="badge bg-light text-dark border">{{ item.zona or 'GENERAL' }}</span></td>
-                <td class="metric-tabular font-monospace">
-                  C{{ item.cama_inicial }} - C{{ item.cama_final }} 
-                  <span class="text-muted small">({{ item.cantidad_camas }} camas)</span>
-                </td>
-                <td class="metric-tabular font-monospace">{{ item.edad }} sem</td>
-                <td class="small fw-semibold font-monospace text-truncate" style="max-width: 250px;" title="{{ item.bomba }}">
-                  {{ item.bomba }}
-                </td>
-                <td><span class="badge bg-secondary-subtle text-secondary">{{ item.cultivo }}</span></td>
-                <td class="small text-muted">
-                  {% if item.completado %}
-                    <strong>{{ item.aplicador or 'N/A' }}</strong> &bull; {{ item.tecnico or 'N/A' }}
-                  {% else %}
-                    <span class="text-warning-emphasis">Pendiente</span>
-                  {% endif %}
-                </td>
-                <td>
-                  <button type="button" onclick="toggleDrenchItem({{ item.id }}, {{ 'true' if not item.completado else 'false' }})" class="btn btn-sm {% if item.completado %}btn-outline-secondary{% else %}btn-success{% endif %} fw-semibold">
-                    {% if item.completado %}
-                      <i class="fa-solid fa-rotate-left me-1"></i> Deshacer
-                    {% else %}
-                      <i class="fa-solid fa-check me-1"></i> Completar
-                    {% endif %}
-                  </button>
-                </td>
-              </tr>
-              {% else %}
-              <tr>
-                <td colspan="10" class="text-center py-4 text-muted">
-                  No hay aplicaciones de Sólidos registradas para la Semana {{ semana_activa }}.
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============================================================== -->
-    <!-- TAB 3: RIEGO DUCHA -->
-    <!-- ============================================================== -->
-    <div class="tab-pane fade" id="tab-riego" role="tabpanel">
-      <div class="bento-card p-3 p-md-4 mb-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
-          <div>
-            <h5 class="fw-bold mb-1">Registros de Riego Ducha (Rendimientos Operativos)</h5>
-            <p class="text-muted small mb-0">Seguimiento de minutos/cama y camas/hora por técnico y aplicador.</p>
-          </div>
-          <button type="button" class="btn btn-sm btn-info text-white fw-bold shadow-xs" data-bs-toggle="modal" data-bs-target="#modalRiegoDucha">
-            <i class="fa-solid fa-plus me-1"></i> Registrar Riego Ducha
-          </button>
+          <a href="{{ url_for('fertilizacion.reportes') }}" class="btn btn-sm btn-outline-primary fw-bold">
+            <i class="fa-solid fa-chart-pie me-1"></i> Ver Tablero Módulo 6
+          </a>
         </div>
 
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr class="small text-uppercase text-secondary">
-                <th>Fecha</th>
-                <th>Aplicador</th>
-                <th>Técnico</th>
-                <th>Bloque</th>
-                <th>Pases</th>
-                <th>Camas</th>
-                <th>Duración</th>
-                <th>Rendimiento</th>
-                <th class="text-end">Acción</th>
+                <th>Categoría</th>
+                <th class="text-center">Vol/Cama</th>
+                <th class="text-center">Aplicados / Total</th>
+                <th class="text-end">Camas Std Aplic.</th>
+                <th class="text-end">Litros Aplicados</th>
+                <th class="text-end">m³ Aplicados</th>
+                <th class="text-end">m³ Programados</th>
               </tr>
             </thead>
-            <tbody>
-              {% for reg in riego_ducha_items %}
-              <tr>
-                <td class="small">{{ reg.fecha.strftime('%d/%m/%Y') if reg.fecha else '' }}</td>
-                <td class="fw-bold">{{ reg.aplicador }}</td>
-                <td class="small text-muted">{{ reg.tecnico }}</td>
-                <td class="fw-bold">{{ reg.bloque }}</td>
-                <td><span class="badge bg-primary-subtle text-primary">{{ reg.pases }} pases</span></td>
-                <td class="metric-tabular">{{ reg.camas_fisicas }}</td>
-                <td class="metric-tabular">{{ reg.duracion_minutos|round(1) }} min</td>
-                <td class="metric-tabular fw-bold text-success">
-                  {{ reg.rendimiento_min_cama|round(2) }} min/cama
-                </td>
-                <td class="text-end">
-                  <button type="button" onclick="eliminarRiegoDucha({{ reg.id }})" class="btn btn-sm btn-outline-danger py-0 px-2" title="Eliminar">
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </td>
-              </tr>
-              {% else %}
-              <tr>
-                <td colspan="9" class="text-center py-4 text-muted">
-                  No hay registros de Riego Ducha para el día de hoy.
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============================================================== -->
-    <!-- TAB 4: VÁLVULAS -->
-    <!-- ============================================================== -->
-    <div class="tab-pane fade" id="tab-valvulas" role="tabpanel">
-      <div class="bento-card p-3 p-md-4 mb-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
-          <div>
-            <h5 class="fw-bold mb-1">Registros de Válvulas de Riego</h5>
-            <p class="text-muted small mb-0">Control de apertura de válvulas y tiempos por variedad y bloque.</p>
-          </div>
-          <button type="button" class="btn btn-sm btn-warning text-dark fw-bold shadow-xs" data-bs-toggle="modal" data-bs-target="#modalValvula">
-            <i class="fa-solid fa-plus me-1"></i> Registrar Válvulas
-          </button>
-        </div>
-
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr class="small text-uppercase text-secondary">
-                <th>Fecha</th>
-                <th>Aplicador</th>
-                <th>Técnico</th>
-                <th>Variedad</th>
-                <th>Válvulas</th>
-                <th>Minutos de Riego</th>
-                <th>Observaciones</th>
-                <th class="text-end">Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for val in valvula_items %}
-              <tr>
-                <td class="small">{{ val.fecha.strftime('%d/%m/%Y') if val.fecha else '' }}</td>
-                <td class="fw-bold">{{ val.aplicador }}</td>
-                <td class="small text-muted">{{ val.tecnico }}</td>
-                <td><span class="badge bg-secondary-subtle text-secondary">{{ val.variedad }}</span></td>
-                <td class="metric-tabular fw-bold">{{ val.cantidad_valvulas }} válvulas</td>
-                <td class="metric-tabular text-info fw-bold">{{ val.minutos_riego }} min</td>
-                <td class="small text-muted">{{ val.observaciones or '-' }}</td>
-                <td class="text-end">
-                  <button type="button" onclick="eliminarValvula({{ val.id }})" class="btn btn-sm btn-outline-danger py-0 px-2" title="Eliminar">
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </td>
-              </tr>
-              {% else %}
-              <tr>
-                <td colspan="8" class="text-center py-4 text-muted">
-                  No hay registros de válvulas para el día de hoy.
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
+            <tbody id="tbody-aporte-categorias"></tbody>
           </table>
         </div>
       </div>
@@ -377,134 +424,461 @@
 
   </div>
 </div>
-
-<!-- ================================================================== -->
-<!-- MODAL REGISTRO RIEGO DUCHA -->
-<!-- ================================================================== -->
-<div class="modal fade" id="modalRiegoDucha" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content bento-card border-0">
-      <div class="modal-header border-bottom">
-        <h5 class="modal-title fw-bold"><i class="fa-solid fa-shower text-info me-2"></i>Registrar Riego Ducha</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <form id="formRiegoDucha" onsubmit="guardarRiegoDucha(event)">
-        <div class="modal-body space-y-3">
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Aplicador:</label>
-            <input type="text" name="aplicador" required class="form-control form-control-sm" placeholder="Nombre del aplicador">
-          </div>
-          <div class="row g-2 mb-2">
-            <div class="col-6">
-              <label class="form-label small fw-bold">Bloque:</label>
-              <input type="text" name="bloque" required class="form-control form-control-sm" placeholder="Ej: BL 11 o 100">
-            </div>
-            <div class="col-6">
-              <label class="form-label small fw-bold">Pases:</label>
-              <select name="pases" class="form-select form-select-sm">
-                <option value="1">1 Pase</option>
-                <option value="2">2 Pases</option>
-                <option value="3">3 Pases</option>
-                <option value="4">4 Pases</option>
-                <option value="5">5 Pases</option>
-              </select>
-            </div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Técnico Responsable:</label>
-            <select name="tecnico" required class="form-select form-select-sm">
-              <option value="">Seleccione Técnico...</option>
-              {% for t in tecnicos %}
-                <option value="{{ t.nombre }}">{{ t.nombre }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="row g-2 mb-3">
-            <div class="col-6">
-              <label class="form-label small fw-bold">Camas Físicas:</label>
-              <input type="number" name="camas_fisicas" required min="1" class="form-control form-control-sm" placeholder="Ej: 30">
-            </div>
-            <div class="col-6">
-              <label class="form-label small fw-bold">Duración (Minutos):</label>
-              <input type="number" step="0.1" name="duracion_minutos" required min="0.1" class="form-control form-control-sm" placeholder="Ej: 45.5">
-            </div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Observaciones:</label>
-            <textarea name="observaciones" rows="2" class="form-control form-control-sm" placeholder="Notas adicionales..."></textarea>
-          </div>
-        </div>
-        <div class="modal-footer border-top">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-sm btn-info text-white fw-bold">Guardar Registro</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
-<!-- ================================================================== -->
-<!-- MODAL REGISTRO VÁLVULA -->
-<!-- ================================================================== -->
-<div class="modal fade" id="modalValvula" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content bento-card border-0">
-      <div class="modal-header border-bottom">
-        <h5 class="modal-title fw-bold"><i class="fa-solid fa-gauge-high text-warning me-2"></i>Registrar Apertura de Válvulas</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <form id="formValvula" onsubmit="guardarValvula(event)">
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Aplicador:</label>
-            <input type="text" name="aplicador" required class="form-control form-control-sm" placeholder="Nombre del operador">
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Técnico Responsable:</label>
-            <select name="tecnico" required class="form-select form-select-sm">
-              <option value="">Seleccione Técnico...</option>
-              {% for t in tecnicos %}
-                <option value="{{ t.nombre }}">{{ t.nombre }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Variedad:</label>
-            <select name="variedad" required class="form-select form-select-sm">
-              <option value="">Seleccione Variedad...</option>
-              {% for v in variedades %}
-                <option value="{{ v.nombre }}">{{ v.nombre }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="row g-2 mb-3">
-            <div class="col-6">
-              <label class="form-label small fw-bold">Cantidad de Válvulas:</label>
-              <input type="number" name="cantidad_valvulas" required min="1" class="form-control form-control-sm" placeholder="Ej: 4">
-            </div>
-            <div class="col-6">
-              <label class="form-label small fw-bold">Minutos de Riego:</label>
-              <input type="number" name="minutos_riego" required min="1" class="form-control form-control-sm" placeholder="Ej: 30">
-            </div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-bold">Observaciones:</label>
-            <textarea name="observaciones" rows="2" class="form-control form-control-sm" placeholder="Notas..."></textarea>
-          </div>
-        </div>
-        <div class="modal-footer border-top">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-          <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold">Guardar Válvulas</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
 {% endblock %}
 
 {% block extra_js %}
 <script>
+const ALL_ITEMS = {{ items_json | tojson }};
+const ZONAS_INIT = {{ zonas_json | tojson }};
+const CATEGORIAS_INIT = {{ categorias_json | tojson }};
+
+let selZona = null;
+let selBloques = new Set();
+let verTodaZona = false;
+let modoMultiBloque = false;
+let selCategoria = 'TODAS';
+
+function tieneSeleccionActiva() {
+  const q = (document.getElementById('filtro-texto-chk')?.value || '').trim();
+  const bmb = document.getElementById('filtro-bomba-sel')?.value || 'TODAS';
+  return (selBloques.size > 0) || (Boolean(selZona) && verTodaZona) || (q.length > 0) || (bmb !== 'TODAS');
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function getFilteredItems(ignoreBlockSelection = false, ignoreBomba = false) {
+  const q = (document.getElementById('filtro-texto-chk')?.value || '').trim().toUpperCase();
+  const est = document.getElementById('filtro-estado-sel')?.value || 'TODOS';
+  const bmb = document.getElementById('filtro-bomba-sel')?.value || 'TODAS';
+
+  return ALL_ITEMS.filter(it => {
+    if (selZona && it.zona !== selZona) return false;
+    if (!ignoreBlockSelection && selBloques.size > 0 && !selBloques.has(it.bloque)) return false;
+    if (selCategoria !== 'TODAS') {
+      if (selCategoria === 'GRUPO_DRENCH') {
+        if (!it.es_drench_liquido) return false;
+      } else if (selCategoria === 'GRUPO_SOLIDOS') {
+        if (it.es_drench_liquido || it.categoria_key === 'PRESIEMBRA') return false;
+      } else if (it.categoria_key !== selCategoria) {
+        return false;
+      }
+    }
+    if (!ignoreBomba && bmb !== 'TODAS' && it.bomba !== bmb) return false;
+    if (est === 'PENDIENTES' && it.completado) return false;
+    if (est === 'APLICADOS' && !it.completado) return false;
+    if (q) {
+      const hay = `${it.bloque} ${it.zona} ${it.bomba} ${it.clasificacion} ${it.categoria_label} ${it.cultivo} ${it.segmento_edades}`.toUpperCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderZonasBotonera() {
+  const cont = document.getElementById('botonera-zonas');
+  if (!cont) return;
+
+  // Recalcular conteos vivos por zona (aplicaciones y bloques completos) desde ALL_ITEMS
+  const zMap = {};
+  ALL_ITEMS.forEach(it => {
+    if (!zMap[it.zona]) zMap[it.zona] = { total: 0, done: 0, bloques: {} };
+    zMap[it.zona].total += 1;
+    if (it.completado) zMap[it.zona].done += 1;
+    if (!zMap[it.zona].bloques[it.bloque]) zMap[it.zona].bloques[it.bloque] = { t: 0, d: 0 };
+    zMap[it.zona].bloques[it.bloque].t += 1;
+    if (it.completado) zMap[it.zona].bloques[it.bloque].d += 1;
+  });
+
+  let html = '';
+  ZONAS_INIT.forEach(z => {
+    const st = zMap[z.zona] || { total: 0, done: 0, bloques: {} };
+    const pctExact = st.total > 0 ? (st.done / st.total) * 100 : 0;
+    const pctWidth = pctExact.toFixed(1);
+    const pctLbl = Math.round(pctExact);
+    const allDone = st.total > 0 && st.done === st.total;
+    const blqArr = Object.values(st.bloques || {});
+    const blqDone = blqArr.filter(b => b.t > 0 && b.d === b.t).length;
+    const fillCls = st.done === 0 ? 'is-zero' : (allDone ? 'is-full' : '');
+    html += `<button type="button" class="chk-zone-btn ${selZona === z.zona ? 'active' : ''} ${allDone ? 'all-done' : ''}" onclick="seleccionarZona('${escapeHtml(z.zona)}')" title="${escapeHtml(z.zona)}: ${st.done}/${st.total} aplicaciones (${pctWidth}%) · ${blqDone}/${blqArr.length} bloques completos">
+      <span class="z-fill ${fillCls}" style="width: ${pctWidth}%;"></span>
+      <span class="z-lbl">${allDone ? '<i class="fa-solid fa-check me-1"></i>' : ''}${escapeHtml(z.zona)}</span>
+      <span class="z-cnt">${st.done}/${st.total} &middot; ${pctLbl}%</span>
+    </button>`;
+  });
+  cont.innerHTML = html;
+}
+
+function renderBloquesBotonera() {
+  const cont = document.getElementById('botonera-bloques');
+  const lblZ = document.getElementById('lbl-zona-activa');
+  const lblHint = document.getElementById('lbl-blq-hint');
+  const btnClr = document.getElementById('btn-limpiar-bloques');
+  const btnToda = document.getElementById('btn-ver-toda-zona');
+  const btnMulti = document.getElementById('btn-multi-bloque');
+  if (!cont) return;
+
+  if (!selZona) {
+    lblZ.textContent = '';
+    if (lblHint) lblHint.textContent = '';
+    if (btnClr) btnClr.classList.add('d-none');
+    if (btnToda) btnToda.classList.add('d-none');
+    if (btnMulti) btnMulti.classList.add('d-none');
+    cont.innerHTML = `<div class="text-muted small py-1"><i class="fa-solid fa-arrow-up me-1 text-primary"></i>Selecciona una <strong>Zona</strong> arriba para desplegar sus bloques.</div>`;
+    return;
+  }
+
+  lblZ.textContent = `(${selZona})`;
+  if (lblHint) {
+    lblHint.textContent = modoMultiBloque
+      ? '(modo múltiple activo: toca varios bloques)'
+      : '(toca un bloque; Ctrl+Clic o "Selección múltiple" para varios)';
+  }
+  if (btnClr) btnClr.classList.toggle('d-none', selBloques.size === 0 && !verTodaZona);
+  if (btnMulti) {
+    btnMulti.classList.remove('d-none');
+    btnMulti.classList.toggle('btn-dark', modoMultiBloque);
+    btnMulti.classList.toggle('btn-outline-secondary', !modoMultiBloque);
+    btnMulti.innerHTML = modoMultiBloque
+      ? '<i class="fa-solid fa-square-check me-1 text-warning"></i>Múltiple ON'
+      : '<i class="fa-regular fa-square me-1"></i>Selección múltiple';
+  }
+  if (btnToda) {
+    btnToda.classList.remove('d-none');
+    btnToda.classList.toggle('btn-primary', verTodaZona);
+    btnToda.classList.toggle('btn-outline-primary', !verTodaZona);
+    btnToda.textContent = verTodaZona ? 'Ocultar vista de toda la zona' : 'Ver toda la zona';
+  }
+
+  const itemsBase = ALL_ITEMS.filter(it => it.zona === selZona);
+  const bMap = {};
+  itemsBase.forEach(it => {
+    if (!bMap[it.bloque]) bMap[it.bloque] = { bloque: it.bloque, total: 0, done: 0 };
+    bMap[it.bloque].total += 1;
+    if (it.completado) bMap[it.bloque].done += 1;
+  });
+
+  const keys = Object.keys(bMap).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  if (!keys.length) {
+    cont.innerHTML = `<span class="text-muted small">Sin bloques programados en esta zona.</span>`;
+    return;
+  }
+
+  cont.innerHTML = keys.map(bk => {
+    const info = bMap[bk];
+    const isSel = selBloques.has(bk);
+    const stClass = info.done === info.total ? 'st-done' : (info.done > 0 ? 'st-partial' : 'st-pending');
+    return `<button type="button" class="chk-blq-btn ${stClass} ${isSel ? 'selected' : ''}" onclick="toggleBloque('${escapeHtml(bk)}', event)" title="Bloque ${escapeHtml(bk)}: ${info.done} de ${info.total} aplicaciones completadas">
+      ${escapeHtml(bk)} <span class="b-cnt">${info.done}/${info.total}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderCategoriasBotonera() {
+  const cont = document.getElementById('botonera-categorias');
+  if (!cont) return;
+
+  const activo = tieneSeleccionActiva();
+  cont.classList.toggle('d-none', !activo);
+  if (!activo) return;
+
+  const baseSinCat = ALL_ITEMS.filter(it => {
+    if (selZona && it.zona !== selZona) return false;
+    if (selBloques.size > 0 && !selBloques.has(it.bloque)) return false;
+    return true;
+  });
+
+  const cMap = {};
+  baseSinCat.forEach(it => {
+    cMap[it.categoria_key] = (cMap[it.categoria_key] || 0) + 1;
+  });
+
+  const cleanCatLabel = {
+    'ENRAIZANTES': 'Enraizantes',
+    'TRICHOS': 'Trichos',
+    'BIOLOGICOS': 'Biológicos',
+    'DRENCH_HIERRO': 'Drench / Hierro',
+    'DRENCH_OTROS': 'Otros Drench',
+    'MOSHE': 'Moshe',
+    'ALCAPLANT': 'Alcaplant',
+    'SOLIDOS': 'Sólidos',
+    'PRESIEMBRA': 'Presiembra',
+  };
+
+  let html = `<span class="small fw-bold text-uppercase text-secondary me-1" style="font-size: 0.7rem;">3. Clasificación:</span>`;
+  html += `<button type="button" class="chk-cat-btn ${selCategoria === 'TODAS' ? 'active' : ''}" onclick="seleccionarCategoria('TODAS')">Todas (${baseSinCat.length})</button>`;
+  CATEGORIAS_INIT.forEach(cat => {
+    const cnt = cMap[cat.key] || 0;
+    if (cnt === 0 && selCategoria !== cat.key) return;
+    const lbl = cleanCatLabel[cat.key] || cat.label;
+    html += `<button type="button" class="chk-cat-btn ${selCategoria === cat.key ? 'active' : ''}" onclick="seleccionarCategoria('${cat.key}')">${escapeHtml(lbl)} (${cnt})</button>`;
+  });
+  cont.innerHTML = html;
+}
+
+function populateBombaSelect() {
+  const sel = document.getElementById('filtro-bomba-sel');
+  if (!sel) return;
+  const prevVal = sel.value || 'TODAS';
+  const items = getFilteredItems(false, true);
+  const bombas = Array.from(new Set(items.map(x => x.bomba))).sort();
+  sel.innerHTML = `<option value="TODAS">Todas las Bombas (${bombas.length})</option>` +
+    bombas.map(b => `<option value="${escapeHtml(b)}" ${b === prevVal ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('');
+}
+
+function renderChecklistTable() {
+  const activo = tieneSeleccionActiva();
+  const promptEl = document.getElementById('checklist-empty-prompt');
+  const tableCard = document.getElementById('checklist-table-card');
+  const promptTitle = document.getElementById('empty-prompt-title');
+  const promptSub = document.getElementById('empty-prompt-sub');
+  const tbody = document.getElementById('tbody-checklist');
+  if (!tbody) return;
+
+  const rows = activo ? getFilteredItems() : (selZona ? ALL_ITEMS.filter(x => x.zona === selZona) : ALL_ITEMS);
+
+  // Actualizar KPIs (semana global, zona o bloques seleccionados)
+  const tot = rows.length;
+  const done = rows.filter(x => x.completado).length;
+  const pend = tot - done;
+  const pct = tot > 0 ? ((done / tot) * 100).toFixed(1) : '0.0';
+  const lAp = rows.filter(x => x.completado).reduce((a, b) => a + (b.litros || 0), 0);
+  const lProg = rows.reduce((a, b) => a + (b.litros || 0), 0);
+  const stdProg = rows.reduce((a, b) => a + (b.cama_estandar || 0), 0);
+
+  document.getElementById('kpi-chk-avance').textContent = `${pct}%`;
+  document.getElementById('kpi-chk-conteo').textContent = `${done}/${tot}`;
+  document.getElementById('kpi-chk-pend').textContent = pend;
+  document.getElementById('kpi-chk-m3-ap').textContent = `${(lAp / 1000).toFixed(2)} m³`;
+  document.getElementById('kpi-chk-l-ap').textContent = `${Math.round(lAp).toLocaleString()} L`;
+  document.getElementById('kpi-chk-m3-prog').textContent = `${(lProg / 1000).toFixed(2)} m³`;
+  document.getElementById('kpi-chk-camas').textContent = `${stdProg.toFixed(1)} std`;
+
+  const btnBatch = document.getElementById('btn-marcar-bloque-todo');
+  const cntPendEl = document.getElementById('cnt-pend-visibles');
+  if (btnBatch && cntPendEl) {
+    cntPendEl.textContent = pend;
+    btnBatch.classList.toggle('d-none', !(activo && pend > 0));
+  }
+
+  if (!activo) {
+    if (promptEl) promptEl.classList.remove('d-none');
+    if (tableCard) tableCard.classList.add('d-none');
+    if (promptTitle && promptSub) {
+      if (!selZona) {
+        promptTitle.textContent = 'Selecciona una Zona y luego un Bloque';
+        promptSub.textContent = 'Al tocar un bloque en la botonera se desplegarán todas sus bombas, camas y rangos de edad para marcar lo aplicado. También puedes escribir un bloque en el buscador.';
+      } else {
+        promptTitle.textContent = `Zona ${selZona} lista — Selecciona el Bloque a registrar`;
+        promptSub.textContent = `Toca uno o varios bloques de ${selZona} arriba para desplegar su Check List de bombas (${tot} aplicaciones en esta zona).`;
+      }
+    }
+    return;
+  }
+
+  if (promptEl) promptEl.classList.add('d-none');
+  if (tableCard) tableCard.classList.remove('d-none');
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="text-center py-4 text-muted">No hay aplicaciones para los filtros seleccionados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(it => {
+    const badgeEstado = it.completado
+      ? `<span class="badge bg-success text-white fw-bold"><i class="fa-solid fa-check me-1"></i>APLICADO</span>`
+      : `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold"><i class="fa-regular fa-clock me-1"></i>PENDIENTE</span>`;
+
+    const badgeCat = it.es_drench_liquido
+      ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">${escapeHtml(it.categoria_label)}</span>`
+      : `<span class="badge bg-secondary-subtle text-dark border">${escapeHtml(it.categoria_label)}</span>`;
+
+    const aporteTxt = it.litros > 0
+      ? `<div class="fw-bold metric-tabular text-primary">${Math.round(it.litros).toLocaleString()} L</div><div class="text-muted" style="font-size:0.7rem;">${it.lamina_camas_mm.toFixed(2)} mm/cama</div>`
+      : `<span class="text-muted small">Seco (0 L)</span>`;
+
+    const regTxt = it.completado
+      ? `<div class="small fw-semibold text-success-emphasis">${escapeHtml(it.aplicador || 'Sistema')}</div><div class="text-muted" style="font-size:0.7rem;">${escapeHtml(it.fecha_completado)}</div>`
+      : `<span class="text-muted small">${escapeHtml(it.dia_aplicacion)}</span>`;
+
+    const actionBtn = it.completado
+      ? `<button type="button" onclick="toggleDrenchItem(${it.id}, false)" class="btn-aplicado-ok">
+           <span class="lbl-done"><i class="fa-solid fa-circle-check me-1"></i>Aplicado</span>
+           <span class="lbl-undo"><i class="fa-solid fa-rotate-left me-1"></i>Deshacer</span>
+         </button>`
+      : `<button type="button" onclick="toggleDrenchItem(${it.id}, true)" class="btn-marcar-pendiente">
+           <i class="fa-regular fa-square me-1"></i>Marcar aplicado
+         </button>`;
+
+    return `
+      <tr id="row-drench-${it.id}" class="${it.completado ? 'chk-row-done' : 'chk-row-pending'}">
+        <td>${badgeEstado}</td>
+        <td>
+          <div class="fw-bold font-monospace text-dark fs-6">${escapeHtml(it.bloque)}</div>
+          <span class="badge bg-light text-secondary border" style="font-size:0.68rem;">${escapeHtml(it.zona)}</span>
+        </td>
+        <td>${badgeCat}</td>
+        <td class="small fw-semibold font-monospace" style="max-width: 240px;" title="${escapeHtml(it.bomba)}">
+          ${escapeHtml(it.bomba)}
+          <div class="text-muted fw-normal" style="font-size:0.7rem;">${escapeHtml(it.actividad)}</div>
+        </td>
+        <td class="metric-tabular font-monospace text-nowrap">
+          <strong>C${it.cama_inicial} - C${it.cama_final}</strong>
+          <div class="text-muted" style="font-size:0.7rem;">${it.cantidad_camas} fis &bull; ${it.cama_estandar} std</div>
+        </td>
+        <td class="metric-tabular font-monospace text-nowrap">
+          <span class="badge bg-light text-dark border">${escapeHtml(it.segmento_edades)}</span>
+        </td>
+        <td><span class="badge bg-secondary-subtle text-secondary">${escapeHtml(it.cultivo)}</span></td>
+        <td class="text-end">${aporteTxt}</td>
+        <td>${regTxt}</td>
+        <td class="text-end">${actionBtn}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderAporteCategoriasTab() {
+  const tbody = document.getElementById('tbody-aporte-categorias');
+  if (!tbody) return;
+
+  const map = {};
+  ALL_ITEMS.forEach(it => {
+    if (!map[it.categoria_key]) {
+      map[it.categoria_key] = {
+        key: it.categoria_key, label: it.categoria_label, vol: it.vol_cama_l,
+        es_liq: it.es_drench_liquido, tot: 0, done: 0, stdAp: 0, lAp: 0, lProg: 0
+      };
+    }
+    const c = map[it.categoria_key];
+    c.tot += 1;
+    c.lProg += (it.litros || 0);
+    if (it.completado) {
+      c.done += 1;
+      c.stdAp += (it.cama_estandar || 0);
+      c.lAp += (it.litros || 0);
+    }
+  });
+
+  const orden = ['ENRAIZANTES','TRICHOS','BIOLOGICOS','DRENCH_HIERRO','DRENCH_OTROS','MOSHE','ALCAPLANT','SOLIDOS','PRESIEMBRA'];
+  const list = orden.filter(k => map[k]).map(k => map[k]);
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Sin datos de aporte en esta semana.</td></tr>`;
+    return;
+  }
+
+  let totLAp = 0, totLProg = 0, totStdAp = 0, totDone = 0, totAll = 0;
+  let html = list.map(c => {
+    totLAp += c.lAp; totLProg += c.lProg; totStdAp += c.stdAp; totDone += c.done; totAll += c.tot;
+    return `
+      <tr>
+        <td class="fw-bold">${escapeHtml(c.label)} ${c.es_liq ? '<span class="badge bg-info-subtle text-info-emphasis ms-1">Drench</span>' : ''}</td>
+        <td class="text-center font-monospace">${c.vol > 0 ? c.vol + ' L' : 'Seco'}</td>
+        <td class="text-center font-monospace">${c.done} / ${c.tot}</td>
+        <td class="text-end metric-tabular">${c.stdAp.toFixed(1)}</td>
+        <td class="text-end metric-tabular fw-bold text-success">${Math.round(c.lAp).toLocaleString()} L</td>
+        <td class="text-end metric-tabular fw-bold text-primary">${(c.lAp / 1000).toFixed(2)} m³</td>
+        <td class="text-end metric-tabular text-muted">${(c.lProg / 1000).toFixed(2)} m³</td>
+      </tr>
+    `;
+  }).join('');
+
+  html += `
+    <tr class="table-light fw-bold">
+      <td>TOTAL SEMANA {{ semana_activa }}</td>
+      <td class="text-center">—</td>
+      <td class="text-center font-monospace">${totDone} / ${totAll}</td>
+      <td class="text-end metric-tabular">${totStdAp.toFixed(1)}</td>
+      <td class="text-end metric-tabular text-success">${Math.round(totLAp).toLocaleString()} L</td>
+      <td class="text-end metric-tabular text-primary">${(totLAp / 1000).toFixed(2)} m³</td>
+      <td class="text-end metric-tabular">${(totLProg / 1000).toFixed(2)} m³</td>
+    </tr>
+  `;
+  tbody.innerHTML = html;
+}
+
+function seleccionarZona(z) {
+  selZona = (selZona === z) ? null : z;
+  selBloques.clear();
+  verTodaZona = false;
+  selCategoria = 'TODAS';
+  refreshAllChecklistUI();
+}
+
+function toggleModoMultiBloque() {
+  modoMultiBloque = !modoMultiBloque;
+  if (!modoMultiBloque && selBloques.size > 1) {
+    // Al volver a selección única, conservar solo el último bloque seleccionado
+    const arr = Array.from(selBloques);
+    selBloques = new Set([arr[arr.length - 1]]);
+  }
+  refreshAllChecklistUI();
+}
+
+function toggleBloque(b, ev) {
+  verTodaZona = false;
+  const esMulti = modoMultiBloque || Boolean(ev && (ev.ctrlKey || ev.metaKey));
+  if (esMulti) {
+    if (selBloques.has(b)) selBloques.delete(b);
+    else selBloques.add(b);
+  } else {
+    // Selección única: si ya era el único seleccionado se desmarca, si no reemplaza la selección
+    if (selBloques.size === 1 && selBloques.has(b)) {
+      selBloques.clear();
+    } else {
+      selBloques = new Set([b]);
+    }
+  }
+  refreshAllChecklistUI();
+}
+
+function toggleVerTodaZona() {
+  if (!selZona) return;
+  verTodaZona = !verTodaZona;
+  if (verTodaZona) selBloques.clear();
+  refreshAllChecklistUI();
+}
+
+function limpiarSeleccionBloques() {
+  selBloques.clear();
+  verTodaZona = false;
+  refreshAllChecklistUI();
+}
+
+function seleccionarCategoria(c) {
+  selCategoria = c;
+  refreshAllChecklistUI();
+}
+
+function onFiltroBombaChange() {
+  renderCategoriasBotonera();
+  renderChecklistTable();
+}
+
+function limpiarFiltrosChecklist() {
+  selZona = null;
+  selBloques.clear();
+  verTodaZona = false;
+  selCategoria = 'TODAS';
+  const selB = document.getElementById('filtro-bomba-sel');
+  if (selB) selB.value = 'TODAS';
+  const selE = document.getElementById('filtro-estado-sel');
+  if (selE) selE.value = 'TODOS';
+  const inp = document.getElementById('filtro-texto-chk');
+  if (inp) inp.value = '';
+  refreshAllChecklistUI();
+}
+
+function refreshAllChecklistUI() {
+  renderZonasBotonera();
+  renderBloquesBotonera();
+  renderCategoriasBotonera();
+  populateBombaSelect();
+  renderChecklistTable();
+  renderAporteCategoriasTab();
+}
+
 async function toggleDrenchItem(itemId, nuevoEstado) {
   try {
     const res = await fetch("{{ url_for('fertilizacion.api_drench_toggle') }}", {
@@ -514,20 +888,13 @@ async function toggleDrenchItem(itemId, nuevoEstado) {
     });
     const data = await res.json();
     if (data.success) {
-      const row = document.getElementById(`row-drench-${itemId}`);
-      if (row) {
-        if (data.item.completado) {
-          row.classList.add('table-success-subtle', 'opacity-75');
-          row.cells[0].innerHTML = '<i class="fa-solid fa-circle-check text-success fs-5"></i>';
-          row.cells[8].innerHTML = `<strong>${data.item.aplicador || 'N/A'}</strong> &bull; ${data.item.tecnico || 'N/A'}`;
-          row.cells[9].innerHTML = `<button type="button" onclick="toggleDrenchItem(${itemId}, false)" class="btn btn-sm btn-outline-secondary fw-semibold"><i class="fa-solid fa-rotate-left me-1"></i> Deshacer</button>`;
-        } else {
-          row.classList.remove('table-success-subtle', 'opacity-75');
-          row.cells[0].innerHTML = '<i class="fa-regular fa-circle text-secondary fs-5"></i>';
-          row.cells[8].innerHTML = '<span class="text-warning-emphasis">Pendiente</span>';
-          row.cells[9].innerHTML = `<button type="button" onclick="toggleDrenchItem(${itemId}, true)" class="btn btn-sm btn-success fw-semibold"><i class="fa-solid fa-check me-1"></i> Completar</button>`;
-        }
+      const target = ALL_ITEMS.find(x => x.id === itemId);
+      if (target) {
+        target.completado = Boolean(data.item.completado);
+        target.aplicador = data.item.aplicador || '';
+        target.fecha_completado = data.item.fecha_completado || '';
       }
+      refreshAllChecklistUI();
     } else {
       alert("Error: " + data.message);
     }
@@ -536,92 +903,39 @@ async function toggleDrenchItem(itemId, nuevoEstado) {
   }
 }
 
-async function guardarRiegoDucha(e) {
-  e.preventDefault();
-  const form = document.getElementById('formRiegoDucha');
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
+async function marcarBloqueSeleccionadoTodo() {
+  const pendientes = getFilteredItems().filter(x => !x.completado);
+  if (!pendientes.length) return;
+  if (!confirm(`¿Marcar como APLICADAS las ${pendientes.length} bombas pendientes visibles?`)) return;
 
   try {
-    const res = await fetch("{{ url_for('fertilizacion.api_riego_ducha') }}", {
+    const res = await fetch("{{ url_for('fertilizacion.api_drench_toggle_batch') }}", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ ids: pendientes.map(x => x.id), completado: true })
     });
     const data = await res.json();
     if (data.success) {
-      const modalEl = document.getElementById('modalRiegoDucha');
-      const modal = bootstrap.Modal.getInstance(modalEl);
-      if (modal) modal.hide();
-      form.reset();
-      location.reload();
+      const byId = new Map((data.items || []).map(x => [x.id, x]));
+      ALL_ITEMS.forEach(it => {
+        const upd = byId.get(it.id);
+        if (upd) {
+          it.completado = Boolean(upd.completado);
+          it.aplicador = upd.aplicador || '';
+          it.fecha_completado = upd.fecha_completado || '';
+        }
+      });
+      refreshAllChecklistUI();
     } else {
-      alert("Error al guardar: " + data.message);
+      alert("Error: " + data.message);
     }
-  } catch (err) {
-    alert("Error al guardar: " + err);
-  }
-}
-
-async function eliminarRiegoDucha(id) {
-  if (!confirm("¿Está seguro de eliminar este registro de riego ducha?")) return;
-  try {
-    const res = await fetch(`/fertilizacion/api/riego-ducha/${id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (data.success) location.reload();
-    else alert("Error: " + data.message);
   } catch (err) {
     alert("Error de conexión: " + err);
   }
 }
 
-async function guardarValvula(e) {
-  e.preventDefault();
-  const form = document.getElementById('formValvula');
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
-
-  try {
-    const res = await fetch("{{ url_for('fertilizacion.api_valvulas') }}", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (data.success) {
-      const modalEl = document.getElementById('modalValvula');
-      const modal = bootstrap.Modal.getInstance(modalEl);
-      if (modal) modal.hide();
-      form.reset();
-      location.reload();
-    } else {
-      alert("Error al guardar: " + data.message);
-    }
-  } catch (err) {
-    alert("Error al guardar: " + err);
-  }
-}
-
-async function eliminarValvula(id) {
-  if (!confirm("¿Está seguro de eliminar este registro de válvula?")) return;
-  try {
-    const res = await fetch(`/fertilizacion/api/valvula/${id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (data.success) location.reload();
-    else alert("Error: " + data.message);
-  } catch (err) {
-    alert("Error de conexión: " + err);
-  }
-}
-
-function filtrarTablaGenerica(tableId, query) {
-  const q = query.trim().toUpperCase();
-  const rows = document.querySelectorAll(`#${tableId} tbody tr`);
-  rows.forEach(r => {
-    if (r.cells.length <= 1) return;
-    const txt = r.textContent.toUpperCase();
-    r.style.display = txt.includes(q) ? '' : 'none';
-  });
-}
+document.addEventListener('DOMContentLoaded', () => {
+  refreshAllChecklistUI();
+});
 </script>
 {% endblock %}

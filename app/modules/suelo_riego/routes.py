@@ -195,8 +195,21 @@ def api_catalogo():
         for r in db.session.query(SueloLecturaTensiometro.semana).distinct().all()
         if r[0]
     ]
-    semanas = sorted(set(sems_cond + sems_tens + [semana_actual]), reverse=True)
-    semanas_tens = sorted(set(sems_tens + [semana_actual]), reverse=True)
+    sems_drench = []
+    try:
+        rows_sd = db.session.execute(
+            text("SELECT DISTINCT semana FROM drench_items WHERE completado = TRUE AND semana IS NOT NULL")
+        ).fetchall()
+        for r in rows_sd:
+            raw_s = str(r[0] or '').strip().replace('-', '').replace('_', '')
+            if len(raw_s) == 6 and raw_s.isdigit():
+                sems_drench.append(raw_s[2:])
+            elif len(raw_s) == 4 and raw_s.isdigit():
+                sems_drench.append(raw_s)
+    except Exception:
+        pass
+    semanas = sorted(set(sems_cond + sems_tens + sems_drench + [semana_actual]), reverse=True)
+    semanas_tens = sorted(set(sems_tens + sems_drench + [semana_actual]), reverse=True)
 
     import re as _re
 
@@ -1531,8 +1544,9 @@ def api_dashboard():
                 ll_u = round(float(lluvia_vals[-1] or 0.0), 2)
                 got_u = round(float(riego_series['riego_goteo_mm'][-1] or 0.0), 2)
                 cam_u = round(float(riego_series['riego_caminos_mm'][-1] or 0.0), 2)
+                dr_u = round(float(riego_series['riego_drench_mm'][-1] or 0.0), 2)
                 eto_u = round(float(riego_series['eto_mm'][-1] or 0.0), 2)
-                ap_u = round(ll_u + got_u + cam_u, 2)
+                ap_u = round(ll_u + got_u + cam_u + dr_u, 2)
                 bal_u = round(ap_u - eto_u, 2)
                 pct_u = round((ap_u / eto_u) * 100.0, 1) if eto_u > 0 else (100.0 if ap_u > 0 else 0.0)
                 ultimo_dia_bal = {
@@ -1542,7 +1556,8 @@ def api_dashboard():
                     'lluvia_mm': ll_u,
                     'goteros_mm': got_u,
                     'caminos_mm': cam_u,
-                    'riego_mm': round(got_u + cam_u, 2),
+                    'drench_mm': dr_u,
+                    'riego_mm': round(got_u + cam_u + dr_u, 2),
                     'aporte_total_mm': ap_u,
                     'eto_mm': eto_u,
                     'balance_mm': bal_u,
@@ -1560,8 +1575,9 @@ def api_dashboard():
                 ll_u = round(float(lluvia_vals[-1] or 0.0), 2)
                 got_u = round(float(riego_series['riego_goteo_mm'][-1] or 0.0), 2)
                 cam_u = round(float(riego_series['riego_caminos_mm'][-1] or 0.0), 2)
+                dr_u = round(float(riego_series['riego_drench_mm'][-1] or 0.0), 2)
                 eto_u = round(float(riego_series['eto_mm'][-1] or 0.0), 2)
-                ap_u = round(ll_u + got_u + cam_u, 2)
+                ap_u = round(ll_u + got_u + cam_u + dr_u, 2)
                 bal_u = round(ap_u - eto_u, 2)
                 pct_u = round((ap_u / eto_u) * 100.0, 1) if eto_u > 0 else (100.0 if ap_u > 0 else 0.0)
                 ultimo_dia_bal = {
@@ -1572,7 +1588,8 @@ def api_dashboard():
                     'lluvia_mm': ll_u,
                     'goteros_mm': got_u,
                     'caminos_mm': cam_u,
-                    'riego_mm': round(got_u + cam_u, 2),
+                    'drench_mm': dr_u,
+                    'riego_mm': round(got_u + cam_u + dr_u, 2),
                     'aporte_total_mm': ap_u,
                     'eto_mm': eto_u,
                     'balance_mm': bal_u,
@@ -1619,6 +1636,7 @@ def api_dashboard():
                 'lluvia_fuente': lluvia_fuente,
                 'riego_goteo_total_mm': riego_series['goteo_total_mm'],
                 'riego_caminos_total_mm': riego_series['caminos_total_mm'],
+                'riego_drench_total_mm': riego_series['drench_total_mm'],
                 'riego_total_mm': riego_series['riego_total_periodo_mm'],
                 'eto_total_mm': riego_series['eto_total_mm'],
                 'ce_promedio': round(sum(ce_all) / len(ce_all), 2) if ce_all else None,
@@ -1633,6 +1651,7 @@ def api_dashboard():
                 'lluvia_fuente': lluvia_fuente,
                 'riego_goteo_mm': riego_series['riego_goteo_mm'],
                 'riego_caminos_mm': riego_series['riego_caminos_mm'],
+                'riego_drench_mm': riego_series['riego_drench_mm'],
                 'riego_total_mm': riego_series['riego_total_mm'],
                 'eto_mm': riego_series['eto_mm'],
                 'conductividad_ce': ce_serie,

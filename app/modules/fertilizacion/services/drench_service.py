@@ -244,3 +244,151 @@ def obtener_bloques_disponibles(fecha=None, semana=None, clasificacion=None, bom
         query = query.filter(DrenchItem.bomba == bomba)
     rows = query.order_by(DrenchItem.bloque).all()
     return [r[0] for r in rows if r[0]]
+
+
+# ==============================================================================
+# CÁLCULO UNIFICADO DE APORTE HÍDRICO DRENCH / TRICHOS / BIOLÓGICOS / SÓLIDOS
+# ==============================================================================
+AREA_CAMA_ESTANDAR_M2 = 33.0
+VOL_CAMA_DRENCH_L = 41.7      # Trichos, Biológicos, Enraizantes, Drench Hierro
+VOL_CAMA_SOLIDOS_L = 30.0     # Moshe, Alcaplant, Sulfatos / Sólidos Edáficos
+
+
+def obtener_mapa_bloques_dim():
+    """
+    Retorna diccionario normalizado {codigo_bloque/blq: {zona, tecnico, camas_std}}
+    sumando correctamente las camas estándar activas desde `dim_camas` (evitando que
+    sufijos 75B..75F en 0 sobreescriban el bloque físico 75).
+    """
+    from sqlalchemy import text
+    mapa = {}
+    try:
+        # 1. Sumar camas estándar activas reales por codigo_bloque y por blq desde dim_camas
+        std_by_cod = {}
+        std_by_blq = {}
+        rows_c = db.session.execute(text("""
+            SELECT UPPER(TRIM(b.codigo_bloque)) AS cod,
+                   UPPER(TRIM(COALESCE(b.blq, b.codigo_bloque))) AS blq,
+                   COALESCE(SUM(c.cama_estandar), 0.0)::float AS camas_std
+            FROM dim_bloques b
+            LEFT JOIN dim_camas c
+              ON c.codigo_bloque = b.codigo_bloque AND c.activa = TRUE
+            GROUP BY UPPER(TRIM(b.codigo_bloque)), UPPER(TRIM(COALESCE(b.blq, b.codigo_bloque)))
+        """)).fetchall()
+        for r in rows_c:
+            cod = r[0] or ''
+            blq = r[1] or cod
+            val = float(r[2] or 0.0)
+            if cod:
+                std_by_cod[cod] = std_by_cod.get(cod, 0.0) + val
+            if blq:
+                std_by_blq[blq] = std_by_blq.get(blq, 0.0) + val
+
+        # 2. Cargar metadatos de zona y técnico desde dim_bloques
+        rows = db.session.execute(text("""
+            SELECT UPPER(TRIM(codigo_bloque)) AS cod,
+                   UPPER(TRIM(COALESCE(blq, codigo_bloque))) AS blq,
+                   zona,
+                   tecnico_de_riego,
+                   COALESCE(total_camas_estandar, 0.0)::float AS fallback_std
+            FROM dim_bloques
+        """)).fetchall()
+        for r in rows:
+            cod = r[0] or ''
+            blq = r[1] or cod
+            zona = str(r[2] or 'ZONA GENERAL').strip()
+            tec_raw = str(r[3] or 'C1').strip().upper()
+            m = re.search(r'([1-5])', tec_raw)
+            tec = f"Técnico {m.group(1)} (C{m.group(1)})" if m else f"Técnico {tec_raw}"
+            fb_std = float(r[4] or 0.0)
+
+            camas_cod = round(std_by_cod.get(cod, 0.0) or fb_std, 2)
+            camas_blq = round(std_by_blq.get(blq, 0.0) or camas_cod, 2)
+
+            info_cod = {'zona': zona, 'tecnico': tec, 'camas_std': camas_cod, 'codigo': cod}
+            info_blq = {'zona': zona, 'tecnico': tec, 'camas_std': camas_blq, 'codigo': blq}
+
+            for k in (cod, cod.replace(' ', ''), f"BL {cod}", f"BL{cod}"):
+                if k and (k not in mapa or info_cod['camas_std'] > mapa[k]['camas_std']):
+                    mapa[k] = info_cod
+            for k in (blq, blq.replace(' ', ''), f"BL {blq}", f"BL{blq}"):
+                if k and (k not in mapa or info_blq['camas_std'] >= mapa[k]['camas_std']):
+                    mapa[k] = info_blq
+    except Exception:
+        pass
+    return mapa
+
+
+def resolver_info_bloque_dim(bloque, mapa_dim):
+    raw = str(bloque or '').strip().upper()
+    clean = raw.replace('BL ', '').replace('BL', '').strip()
+    return (
+        mapa_dim.get(raw)
+        or mapa_dim.get(clean)
+        or mapa_dim.get(raw.replace(' ', ''))
+        or {'zona': 'ZONA GENERAL', 'tecnico': 'Técnico 1 (C1)', 'camas_std': 0.0, 'codigo': raw}
+    )
+
+
+def clasificar_categoria_drench(bomba, clasificacion):
+    """
+    Clasifica cada DrenchItem en su categoría de aporte hídrico y devuelve:
+    (categoria_key, categoria_label, vol_l_por_cama, es_grupo_drench_liquido)
+    """
+    b_u = normalizar_clasificacion(bomba)
+    c_u = normalizar_clasificacion(clasificacion)
+    comb = f"{c_u} {b_u}"
+
+    if 'PRESIEMBRA' in comb:
+        return 'PRESIEMBRA', 'Presiembra (Seco)', 0.0, False
+    if 'ALCAPLANT' in comb:
+        return 'ALCAPLANT', 'Alcaplant (Sólidos)', VOL_CAMA_SOLIDOS_L, False
+    if 'MOSHE' in comb:
+        return 'MOSHE', 'Moshe (Sólidos)', VOL_CAMA_SOLIDOS_L, False
+    if any(k in comb for k in ('SULFATO', 'POTASIO', 'MAGNESIO', 'CALCIO', 'SOLIDO')):
+        return 'SOLIDOS', 'Sólidos Edáficos', VOL_CAMA_SOLIDOS_L, False
+    if any(k in comb for k in ('ENRAIZ', 'RAIZAL', 'PILATUS', 'TURBO ROOT')):
+        return 'ENRAIZANTES', 'Enraizantes', VOL_CAMA_DRENCH_L, True
+    if any(k in comb for k in ('TRICHO', 'GLIO')):
+        return 'TRICHOS', 'Trichos', VOL_CAMA_DRENCH_L, True
+    if 'BIOLOG' in comb or any(k in b_u for k in ('BACILLUS', 'PAECILOMYCES', 'BEAUVERIA', 'METARHIZIUM', 'PSEUDOMONAS')):
+        return 'BIOLOGICOS', 'Biológicos', VOL_CAMA_DRENCH_L, True
+    if 'HIERRO' in comb or 'DRENCH' in comb:
+        return 'DRENCH_HIERRO', 'Drench / Hierro', VOL_CAMA_DRENCH_L, True
+    return 'DRENCH_OTROS', 'Drench / Biológicos', VOL_CAMA_DRENCH_L, True
+
+
+def calcular_aporte_drench_item(item, mapa_dim=None):
+    """
+    Calcula volumen (L, m³) y lámina (mm = L/m²) de un DrenchItem.
+    - lamina_camas_mm: lámina exacta sobre las camas aplicadas (vol_cama / 33.0 m²).
+    - lamina_bloque_mm: lámina prorrateada sobre el bloque completo para sumar al balance hídrico del bloque.
+    """
+    cat_key, cat_lbl, vol_cama, es_drench_liq = clasificar_categoria_drench(item.bomba, item.clasificacion)
+    camas_base = float(item.cama_estandar or 0.0)
+    if camas_base <= 0:
+        camas_base = float(item.cantidad_camas or 0.0)
+
+    litros = round(camas_base * vol_cama, 1) if vol_cama > 0 else 0.0
+    m3 = round(litros / 1000.0, 4) if litros > 0 else 0.0
+    lamina_camas_mm = round(vol_cama / AREA_CAMA_ESTANDAR_M2, 3) if (vol_cama > 0 and camas_base > 0) else 0.0
+
+    camas_bloque_std = 0.0
+    if mapa_dim is not None:
+        info_b = resolver_info_bloque_dim(item.bloque, mapa_dim)
+        camas_bloque_std = float(info_b.get('camas_std') or 0.0)
+
+    denom_camas = max(camas_bloque_std, camas_base) if camas_bloque_std > 0 else camas_base
+    lamina_bloque_mm = round(litros / (denom_camas * AREA_CAMA_ESTANDAR_M2), 3) if (litros > 0 and denom_camas > 0) else 0.0
+
+    return {
+        'categoria_key': cat_key,
+        'categoria_label': cat_lbl,
+        'es_drench_liquido': es_drench_liq,
+        'vol_cama_l': vol_cama,
+        'camas_base': round(camas_base, 2),
+        'litros': litros,
+        'm3': m3,
+        'lamina_camas_mm': lamina_camas_mm,
+        'lamina_bloque_mm': lamina_bloque_mm,
+    }

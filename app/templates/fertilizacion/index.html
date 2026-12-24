@@ -1608,8 +1608,9 @@ function abrirMesaCalibracionParaBomba(bGrp, bIdx) {
       const vol = parseFloat(bGrp.vol_default !== undefined ? bGrp.vol_default : 41.7);
       const isZero = (vol === 0 || bGrp.es_presiembra || (bGrp.apartado && bGrp.apartado.toUpperCase().includes('PRESIEMBRA')));
       const litText = isZero ? '0 L (Seco)' : ((cCam * vol).toFixed(1) + ' L');
+      const segEd = it.segmento_edades || (`Sem ${it.edad || bGrp.edad}`);
       return `
-        <tr data-id="${it.id}" data-vol="${bGrp.vol_default}" data-edad="${it.edad || bGrp.edad}" data-cultivo="${escapeHtml(it.variedad || it.cultivo || 'GENERAL')}" data-tecnico="${escapeHtml(it.tecnico || '')}" class="wb-bomba-row" draggable="true">
+        <tr data-id="${it.id}" data-vol="${bGrp.vol_default}" data-edad="${it.edad || bGrp.edad}" data-seg-edades="${escapeHtml(segEd)}" data-cultivo="${escapeHtml(it.variedad || it.cultivo || 'GENERAL')}" data-tecnico="${escapeHtml(it.tecnico || '')}" class="wb-bomba-row" draggable="true">
           <td class="text-center text-secondary cursor-grab p-1 drag-handle" title="Arrastrar para reordenar" style="cursor: grab;">
             <i class="fa-solid fa-grip-vertical"></i>
           </td>
@@ -1633,7 +1634,7 @@ function abrirMesaCalibracionParaBomba(bGrp, bIdx) {
             ${litText}
           </td>
           <td class="text-center font-monospace small p-1">
-            <span class="badge bg-light text-dark border">Sem ${it.edad || bGrp.edad}</span>
+            <span class="badge bg-light text-dark border">${escapeHtml(segEd)}</span>
           </td>
           <td class="text-center p-1">
             <button type="button" class="btn btn-sm btn-outline-danger p-1 py-0" title="Eliminar bloque de esta calibración" onclick="eliminarFilaBloqueDirecta(this)">
@@ -1851,6 +1852,7 @@ async function guardarMesaCalibracion(estado = 'ASIGNADO') {
       bomba: activeWorkbenchState ? activeWorkbenchState.bomba : 'BOMBA GENERAL',
       clasificacion: activeWorkbenchState ? activeWorkbenchState.tipoGrupo : 'CALIBRACION',
       edad: edadVal,
+      segmento_edades: edadInput ? `Sem ${edadVal}` : (tr.dataset.segEdades || `Sem ${edadVal}`),
       cama_inicial: parseInt(cInic),
       cama_final: parseInt(cFin),
       cantidad_camas: parseFloat(camas),

@@ -7229,6 +7229,9 @@ function renderizarGraficosDashboard() {
     const caminosSerie = (esTens && s.riego_caminos_mm && s.riego_caminos_mm.length === s.labels.length)
         ? s.riego_caminos_mm
         : [];
+    const drenchSerie = (esTens && s.riego_drench_mm && s.riego_drench_mm.length === s.labels.length)
+        ? s.riego_drench_mm
+        : [];
     const riegoTotalSerie = (esTens && s.riego_total_mm && s.riego_total_mm.length === s.labels.length)
         ? s.riego_total_mm
         : [];
@@ -7281,6 +7284,25 @@ function renderizarGraficosDashboard() {
             stack: 'agua_mm',
             backgroundColor: '#E66C37',
             borderColor: '#C85625',
+            borderWidth: 1,
+            borderRadius: 2,
+            grouped: false,
+            barPercentage: 0.56,
+            categoryPercentage: 0.76,
+            maxBarThickness: 22,
+            order: 4,
+        });
+    }
+
+    if (esTens && drenchSerie.length) {
+        datasets.push({
+            type: 'bar',
+            label: 'Aporte Drench / Trichos (mm)',
+            data: drenchSerie,
+            yAxisID: 'yRain',
+            stack: 'agua_mm',
+            backgroundColor: '#10B981',
+            borderColor: '#059669',
             borderWidth: 1,
             borderRadius: 2,
             grouped: false,
@@ -7411,7 +7433,7 @@ function renderizarGraficosDashboard() {
     }
 
     const apiladoTotales = s.labels.map((_, i) =>
-        Number(lluviaSerie[i] || 0) + Number(goteroSerie[i] || 0) + Number(caminosSerie[i] || 0)
+        Number(lluviaSerie[i] || 0) + Number(goteroSerie[i] || 0) + Number(caminosSerie[i] || 0) + Number(drenchSerie[i] || 0)
     );
     const maxRain = Math.max(
         esTens ? metaAporteMm * 1.15 : 10,
@@ -7511,7 +7533,7 @@ function renderizarGraficosDashboard() {
                             const llMm = Number(lluviaSerie[idx] || 0);
                             const apTot = llMm + totR;
                             const etoVal = etoSerie[idx];
-                            if (totR > 0) lines.push(`💦 Total Riegos (Goteros + Caminos): ${totR.toFixed(2)} mm`);
+                            if (totR > 0) lines.push(`💦 Total Riegos (Goteros + Caminos + Drench): ${totR.toFixed(2)} mm`);
                             if (apTot > 0) {
                                 const pctMeta = metaAporteMm > 0 ? Math.round((apTot / metaAporteMm) * 100) : 0;
                                 lines.push(`🌊 Aporte Hídrico Total: ${apTot.toFixed(2)} mm (${pctMeta}% de Meta ${metaAporteMm.toFixed(2)} mm)`);
@@ -7775,7 +7797,7 @@ function renderizarBulletHidrico(b) {
     pctEl.style.color = esDeficit ? '#DC2626' : '#16A34A';
 
     document.getElementById('bullet-desglose').textContent =
-        `🌧️ Lluvia ${Number(b.lluvia_mm || 0).toFixed(2)} · 💧 Goteros ${Number(b.goteros_mm || 0).toFixed(2)} · 🚿 Caminos ${Number(b.caminos_mm || 0).toFixed(2)} mm`;
+        `🌧️ Lluvia ${Number(b.lluvia_mm || 0).toFixed(2)} · 💧 Goteros ${Number(b.goteros_mm || 0).toFixed(2)} · 🚿 Caminos ${Number(b.caminos_mm || 0).toFixed(2)} · 🧪 Drench ${Number(b.drench_mm || 0).toFixed(2)} mm`;
 }
 
 let DASH_DET_MODO_RENDERED = null;

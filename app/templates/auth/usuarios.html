@@ -338,23 +338,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 6: Gestión de Fertilización -->
-                        <div class="p-2 border rounded mb-2 bg-white border-success-subtle shadow-xs">
-                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-droplet me-1 text-success"></i> 6. Gestión de Fertilización
-                            </div>
-                            <div class="form-check form-check-sm">
-                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="fertilizacion" id="perm_c_ferti" checked>
-                                <label class="form-check-label small" for="perm_c_ferti">
-                                    <strong class="text-dark">Fertilización & Drench</strong> (Checklist operativo, rendimientos de riego ducha y válvulas)
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- Group 7: Otros Módulos Agronómicos -->
+                        <!-- Group 6: Otros Módulos Agronómicos -->
                         <div class="p-2 border rounded mb-2 bg-white">
                             <div class="small fw-bold text-secondary mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-flask-vial me-1"></i> 7. Otros Módulos Agronómicos
+                                <i class="fa-solid fa-flask-vial me-1"></i> 6. Otros Módulos Agronómicos
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="drench" id="perm_c_drench">
@@ -376,10 +363,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 8: Ciclos & Fenología (Fenogramas) -->
+                        <!-- Group 7: Ciclos & Fenología (Fenogramas) -->
                         <div class="p-2 border rounded mb-2 bg-white">
                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-timeline me-1"></i> 8. Ciclos & Fenología (Fenogramas)
+                                <i class="fa-solid fa-timeline me-1"></i> 7. Ciclos & Fenología (Fenogramas)
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="fenogramas" id="perm_c_fen">
@@ -389,10 +376,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 9: Calidad & Recepción de Planta -->
+                        <!-- Group 8: Calidad & Recepción de Planta -->
                         <div class="p-2 border rounded mb-2 bg-white border-success-subtle shadow-xs">
                             <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-seedling me-1 text-success"></i> 9. Calidad & Recepción de Planta
+                                <i class="fa-solid fa-seedling me-1 text-success"></i> 8. Calidad & Recepción de Planta
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="recepcion_planta" id="perm_c_recplanta">
@@ -408,10 +395,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 10: Suelo & Riego (Conductividades y Tensiometría) -->
+                        <!-- Group 9: Suelo, Riego & Fertilización -->
                         <div class="p-2 border rounded mb-2 bg-white border-info-subtle shadow-xs">
                             <div class="small fw-bold text-primary mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 10. Suelo & Riego (Conductividades y Tensiometría)
+                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 9. Suelo, Riego &amp; Fertilización
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="conductividades" id="perm_c_cond">
@@ -437,12 +424,18 @@
                                     <strong>Análisis Satelital (NDVI)</strong> (Mapa Sentinel-2, cobertura foliar Random Forest y radar de pasadas)
                                 </label>
                             </div>
+                            <div class="form-check form-check-sm mt-1 pt-1 border-top">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="fertilizacion" id="perm_c_ferti" checked>
+                                <label class="form-check-label small" for="perm_c_ferti">
+                                    <strong class="text-success">Fertilización &amp; Drench</strong> (Programas Trichos y Sólidos, Check List, Aporte Drench/Reportes y Catálogos)
+                                </label>
+                            </div>
                         </div>
 
-                        <!-- Group 11: Estación Meteorológica -->
+                        <!-- Group 10: Estación Meteorológica -->
                         <div class="p-2 border rounded bg-white border-primary-subtle shadow-xs">
                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 11. Estación Meteorológica
+                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 10. Estación Meteorológica
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="estacion_meteorologica" id="perm_c_clima">
@@ -452,10 +445,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 12: Logística y Transporte -->
+                        <!-- Group 11: Logística y Transporte -->
                         <div class="p-2 border rounded bg-white border-success-subtle shadow-xs">
                             <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-tractor me-1"></i> 12. Logística y Transporte
+                                <i class="fa-solid fa-tractor me-1"></i> 11. Logística y Transporte
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="logistica_transporte" id="perm_c_log">
@@ -471,10 +464,10 @@
                             </div>
                         </div>
 
-                        <!-- Group 13: Control de Luces -->
+                        <!-- Group 12: Control de Luces -->
                         <div class="p-2 border rounded bg-white border-warning-subtle shadow-xs">
                             <div class="small fw-bold text-warning-emphasis mb-1 border-bottom pb-1">
-                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 13. Control de Luces (Fotoperíodo)
+                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 12. Control de Luces (Fotoperíodo)
                             </div>
                             <div class="form-check form-check-sm">
                                 <input class="form-check-input perm-create" type="checkbox" name="permissions" value="luces_ronda" id="perm_c_luz_op">
@@ -964,26 +957,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 6: Gestión de Fertilización -->
-                                                    <div class="col-md-6">
-                                                        <div class="p-2 border rounded bg-white h-100 border-success-subtle">
-                                                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-droplet me-1 text-success"></i> 6. Gestión de Fertilización
-                                                            </div>
-                                                            <div class="form-check form-check-sm">
-                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="fertilizacion" id="pe_ferti_{{ u.id }}" {% if 'fertilizacion' in u.permissions %}checked{% endif %}>
-                                                                <label class="form-check-label small" for="pe_ferti_{{ u.id }}">
-                                                                    <strong class="text-dark">Fertilización & Drench</strong> (Checklist operativo, rendimientos y válvulas)
-                                                                </label>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Group 7: Otros Módulos Agronómicos -->
+                                                    <!-- Group 6: Otros Módulos Agronómicos -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100">
                                                             <div class="small fw-bold text-secondary mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-flask-vial me-1"></i> 7. Otros Módulos Agronómicos
+                                                                <i class="fa-solid fa-flask-vial me-1"></i> 6. Otros Módulos Agronómicos
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="drench" id="pe_dr_{{ u.id }}" {% if 'drench' in u.permissions %}checked{% endif %}>
@@ -1000,11 +978,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 8: Ciclos & Fenología (Fenogramas) -->
+                                                    <!-- Group 7: Ciclos & Fenología (Fenogramas) -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100">
                                                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-timeline me-1"></i> 8. Ciclos & Fenología (Fenogramas)
+                                                                <i class="fa-solid fa-timeline me-1"></i> 7. Ciclos & Fenología (Fenogramas)
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="fenogramas" id="pe_fen_{{ u.id }}" {% if 'fenogramas' in u.permissions %}checked{% endif %}>
@@ -1015,11 +993,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 9: Calidad & Recepción de Planta -->
+                                                    <!-- Group 8: Calidad & Recepción de Planta -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100 border-success-subtle">
                                                             <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-seedling me-1 text-success"></i> 9. Calidad & Recepción de Planta
+                                                                <i class="fa-solid fa-seedling me-1 text-success"></i> 8. Calidad & Recepción de Planta
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="recepcion_planta" id="pe_recp_{{ u.id }}" {% if 'recepcion_planta' in u.permissions %}checked{% endif %}>
@@ -1036,11 +1014,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 10: Suelo & Riego -->
+                                                    <!-- Group 9: Suelo, Riego & Fertilización -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100 border-info-subtle">
                                                             <div class="small fw-bold text-primary mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 10. Suelo & Riego
+                                                                <i class="fa-solid fa-bolt me-1 text-warning"></i> 9. Suelo, Riego &amp; Fertilización
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="conductividades" id="pe_cond_{{ u.id }}" {% if 'conductividades' in u.permissions %}checked{% endif %}>
@@ -1066,14 +1044,20 @@
                                                                     <strong>Análisis Satelital (NDVI)</strong> (Sentinel-2, cobertura RF y radar)
                                                                 </label>
                                                             </div>
+                                                            <div class="form-check form-check-sm mt-1 pt-1 border-top">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="fertilizacion" id="pe_ferti_{{ u.id }}" {% if 'fertilizacion' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_ferti_{{ u.id }}">
+                                                                    <strong class="text-success">Fertilización &amp; Drench</strong> (Programas Trichos/Sólidos, Check List, Aporte Drench y Catálogos)
+                                                                </label>
+                                                            </div>
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 11: Estación Meteorológica -->
+                                                    <!-- Group 10: Estación Meteorológica -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100 border-primary-subtle">
                                                             <div class="small fw-bold text-info mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 11. Estación Meteorológica
+                                                                <i class="fa-solid fa-cloud-sun-rain me-1"></i> 10. Estación Meteorológica
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="estacion_meteorologica" id="pe_clima_{{ u.id }}" {% if 'estacion_meteorologica' in u.permissions %}checked{% endif %}>
@@ -1084,11 +1068,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 12: Logística y Transporte -->
+                                                    <!-- Group 11: Logística y Transporte -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100 border-success-subtle">
                                                             <div class="small fw-bold text-success mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-tractor me-1"></i> 12. Logística y Transporte
+                                                                <i class="fa-solid fa-tractor me-1"></i> 11. Logística y Transporte
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="logistica_transporte" id="pe_log_{{ u.id }}" {% if 'logistica_transporte' in u.permissions %}checked{% endif %}>
@@ -1105,11 +1089,11 @@
                                                         </div>
                                                     </div>
 
-                                                    <!-- Group 13: Control de Luces -->
+                                                    <!-- Group 12: Control de Luces -->
                                                     <div class="col-md-6">
                                                         <div class="p-2 border rounded bg-white h-100 border-warning-subtle">
                                                             <div class="small fw-bold text-warning-emphasis mb-1 border-bottom pb-1">
-                                                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 13. Control de Luces
+                                                                <i class="fa-solid fa-lightbulb me-1 text-warning"></i> 12. Control de Luces
                                                             </div>
                                                             <div class="form-check form-check-sm">
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces_ronda" id="pe_luz_op_{{ u.id }}" {% if 'luces_ronda' in u.permissions %}checked{% endif %}>

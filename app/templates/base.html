@@ -199,30 +199,10 @@
                 </a>
                 {% endif %}
 
-                <!-- 6. Gestión de Fertilización -->
-                {% if current_user.has_permission('fertilizacion') or current_user.role == 'ADMIN' %}
-                <div class="sidebar-module-heading">
-                    <span class="module-num-badge">6</span>
-                    <span class="module-title">Gestión de Fertilización</span>
-                </div>
-                <a href="{{ url_for('fertilizacion.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == url_for('fertilizacion.index') or 'programas' in request.path or ('fertilizacion' in request.path and not 'checklist' in request.path and not 'reportes' in request.path and not 'configuracion' in request.path and not 'programa-impresion' in request.path) %}active-nav{% endif %}">
-                    <i class="fa-solid fa-calculator me-2 text-primary"></i> Programas Trichos y Sólidos
-                </a>
-                <a href="{{ url_for('fertilizacion.checklist') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/checklist' in request.path %}active-nav{% endif %}">
-                    <i class="fa-solid fa-list-check me-2 text-success"></i> Check List & Aplicaciones
-                </a>
-                <a href="{{ url_for('fertilizacion.reportes') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/reportes' in request.path %}active-nav{% endif %}">
-                    <i class="fa-solid fa-chart-pie me-2 text-info"></i> Rendimientos & Reportes
-                </a>
-                <a href="{{ url_for('fertilizacion.configuracion') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/configuracion' in request.path %}active-nav{% endif %}">
-                    <i class="fa-solid fa-sliders me-2 text-warning"></i> Catálogos & Bloques
-                </a>
-                {% endif %}
-
-                <!-- 7. Otros Módulos Agronómicos -->
+                <!-- 6. Otros Módulos Agronómicos -->
                 {% if current_user.has_permission('drench') or current_user.has_permission('trichos') or current_user.has_permission('desinfecciones') or current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">7</span>
+                    <span class="module-num-badge">6</span>
                     <span class="module-title">Otros Agronómicos</span>
                 </div>
                 {% if current_user.has_permission('drench') or current_user.role == 'ADMIN' %}
@@ -242,10 +222,10 @@
                 {% endif %}
                 {% endif %}
 
-                <!-- 8. Ciclos & Fenología (Fenogramas) -->
+                <!-- 7. Ciclos & Fenología (Fenogramas) -->
                 {% if current_user.has_permission('fenogramas') or current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">8</span>
+                    <span class="module-num-badge">7</span>
                     <span class="module-title">Ciclos & Fenología</span>
                 </div>
                 <a href="{{ url_for('fenogramas.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fenogramas' in request.path and not 'dashboard' in request.path and not 'matriz' in request.path and not 'incumplidas' in request.path and not 'sin-match' in request.path %}active-nav{% endif %}">
@@ -267,10 +247,10 @@
                 </a>
                 {% endif %}
 
-                <!-- 9. Calidad & Recepción de Planta -->
+                <!-- 8. Calidad & Recepción de Planta -->
                 {% if current_user.has_permission('recepcion_planta') or current_user.has_permission('calidad_planta') or current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">9</span>
+                    <span class="module-num-badge">8</span>
                     <span class="module-title">Calidad & Recepción</span>
                 </div>
                 {% if current_user.has_permission('recepcion_planta') or current_user.role == 'ADMIN' %}
@@ -285,11 +265,13 @@
                 {% endif %}
                 {% endif %}
 
-                <!-- 10. Suelo & Riego (Conductividades, Tensiometría, Riegos y Satelital) -->
-                {% if current_user.has_permission('conductividades') or current_user.has_permission('tensiometros') or current_user.has_permission('riegos') or current_user.has_permission('analisis_satelital') or current_user.role == 'ADMIN' %}
+                <!-- 9. Suelo, Riego & Fertilización (Conductividades, Tensiometría, Riegos, Satelital y Fertilización/Drench) -->
+                {% set puede_sr_base = current_user.has_permission('conductividades') or current_user.has_permission('tensiometros') or current_user.has_permission('riegos') or current_user.has_permission('analisis_satelital') or current_user.role == 'ADMIN' %}
+                {% set puede_ferti = current_user.has_permission('fertilizacion') or current_user.role == 'ADMIN' %}
+                {% if puede_sr_base or puede_ferti %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">10</span>
-                    <span class="module-title">Suelo & Riego</span>
+                    <span class="module-num-badge">9</span>
+                    <span class="module-title">Suelo, Riego &amp; Fertilización</span>
                 </div>
                 {% if current_user.has_permission('conductividades') or current_user.role == 'ADMIN' %}
                 <a href="{{ url_for('suelo_riego.conductividades') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/suelo-riego/conductividades' in request.path %}active-nav{% endif %}">
@@ -301,24 +283,42 @@
                     <i class="fa-solid fa-gauge-high me-2 text-info"></i> Tensiómetros
                 </a>
                 {% endif %}
+                {% if current_user.has_permission('riegos') or current_user.has_permission('conductividades') or current_user.has_permission('tensiometros') or current_user.role == 'ADMIN' %}
                 <a href="{{ url_for('suelo_riego.riegos') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/suelo-riego/riegos' in request.path %}active-nav{% endif %}">
                     <i class="fa-solid fa-droplet me-2 text-primary"></i> Registro de Riegos (mm)
                 </a>
                 <a href="{{ url_for('suelo_riego.dashboard') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/suelo-riego/dashboard' in request.path %}active-nav{% endif %}">
-                    <i class="fa-solid fa-chart-line me-2 text-success"></i> Dashboard Suelo & Riego
+                    <i class="fa-solid fa-chart-line me-2 text-success"></i> Dashboard Suelo &amp; Riego
                 </a>
                 <a href="{{ url_for('suelo_riego.bitacora') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/suelo-riego/bitacora' in request.path %}active-nav{% endif %}">
                     <i class="fa-solid fa-book-open me-2 text-warning"></i> Bitácora Histórica
                 </a>
+                {% endif %}
+                {% if current_user.has_permission('analisis_satelital') or current_user.has_permission('conductividades') or current_user.has_permission('tensiometros') or current_user.role == 'ADMIN' %}
                 <a href="{{ url_for('suelo_riego.analisis_satelital') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if '/suelo-riego/analisis-satelital' in request.path %}active-nav{% endif %}">
                     <i class="fa-solid fa-satellite me-2 text-info"></i> Análisis Satelital (NDVI)
                 </a>
                 {% endif %}
+                {% if puede_ferti %}
+                <a href="{{ url_for('fertilizacion.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == url_for('fertilizacion.index') or 'programas' in request.path or ('fertilizacion' in request.path and not 'checklist' in request.path and not 'reportes' in request.path and not 'configuracion' in request.path and not 'programa-impresion' in request.path) %}active-nav{% endif %}">
+                    <i class="fa-solid fa-calculator me-2 text-primary"></i> Programas Trichos y Sólidos
+                </a>
+                <a href="{{ url_for('fertilizacion.checklist') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/checklist' in request.path %}active-nav{% endif %}">
+                    <i class="fa-solid fa-list-check me-2 text-success"></i> Check List &amp; Aplicaciones
+                </a>
+                <a href="{{ url_for('fertilizacion.reportes') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/reportes' in request.path %}active-nav{% endif %}">
+                    <i class="fa-solid fa-chart-pie me-2 text-info"></i> Aporte Drench &amp; Reportes
+                </a>
+                <a href="{{ url_for('fertilizacion.configuracion') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'fertilizacion/configuracion' in request.path %}active-nav{% endif %}">
+                    <i class="fa-solid fa-sliders me-2 text-warning"></i> Catálogos &amp; Bloques
+                </a>
+                {% endif %}
+                {% endif %}
 
-                <!-- 11. Estación Meteorológica -->
+                <!-- 10. Estación Meteorológica -->
                 {% if current_user.has_permission('estacion_meteorologica') or current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">11</span>
+                    <span class="module-num-badge">10</span>
                     <span class="module-title">Estación Meteorológica</span>
                 </div>
                 <a href="{{ url_for('estacion_meteorologica.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/estacion-meteorologica/' or request.path == '/estacion-meteorologica' or '/estacion-meteorologica/station/' in request.path %}active-nav{% endif %}">
@@ -332,12 +332,12 @@
                 </a>
                 {% endif %}
 
-                <!-- 12. Logística y Transporte -->
+                <!-- 11. Logística y Transporte -->
                 {% set puede_log_full = current_user.has_permission('logistica_transporte') or current_user.role == 'ADMIN' %}
                 {% set puede_tractor_op = puede_log_full or current_user.has_permission('control_tractor') %}
                 {% if puede_tractor_op %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">12</span>
+                    <span class="module-num-badge">11</span>
                     <span class="module-title">Logística y Transporte</span>
                 </div>
                 {% if puede_log_full %}
@@ -361,14 +361,14 @@
                 {% endif %}
                 {% endif %}
 
-                <!-- 13. Control de Luces (Fotoperíodo) -->
+                <!-- 12. Control de Luces (Fotoperíodo) -->
                 {% set luces_admin = current_user.role in ['ADMIN', 'AGRONOMO'] or current_user.has_permission('luces') %}
                 {% set luces_ver_op = luces_admin or current_user.has_permission('luces_ronda') or current_user.has_permission('fenogramas') %}
                 {% set luces_ver_dash = luces_admin or current_user.has_permission('luces_dashboard') %}
                 {% set luces_ver_cfg = luces_admin or current_user.has_permission('luces_config') %}
                 {% if luces_ver_op or luces_ver_dash or luces_ver_cfg %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">13</span>
+                    <span class="module-num-badge">12</span>
                     <span class="module-title">Control de Luces</span>
                 </div>
                 {% if luces_ver_op %}
@@ -388,10 +388,10 @@
                 {% endif %}
                 {% endif %}
 
-                <!-- 14. Administración -->
+                <!-- 13. Administración -->
                 {% if current_user.role == 'ADMIN' %}
                 <div class="sidebar-module-heading">
-                    <span class="module-num-badge">14</span>
+                    <span class="module-num-badge">13</span>
                     <span class="module-title">Administración</span>
                 </div>
                 <a href="{{ url_for('auth.usuarios') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'usuarios' in request.path %}active-nav{% endif %}">

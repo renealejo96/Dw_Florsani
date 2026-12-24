@@ -1,25 +1,31 @@
 {% extends "base.html" %}
 
-{% block title %}Reportes de Fertilización & Rendimientos - Florsani ERP{% endblock %}
+{% block title %}Tablero de Fertilización & Aporte Drench - Florsani ERP{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-3 px-md-4 py-3">
 
-  <!-- ================================================================ -->
-  <!-- HEADER & ACCESOS -->
-  <!-- ================================================================ -->
+  <!-- HEADER -->
   <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
     <div>
-      <h2 class="h4 fw-bold text-dark mb-0">Tablero Ejecutivo de Rendimientos de Fertilización</h2>
-      <p class="text-muted small mb-0">Métricas de cumplimiento de Drench y productividad de Riego Ducha (Camas/Hora, Min/Cama).</p>
+      <h2 class="h4 fw-bold text-dark mb-0">Tablero de Fertilización, Aporte Drench & Riegos</h2>
+      <p class="text-muted small mb-0">
+        Cumplimiento y aporte hídrico de Drench (Enraizantes, Trichos, Biológicos y Sólidos) integrado con el Registro de Riegos.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('fertilizacion.checklist') }}" class="btn btn-sm btn-outline-primary fw-bold">
+        <i class="fa-solid fa-list-check me-1"></i> Ir al Check List
+      </a>
+      <a href="{{ url_for('suelo_riego.riegos') }}" class="btn btn-sm btn-outline-info fw-bold">
+        <i class="fa-solid fa-droplet me-1"></i> Registro Riegos (mm)
+      </a>
     </div>
   </div>
 
-  <!-- ================================================================ -->
   <!-- FILTROS EJECUTIVOS -->
-  <!-- ================================================================ -->
   <div class="bento-card p-3 mb-4 bg-light">
-    <div class="row g-2 align-items-center">
+    <div class="row g-2 align-items-end">
       <div class="col-12 col-md-4">
         <label class="small fw-bold text-secondary mb-1">Semana de Evaluación:</label>
         <select id="filtro-semana" onchange="cargarDatosReporte()" class="form-select form-select-sm fw-bold">
@@ -40,72 +46,85 @@
         </select>
       </div>
 
-      <div class="col-12 col-md-4 d-flex align-items-end">
-        <button type="button" onclick="cargarDatosReporte()" class="btn btn-sm btn-success fw-bold w-100">
-          <i class="fa-solid fa-filter me-1"></i> Aplicar Filtros
+      <div class="col-12 col-md-4">
+        <button type="button" onclick="cargarDatosReporte()" class="btn btn-sm btn-dark fw-bold w-100">
+          <i class="fa-solid fa-rotate me-1"></i> Actualizar Tablero
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ================================================================ -->
-  <!-- KPIS PRINCIPALES -->
-  <!-- ================================================================ -->
+  <!-- KPIS PRINCIPALES (Sin tarjetas duplicadas manuales de Ducha/Válvulas -> Mapeado desde Módulo 10 + Aporte Drench) -->
   <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
-      <div class="bento-card p-3 p-md-4">
+      <div class="bento-card p-3 p-md-4 h-100">
         <span class="text-secondary small fw-semibold text-uppercase">Cumplimiento Drench</span>
         <div class="metric-tabular fs-3 fw-bold text-success mt-1" id="kpi-pct-drench">0.0%</div>
-        <span class="text-muted small" id="kpi-camas-drench">0 de 0 camas</span>
+        <span class="text-muted small" id="kpi-camas-drench">0 de 0 aplicaciones</span>
       </div>
     </div>
 
     <div class="col-6 col-lg-3">
-      <div class="bento-card p-3 p-md-4">
-        <span class="text-secondary small fw-semibold text-uppercase">Promedio Min/Cama (Ducha)</span>
-        <div class="metric-tabular fs-3 fw-bold text-info mt-1" id="kpi-prom-min-cama">0.00</div>
-        <span class="text-muted small">Minutos por cama física</span>
+      <div class="bento-card p-3 p-md-4 h-100 border-start border-4 border-success">
+        <span class="text-secondary small fw-semibold text-uppercase">Aporte Drench (Enr/Tri/Bio)</span>
+        <div class="d-flex align-items-baseline gap-2 flex-wrap mt-1">
+          <div class="metric-tabular fs-3 fw-bold text-primary" id="kpi-drench-m3">0.00 m³</div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fs-6" id="kpi-drench-mm">0.00 mm</span>
+        </div>
+        <span class="text-muted small" id="kpi-drench-sub">0 L aplicados &bull; 0.00 m³ (0.00 mm) prog.</span>
       </div>
     </div>
 
     <div class="col-6 col-lg-3">
-      <div class="bento-card p-3 p-md-4">
-        <span class="text-secondary small fw-semibold text-uppercase">Velocidad Camas / Hora</span>
-        <div class="metric-tabular fs-3 fw-bold text-primary mt-1" id="kpi-camas-hora">0.0</div>
-        <span class="text-muted small">Rendimiento global promedio</span>
+      <div class="bento-card p-3 p-md-4 h-100 border-start border-4 border-info">
+        <span class="text-secondary small fw-semibold text-uppercase">Riego Ducha (Caminos)</span>
+        <div class="d-flex align-items-baseline gap-2 flex-wrap mt-1">
+          <div class="metric-tabular fs-3 fw-bold text-info" id="kpi-m10-ducha">0.00 m³</div>
+          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace fs-6" id="kpi-m10-ducha-mm">0.00 mm</span>
+        </div>
+        <span class="text-muted small" id="kpi-m10-ducha-sub">0 pases &bull; 0 bloques regados</span>
       </div>
     </div>
 
     <div class="col-6 col-lg-3">
-      <div class="bento-card p-3 p-md-4">
-        <span class="text-secondary small fw-semibold text-uppercase">Total Válvulas Operadas</span>
-        <div class="metric-tabular fs-3 fw-bold text-warning mt-1" id="kpi-valvulas">0</div>
-        <span class="text-muted small" id="kpi-minutos-valvulas">0 minutos regados</span>
+      <div class="bento-card p-3 p-md-4 h-100 border-start border-4 border-warning">
+        <span class="text-secondary small fw-semibold text-uppercase">Riego Goteros</span>
+        <div class="d-flex align-items-baseline gap-2 flex-wrap mt-1">
+          <div class="metric-tabular fs-3 fw-bold text-warning-emphasis" id="kpi-m10-gotero">0.00 m³</div>
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle font-monospace fs-6" id="kpi-m10-gotero-mm">0.00 mm</span>
+        </div>
+        <span class="text-muted small" id="kpi-m10-gotero-sub">0 min &bull; 0 bloques regados</span>
       </div>
     </div>
   </div>
 
-  <!-- ================================================================ -->
-  <!-- TABLA DE RENDIMIENTOS POR APLICADOR -->
-  <!-- ================================================================ -->
+  <!-- SECCIÓN 1: APORTE DRENCH POR CATEGORÍA & CUMPLIMIENTO -->
   <div class="row g-3 mb-4">
     <div class="col-12 col-lg-7">
-      <div class="bento-card p-4 h-100">
-        <h5 class="fw-bold mb-3"><i class="fa-solid fa-user-gear me-2 text-info"></i>Productividad de Riego Ducha por Operador</h5>
+      <div class="bento-card p-3 p-md-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="fw-bold mb-0"><i class="fa-solid fa-flask-vial me-2 text-success"></i>Aporte Hídrico Drench por Categoría</h5>
+          <span class="badge bg-light text-dark border font-monospace">41.7 L Drench / 30 L Sólidos</span>
+        </div>
+        <p class="text-muted small mb-3">
+          Desglose de agua aportada por Enraizantes, Trichos, Biológicos, Drench Hierro y Sólidos (1 cama estándar = 33 m²).
+        </p>
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" id="tabla-rendimiento-aplicador">
+          <table class="table table-hover align-middle mb-0" id="tabla-aporte-drench">
             <thead class="table-light">
               <tr class="small text-uppercase text-secondary">
-                <th>Aplicador</th>
-                <th>Registros</th>
-                <th>Camas Físicas</th>
-                <th>Minutos</th>
-                <th>Min/Cama</th>
-                <th>Camas/Hora</th>
+                <th>Categoría</th>
+                <th class="text-center">L/Cama</th>
+                <th class="text-center">Aplic. / Tot.</th>
+                <th class="text-end">Camas Std</th>
+                <th class="text-end">Litros Aplic.</th>
+                <th class="text-end">m³ Aplic.</th>
+                <th class="text-end">mm Aplic.</th>
+                <th class="text-end">m³ Prog.</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td colspan="6" class="text-center py-3 text-muted">Cargando datos...</td></tr>
+              <tr><td colspan="8" class="text-center py-3 text-muted">Cargando datos...</td></tr>
             </tbody>
           </table>
         </div>
@@ -113,16 +132,16 @@
     </div>
 
     <div class="col-12 col-lg-5">
-      <div class="bento-card p-4 h-100">
-        <h5 class="fw-bold mb-3"><i class="fa-solid fa-chart-pie me-2 text-success"></i>Cumplimiento por Clasificación Drench</h5>
+      <div class="bento-card p-3 p-md-4 h-100">
+        <h5 class="fw-bold mb-3"><i class="fa-solid fa-chart-pie me-2 text-primary"></i>Cumplimiento por Clasificación</h5>
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0" id="tabla-clasificaciones-drench">
             <thead class="table-light">
               <tr class="small text-uppercase text-secondary">
                 <th>Clasificación</th>
-                <th>Aplicados</th>
-                <th>Total</th>
-                <th>Avance %</th>
+                <th class="text-center">Aplicados</th>
+                <th class="text-center">Total</th>
+                <th class="text-end">Avance %</th>
               </tr>
             </thead>
             <tbody>
@@ -134,9 +153,136 @@
     </div>
   </div>
 
+  <!-- SECCIÓN 1B: DETALLE POR BLOQUE Y CAMAS ESPECÍFICAS (ENRAIZANTES / TRICHOS / BIOLÓGICOS) -->
+  <div class="row g-3 mb-4">
+    <div class="col-12">
+      <div class="bento-card p-3 p-md-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+          <div>
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-seedling me-2 text-success"></i>Detalle de Aporte por Bloque y Camas Específicas</h5>
+            <p class="text-muted small mb-0">
+              Mapea el agua exacta en las camas específicas (ej. Enraizantes) mostrando <strong>mm sobre las camas aplicadas</strong> y su <strong>equivalente prorrateado al bloque</strong>.
+            </p>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <select id="filtro-det-cat" onchange="renderTablaDetalleCamas()" class="form-select form-select-sm fw-semibold" style="width:auto;">
+              <option value="DRENCH">Solo Drench (Enraiz./Trichos/Biol.)</option>
+              <option value="ENRAIZANTES">Solo Enraizantes</option>
+              <option value="TODAS">Todas (incl. Moshe/Alcaplant)</option>
+            </select>
+            <select id="filtro-det-est" onchange="renderTablaDetalleCamas()" class="form-select form-select-sm fw-semibold" style="width:auto;">
+              <option value="TODOS">Todos (Aplic. + Prog.)</option>
+              <option value="APLICADOS">Solo Aplicados</option>
+              <option value="PENDIENTES">Solo Pendientes</option>
+            </select>
+            <input type="text" id="filtro-det-blq" oninput="renderTablaDetalleCamas()" placeholder="Filtrar bloque/zona..." class="form-control form-control-sm" style="max-width:160px;">
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+          <table class="table table-sm table-hover align-middle mb-0" id="tabla-detalle-camas-drench">
+            <thead class="table-light sticky-top">
+              <tr class="small text-uppercase text-secondary">
+                <th>Estado</th>
+                <th>Bloque / Zona</th>
+                <th>Categoría</th>
+                <th>Camas Específicas</th>
+                <th>Edad</th>
+                <th class="text-end">Camas Std / Blq</th>
+                <th class="text-end">Litros</th>
+                <th class="text-end">mm (Camas)</th>
+                <th class="text-end">mm (Prorr. Blq)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="9" class="text-center py-3 text-muted">Cargando detalle...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECCIÓN 2: CONSOLIDADO DE RIEGOS MAPEADO DESDE MÓDULO 10 -->
+  <div class="row g-3 mb-4">
+    <div class="col-12">
+      <div class="bento-card p-3 p-md-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+          <div>
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-water me-2 text-info"></i>Consolidado de Riegos por Zona (Fuente: Registro de Riegos)</h5>
+            <p class="text-muted small mb-0">Pases de ducha/caminos, minutos de gotero y volumen en m³ registrados en el Registro de Riegos.</p>
+          </div>
+          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2 font-monospace" id="badge-m10-total-m3">
+            Total Riego: 0.00 m³
+          </span>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0" id="tabla-riegos-mod10">
+            <thead class="table-light">
+              <tr class="small text-uppercase text-secondary">
+                <th>Zona</th>
+                <th>Técnico</th>
+                <th class="text-center">Bloques Regados</th>
+                <th class="text-end">Pases Ducha</th>
+                <th class="text-end">Min. Gotero</th>
+                <th class="text-end">Ducha (m³)</th>
+                <th class="text-end">Gotero (m³)</th>
+                <th class="text-end">Total Agua (m³)</th>
+                <th class="text-end">Lámina Prom.</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="9" class="text-center py-3 text-muted">Cargando datos de Módulo 10...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script>
+let ULTIMO_DETALLE_CAMAS = [];
+
+function renderTablaDetalleCamas() {
+  const tbody = document.querySelector("#tabla-detalle-camas-drench tbody");
+  if (!tbody) return;
+  const cat = document.getElementById("filtro-det-cat")?.value || "DRENCH";
+  const est = document.getElementById("filtro-det-est")?.value || "TODOS";
+  const q = (document.getElementById("filtro-det-blq")?.value || "").trim().toUpperCase();
+
+  const rows = ULTIMO_DETALLE_CAMAS.filter(r => {
+    if (cat === "DRENCH" && !r.es_drench_liquido) return false;
+    if (cat === "ENRAIZANTES" && r.categoria_key !== "ENRAIZANTES") return false;
+    if (est === "APLICADOS" && !r.completado) return false;
+    if (est === "PENDIENTES" && r.completado) return false;
+    if (q && !`${r.bloque} ${r.zona} ${r.categoria} ${r.bomba} ${r.camas_rango}`.toUpperCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-3 text-muted">No hay filas para los filtros seleccionados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.slice(0, 150).map(r => `
+    <tr class="${r.completado ? 'table-success-subtle' : ''}">
+      <td>${r.completado
+        ? '<span class="badge bg-success">Aplicado</span>'
+        : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Programado</span>'}</td>
+      <td><strong class="font-monospace">${r.bloque}</strong> <span class="text-muted small">(${r.zona})</span></td>
+      <td><span class="badge bg-light text-dark border">${r.categoria}</span></td>
+      <td class="font-monospace fw-bold text-primary">${r.camas_rango} <span class="text-muted fw-normal small">(${r.camas_fisicas} fis)</span></td>
+      <td class="font-monospace small">${r.segmento_edades}</td>
+      <td class="text-end metric-tabular small">${r.camas_std.toFixed(2)} / ${r.camas_bloque_std > 0 ? r.camas_bloque_std.toFixed(1) : '—'}</td>
+      <td class="text-end metric-tabular fw-bold text-success">${Math.round(r.litros).toLocaleString()} L</td>
+      <td class="text-end metric-tabular fw-semibold">${r.lamina_camas_mm.toFixed(2)} mm</td>
+      <td class="text-end metric-tabular text-primary fw-bold">${r.lamina_bloque_mm.toFixed(2)} mm</td>
+    </tr>
+  `).join("");
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   cargarDatosReporte();
 });
@@ -144,7 +290,7 @@ document.addEventListener("DOMContentLoaded", () => {
 async function cargarDatosReporte() {
   const sem = document.getElementById("filtro-semana").value;
   const tec = document.getElementById("filtro-tecnico").value;
-  const url = `{{ url_for('fertilizacion.api_reportes_datos') }}?semana=${sem}&tecnico=${tec}`;
+  const url = `{{ url_for('fertilizacion.api_reportes_datos') }}?semana=${encodeURIComponent(sem)}&tecnico=${encodeURIComponent(tec)}`;
 
   try {
     const res = await fetch(url);
@@ -152,34 +298,70 @@ async function cargarDatosReporte() {
     if (!result.success) return;
 
     const d = result.data;
+    const ap = d.aporte_drench || {};
+    const m10 = d.riegos_mod10 || {};
+    ULTIMO_DETALLE_CAMAS = ap.detalle_camas || [];
+    renderTablaDetalleCamas();
 
-    // Actualizar KPIs Drench
-    document.getElementById("kpi-pct-drench").innerText = d.kpis_drench.porcentaje_cumplimiento + "%";
-    document.getElementById("kpi-camas-drench").innerText = `${d.kpis_drench.completados} de ${d.kpis_drench.total_items} items`;
+    // KPI 1: Cumplimiento Drench
+    document.getElementById("kpi-pct-drench").innerText = (d.kpis_drench.porcentaje_cumplimiento || 0) + "%";
+    document.getElementById("kpi-camas-drench").innerText = `${d.kpis_drench.completados} de ${d.kpis_drench.total_items} aplicaciones`;
 
-    // Actualizar KPIs Riego Ducha
-    document.getElementById("kpi-prom-min-cama").innerText = d.kpis_riego.promedio_min_cama.toFixed(2);
-    document.getElementById("kpi-camas-hora").innerText = d.kpis_riego.camas_por_hora.toFixed(1);
+    // KPI 2: Aporte Drench (Enraizantes + Trichos + Biológicos + Drench Hierro)
+    document.getElementById("kpi-drench-m3").innerText = `${Number(ap.drench_m3_aplicados || 0).toFixed(2)} m³`;
+    document.getElementById("kpi-drench-mm").innerText = `${Number(ap.drench_mm_aplicados || 0).toFixed(2)} mm`;
+    document.getElementById("kpi-drench-sub").innerText =
+      `${Math.round(ap.drench_litros_aplicados || 0).toLocaleString()} L aplicados · ${Number(ap.drench_m3_programados || 0).toFixed(2)} m³ (${Number(ap.drench_mm_programados || 0).toFixed(2)} mm) prog.`;
 
-    // Actualizar KPIs Válvulas
-    document.getElementById("kpi-valvulas").innerText = d.kpis_valvulas.cantidad_valvulas;
-    document.getElementById("kpi-minutos-valvulas").innerText = `${d.kpis_valvulas.minutos_totales} minutos regados`;
+    // KPI 3: Riego Ducha (Caminos — misma fuente y mm que Tensiómetros)
+    document.getElementById("kpi-m10-ducha").innerText = `${Number(m10.ducha_m3_total || 0).toFixed(2)} m³`;
+    document.getElementById("kpi-m10-ducha-mm").innerText = `${Number(m10.ducha_mm_prom || 0).toFixed(2)} mm`;
+    document.getElementById("kpi-m10-ducha-sub").innerText =
+      `${Number(m10.total_pases_ducha || 0).toLocaleString()} pases · ${m10.bloques_regados || 0} bloques regados`;
 
-    // Tabla Aplicadores
-    const tbodyAp = document.querySelector("#tabla-rendimiento-aplicador tbody");
-    if (d.kpis_riego.por_aplicador && d.kpis_riego.por_aplicador.length > 0) {
-      tbodyAp.innerHTML = d.kpis_riego.por_aplicador.map(a => `
+    // KPI 4: Riego Goteros (misma fuente y mm que Tensiómetros)
+    document.getElementById("kpi-m10-gotero").innerText = `${Number(m10.goteo_m3_total || 0).toFixed(2)} m³`;
+    document.getElementById("kpi-m10-gotero-mm").innerText = `${Number(m10.goteo_mm_prom || 0).toFixed(2)} mm`;
+    document.getElementById("kpi-m10-gotero-sub").innerText =
+      `${Number(m10.total_min_goteo || 0).toLocaleString()} min · ${m10.bloques_regados || 0} bloques regados`;
+
+    document.getElementById("badge-m10-total-m3").innerText =
+      `Total Riego: ${Number(m10.riego_m3_total || 0).toFixed(2)} m³ (${Number(m10.riego_mm_total || 0).toFixed(2)} mm)`;
+
+    // Tabla Aporte Drench por Categoría
+    const tbodyAp = document.querySelector("#tabla-aporte-drench tbody");
+    const cats = ap.por_categoria || [];
+    if (cats.length > 0) {
+      let html = cats.map(c => `
         <tr>
-          <td class="fw-bold">${a.aplicador}</td>
-          <td class="metric-tabular">${a.registros}</td>
-          <td class="metric-tabular">${a.camas_totales}</td>
-          <td class="metric-tabular">${a.minutos_totales}</td>
-          <td class="metric-tabular text-info fw-bold">${a.promedio_min_cama.toFixed(2)}</td>
-          <td class="metric-tabular text-success fw-bold">${a.camas_por_hora.toFixed(1)}</td>
+          <td class="fw-bold">
+            ${c.categoria}
+            ${c.es_drench_liquido ? '<span class="badge bg-success-subtle text-success ms-1">Drench</span>' : ''}
+          </td>
+          <td class="text-center font-monospace">${c.vol_cama_l > 0 ? c.vol_cama_l + ' L' : 'Seco'}</td>
+          <td class="text-center font-monospace">${c.items_aplicados} / ${c.items_total}</td>
+          <td class="text-end metric-tabular">${Number(c.camas_std_aplicadas || 0).toFixed(1)}</td>
+          <td class="text-end metric-tabular text-success fw-bold">${Math.round(c.litros_aplicados || 0).toLocaleString()} L</td>
+          <td class="text-end metric-tabular text-primary fw-bold">${Number(c.m3_aplicados || 0).toFixed(2)} m³</td>
+          <td class="text-end metric-tabular text-dark fw-semibold">${Number(c.mm_aplicados || 0).toFixed(2)} mm</td>
+          <td class="text-end metric-tabular text-muted">${Number(c.m3_programados || 0).toFixed(2)} m³</td>
         </tr>
       `).join("");
+      html += `
+        <tr class="table-light fw-bold">
+          <td>TOTAL APORTE (Drench + Sólidos)</td>
+          <td class="text-center">—</td>
+          <td class="text-center font-monospace">${d.kpis_drench.completados} / ${d.kpis_drench.total_items}</td>
+          <td class="text-end metric-tabular">${Number(d.kpis_drench.camas_estandar_completadas || 0).toFixed(1)}</td>
+          <td class="text-end metric-tabular text-success">${Math.round((ap.drench_litros_aplicados || 0) + (ap.solidos_litros_aplicados || 0)).toLocaleString()} L</td>
+          <td class="text-end metric-tabular text-primary">${Number(ap.total_m3_aplicados || 0).toFixed(2)} m³</td>
+          <td class="text-end metric-tabular text-dark">${Number(ap.total_mm_aplicados || 0).toFixed(2)} mm</td>
+          <td class="text-end metric-tabular">${Number(ap.total_m3_programados || 0).toFixed(2)} m³</td>
+        </tr>
+      `;
+      tbodyAp.innerHTML = html;
     } else {
-      tbodyAp.innerHTML = `<tr><td colspan="6" class="text-center py-3 text-muted">No hay registros de riego para el filtro seleccionado.</td></tr>`;
+      tbodyAp.innerHTML = `<tr><td colspan="8" class="text-center py-3 text-muted">No hay aplicaciones Drench para el filtro seleccionado.</td></tr>`;
     }
 
     // Tabla Clasificaciones
@@ -188,15 +370,36 @@ async function cargarDatosReporte() {
       tbodyClasif.innerHTML = d.clasificaciones.map(c => `
         <tr>
           <td><span class="badge bg-dark-subtle text-dark fw-bold">${c.clasificacion}</span></td>
-          <td class="metric-tabular text-success">${c.completados}</td>
-          <td class="metric-tabular">${c.total}</td>
-          <td class="metric-tabular fw-bold ${c.porcentaje >= 80 ? 'text-success' : 'text-warning'}">
+          <td class="text-center metric-tabular text-success fw-bold">${c.completados}</td>
+          <td class="text-center metric-tabular">${c.total}</td>
+          <td class="text-end metric-tabular fw-bold ${c.porcentaje >= 80 ? 'text-success' : 'text-warning-emphasis'}">
             ${c.porcentaje}%
           </td>
         </tr>
       `).join("");
     } else {
       tbodyClasif.innerHTML = `<tr><td colspan="4" class="text-center py-3 text-muted">No hay datos de clasificación.</td></tr>`;
+    }
+
+    // Tabla Riegos Módulo 10 por Zona
+    const tbodyM10 = document.querySelector("#tabla-riegos-mod10 tbody");
+    const zonasM10 = m10.por_zona || [];
+    if (zonasM10.length > 0) {
+      tbodyM10.innerHTML = zonasM10.map(z => `
+        <tr>
+          <td class="fw-bold font-monospace">${z.zona}</td>
+          <td class="small text-muted">${z.tecnico}</td>
+          <td class="text-center metric-tabular"><span class="badge bg-light text-dark border">${z.bloques_regados}</span></td>
+          <td class="text-end metric-tabular">${z.pases_ducha}</td>
+          <td class="text-end metric-tabular">${z.min_goteo}</td>
+          <td class="text-end metric-tabular text-info fw-semibold">${z.ducha_m3.toFixed(2)}</td>
+          <td class="text-end metric-tabular text-warning-emphasis fw-semibold">${z.goteo_m3.toFixed(2)}</td>
+          <td class="text-end metric-tabular fw-bold text-primary">${z.total_m3.toFixed(2)} m³</td>
+          <td class="text-end metric-tabular fw-bold text-dark">${z.lamina_prom_mm.toFixed(2)} mm</td>
+        </tr>
+      `).join("");
+    } else {
+      tbodyM10.innerHTML = `<tr><td colspan="9" class="text-center py-3 text-muted">No hay registros de riego en Módulo 10 para esta semana/filtro.</td></tr>`;
     }
 
   } catch (err) {

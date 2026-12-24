@@ -127,6 +127,7 @@ class DrenchItem(db.Model):
             "cama_final": self.cama_final,
             "cama_estandar": round(float(self.cama_estandar or 0.0), 2),
             "edad": self.edad,
+            "segmento_edades": self.segmento_edades or f"Sem {self.edad}",
             "cantidad_camas": self.cantidad_camas,
             "completado": self.completado,
             "aplicador": self.aplicador or "",

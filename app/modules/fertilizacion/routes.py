@@ -136,6 +136,11 @@ def index():
 @login_required
 @permission_required('fertilizacion')
 def checklist():
+    from app.modules.fertilizacion.services.drench_service import (
+        obtener_mapa_bloques_dim,
+        resolver_info_bloque_dim,
+        calcular_aporte_drench_item,
+    )
     hoy = date.today()
     semana_calendario = calcular_semana_formato(hoy)
 
@@ -153,37 +158,150 @@ def checklist():
     if semana_calendario not in semanas_disponibles:
         semanas_disponibles.insert(0, semana_calendario)
 
-    drench_items = obtener_items_drench(semana=semana_activa)
+    drench_items_all = obtener_items_drench(semana=semana_activa)
+    # REGLA ESTRICTA: Solo aparecen en Check List las bombas/mesas ya ASIGNADAS (con día asignado y guardadas)
+    # desde Programas Trichos y Sólidos (más registros históricos legados ya completados sin estado_calibracion).
+    drench_items = []
+    sin_asignar_count = 0
+    for _it in drench_items_all:
+        _est = (_it.estado_calibracion or '').strip().upper()
+        if _est in ('ASIGNADO', 'EJECUTADA') or (not _est and _it.completado):
+            drench_items.append(_it)
+        else:
+            sin_asignar_count += 1
+    mapa_dim = obtener_mapa_bloques_dim()
 
-    # Separar Trichos (biológicos/enraizantes) vs Sólidos (Moshe, Alcaplant, Sulfato)
-    trichos_items = [
-        item for item in drench_items 
-        if not any(k in (item.bomba or '').upper() or k in (item.clasificacion or '').upper() for k in ['MOSHE', 'ALCAPLANT', 'SOLID', 'SÓLID', 'SULFATO'])
-    ]
-    solidos_items = [
-        item for item in drench_items 
-        if any(k in (item.bomba or '').upper() or k in (item.clasificacion or '').upper() for k in ['MOSHE', 'ALCAPLANT', 'SOLID', 'SÓLID', 'SULFATO'])
-    ]
+    def _bloque_sort_key(b_str):
+        import re as _re
+        m = _re.match(r'^(\d+)(.*)$', str(b_str or '').strip().upper())
+        return (int(m.group(1)), m.group(2)) if m else (999999, str(b_str or ''))
 
-    tecnicos = Tecnico.query.filter_by(activo=True).order_by(Tecnico.nombre).all()
-    variedades = VariedadFerti.query.filter_by(activo=True).order_by(VariedadFerti.nombre).all()
-    aplicadores = UsuarioAplicador.query.filter_by(activo=True).order_by(UsuarioAplicador.nombre).all()
+    items_enriquecidos = []
+    zonas_resumen = {}
+    clasif_resumen = {}
+    aporte_categorias = {}
 
-    riego_ducha_items = RiegoDuchaRegistro.query.filter_by(fecha=hoy).order_by(RiegoDuchaRegistro.id.desc()).all()
-    valvula_items = ValvulaRegistro.query.filter_by(fecha=hoy).order_by(ValvulaRegistro.id.desc()).all()
+    for item in drench_items:
+        info_b = resolver_info_bloque_dim(item.bloque, mapa_dim)
+        zona_nom = info_b['zona']
+        ap = calcular_aporte_drench_item(item, mapa_dim)
+        seg_ed = (item.segmento_edades or '').strip() or f"Sem {item.edad}"
+
+        obj = {
+            'id': item.id,
+            'bloque': str(item.bloque or '').strip(),
+            'zona': zona_nom,
+            'cultivo': item.cultivo or '-',
+            'actividad': item.actividad or '-',
+            'clasificacion': item.clasificacion or 'DRENCH',
+            'categoria_key': ap['categoria_key'],
+            'categoria_label': ap['categoria_label'],
+            'es_drench_liquido': ap['es_drench_liquido'],
+            'bomba': item.bomba or '-',
+            'cama_inicial': item.cama_inicial,
+            'cama_final': item.cama_final,
+            'cantidad_camas': item.cantidad_camas or 0,
+            'cama_estandar': round(float(item.cama_estandar or 0.0), 2),
+            'edad': item.edad,
+            'segmento_edades': seg_ed,
+            'dia_aplicacion': (item.dia_aplicacion or 'LUNES').upper(),
+            'estado_calibracion': (item.estado_calibracion or 'SIN_TOCAR').upper(),
+            'completado': bool(item.completado),
+            'aplicador': item.aplicador or '',
+            'tecnico': item.tecnico or info_b['tecnico'],
+            'fecha_completado': item.fecha_completado.strftime('%d/%m %H:%M') if item.fecha_completado else '',
+            'vol_cama_l': ap['vol_cama_l'],
+            'litros': ap['litros'],
+            'm3': ap['m3'],
+            'lamina_camas_mm': ap['lamina_camas_mm'],
+            'lamina_bloque_mm': ap['lamina_bloque_mm'],
+        }
+        items_enriquecidos.append(obj)
+
+        # Resumen por zona y bloque
+        z_entry = zonas_resumen.setdefault(zona_nom, {'zona': zona_nom, 'total': 0, 'completados': 0, 'bloques': {}})
+        z_entry['total'] += 1
+        if obj['completado']:
+            z_entry['completados'] += 1
+        b_entry = z_entry['bloques'].setdefault(obj['bloque'], {'bloque': obj['bloque'], 'zona': zona_nom, 'total': 0, 'completados': 0, 'cultivos': set()})
+        b_entry['total'] += 1
+        if obj['completado']:
+            b_entry['completados'] += 1
+        b_entry['cultivos'].add(obj['cultivo'])
+
+        # Resumen por categoría de aporte hídrico
+        c_entry = clasif_resumen.setdefault(ap['categoria_key'], {'key': ap['categoria_key'], 'label': ap['categoria_label'], 'total': 0, 'completados': 0})
+        c_entry['total'] += 1
+        if obj['completado']:
+            c_entry['completados'] += 1
+
+        a_entry = aporte_categorias.setdefault(ap['categoria_key'], {
+            'key': ap['categoria_key'],
+            'label': ap['categoria_label'],
+            'es_drench_liquido': ap['es_drench_liquido'],
+            'vol_cama_l': ap['vol_cama_l'],
+            'items_total': 0,
+            'items_aplicados': 0,
+            'camas_std_total': 0.0,
+            'camas_std_aplicadas': 0.0,
+            'litros_programados': 0.0,
+            'litros_aplicados': 0.0,
+        })
+        a_entry['items_total'] += 1
+        a_entry['camas_std_total'] += ap['camas_base']
+        a_entry['litros_programados'] += ap['litros']
+        if obj['completado']:
+            a_entry['items_aplicados'] += 1
+            a_entry['camas_std_aplicadas'] += ap['camas_base']
+            a_entry['litros_aplicados'] += ap['litros']
+
+    # Ordenar items por zona, bloque, cama_inicial, bomba
+    items_enriquecidos.sort(key=lambda x: (x['zona'], _bloque_sort_key(x['bloque']), x['cama_inicial'], x['bomba']))
+
+    zonas_ordenadas = []
+    for z_nom in sorted(zonas_resumen.keys()):
+        zd = zonas_resumen[z_nom]
+        blqs = []
+        for b_nom in sorted(zd['bloques'].keys(), key=_bloque_sort_key):
+            bd = zd['bloques'][b_nom]
+            blqs.append({
+                'bloque': bd['bloque'],
+                'zona': z_nom,
+                'total': bd['total'],
+                'completados': bd['completados'],
+                'cultivos': sorted(list(bd['cultivos']))
+            })
+        zonas_ordenadas.append({
+            'zona': z_nom,
+            'total': zd['total'],
+            'completados': zd['completados'],
+            'bloques': blqs
+        })
+
+    orden_cats = ['ENRAIZANTES', 'TRICHOS', 'BIOLOGICOS', 'DRENCH_HIERRO', 'DRENCH_OTROS', 'MOSHE', 'ALCAPLANT', 'SOLIDOS', 'PRESIEMBRA']
+    categorias_ordenadas = [clasif_resumen[k] for k in orden_cats if k in clasif_resumen]
+    aporte_lista = []
+    for k in orden_cats:
+        if k in aporte_categorias:
+            a = aporte_categorias[k]
+            a['camas_std_total'] = round(a['camas_std_total'], 2)
+            a['camas_std_aplicadas'] = round(a['camas_std_aplicadas'], 2)
+            a['litros_programados'] = round(a['litros_programados'], 1)
+            a['litros_aplicados'] = round(a['litros_aplicados'], 1)
+            a['m3_programados'] = round(a['litros_programados'] / 1000.0, 2)
+            a['m3_aplicados'] = round(a['litros_aplicados'] / 1000.0, 2)
+            aporte_lista.append(a)
 
     return render_template(
         'fertilizacion/checklist.html',
         hoy=hoy.strftime("%Y-%m-%d"),
         semana_activa=semana_activa,
         semanas_disponibles=semanas_disponibles,
-        trichos_items=trichos_items,
-        solidos_items=solidos_items,
-        riego_ducha_items=riego_ducha_items,
-        valvula_items=valvula_items,
-        tecnicos=tecnicos,
-        variedades=variedades,
-        aplicadores=aplicadores
+        items_json=items_enriquecidos,
+        zonas_json=zonas_ordenadas,
+        categorias_json=categorias_ordenadas,
+        aporte_categorias=aporte_lista,
+        sin_asignar_count=sin_asignar_count,
     )
 
 
@@ -548,53 +666,60 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
     if not assigned_beds:
         return 0
 
-    # 4. Consolidar camas contiguas por (bloque, cultivo, actividad, edad, bomba, clasificacion)
+    # 4. Consolidar camas contiguas por (bloque, cultivo, actividad, bomba, clasificacion)
+    #    - Une segmentos divididos de una misma cama física (ej. 4A/4B -> <= prev + 1)
+    #    - Une camas contiguas con distintas edades aplicables a la misma bomba (ej. camas 4-5 edad 3, 5-6 edad 4, 7-9 edad 5 -> camas 4-9, Sem 3-5)
+    #    - Mantiene separados los rangos que NO son contiguos (ej. camas 1-4 y camas 11-13)
+    def _fmt_segmento_edades(edades_set):
+        eds = sorted({int(e) for e in edades_set if e is not None})
+        if not eds:
+            return "Sem 0"
+        if len(eds) == 1:
+            return f"Sem {eds[0]}"
+        if eds[-1] - eds[0] + 1 == len(eds):
+            return f"Sem {eds[0]}-{eds[-1]}"
+        return "Sem " + ",".join(str(e) for e in eds)
+
     by_group = defaultdict(list)
     for b in assigned_beds:
-        by_group[(b['bloque'], b['cultivo'], b['actividad'], b['edad'], b['bomba'], b['clasificacion'])].append(b)
+        by_group[(b['bloque'], b['cultivo'], b['actividad'], b['bomba'], b['clasificacion'], b['apartado'])].append(b)
 
     segments = []
-    for (blq, crop, act, age, b_name, b_clasif), beds in by_group.items():
-        beds.sort(key=lambda x: x['num_cama'])
-        cur_seg = [beds[0]]
-        for i in range(1, len(beds)):
-            prev = beds[i-1]
-            curr = beds[i]
-            if curr['num_cama'] == prev['num_cama'] + 1:
-                cur_seg.append(curr)
-            else:
-                c_ini = cur_seg[0]['num_cama']
-                c_fin = cur_seg[-1]['num_cama']
-                segments.append({
-                    'bloque': blq,
-                    'cultivo': crop,
-                    'actividad': act,
-                    'edad': age,
-                    'bomba': b_name,
-                    'clasificacion': b_clasif,
-                    'cama_inicial': c_ini,
-                    'cama_final': c_fin,
-                    'cantidad_camas': len(cur_seg),
-                    'cama_estandar': sum(x['cama_estandar'] for x in cur_seg),
-                    'zona': cur_seg[0]['zona']
-                })
-                cur_seg = [curr]
-        if cur_seg:
-            c_ini = cur_seg[0]['num_cama']
-            c_fin = cur_seg[-1]['num_cama']
+    for (blq, crop, act, b_name, b_clasif, apar), beds in by_group.items():
+        beds.sort(key=lambda x: (x['num_cama'], x['edad']))
+
+        def _push_seg(seg_list):
+            c_ini = seg_list[0]['num_cama']
+            c_fin = seg_list[-1]['num_cama']
+            eds_seg = sorted({int(x['edad']) for x in seg_list})
+            camas_fisicas_unicas = len({int(x['num_cama']) for x in seg_list})
             segments.append({
                 'bloque': blq,
                 'cultivo': crop,
                 'actividad': act,
-                'edad': age,
+                'edad': eds_seg[0] if eds_seg else 0,
+                'segmento_edades': _fmt_segmento_edades(eds_seg),
                 'bomba': b_name,
                 'clasificacion': b_clasif,
+                'apartado': apar,
                 'cama_inicial': c_ini,
                 'cama_final': c_fin,
-                'cantidad_camas': len(cur_seg),
-                'cama_estandar': sum(x['cama_estandar'] for x in cur_seg),
-                'zona': cur_seg[0]['zona']
+                'cantidad_camas': camas_fisicas_unicas,
+                'cama_estandar': sum(x['cama_estandar'] for x in seg_list),
+                'zona': seg_list[0]['zona']
             })
+
+        cur_seg = [beds[0]]
+        for i in range(1, len(beds)):
+            prev = beds[i-1]
+            curr = beds[i]
+            if curr['num_cama'] <= prev['num_cama'] + 1:
+                cur_seg.append(curr)
+            else:
+                _push_seg(cur_seg)
+                cur_seg = [curr]
+        if cur_seg:
+            _push_seg(cur_seg)
 
     # 5. Guardar en base de datos: eliminar registros previos para esta semana y apartados
     w_clean = semana_dest_clean
@@ -645,7 +770,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
             cama_estandar=round(s['cama_estandar'], 2),
             tecnico=tec_name,
             grupo_id=1,
-            segmento_edades=f"Semana {s['edad']}",
+            segmento_edades=s.get('segmento_edades') or f"Sem {s['edad']}",
             dia_aplicacion=dia_def,
             estado_calibracion='SIN_TOCAR',
             completado=False
@@ -926,7 +1051,21 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
                 'productos_calculados': []
             }
 
-        calibracion_por_bomba[b_key]['edades'].add(ed)
+        # Extraer todas las edades representadas en segmento_edades (ej. "Sem 3-5" -> {3,4,5})
+        seg_ed_raw = (item.segmento_edades or '').strip()
+        seg_ed_lbl = seg_ed_raw if seg_ed_raw else f"Sem {ed}"
+        edades_del_item = {ed}
+        m_rng = re.search(r'(\d+)\s*[-–aA]\s*(\d+)', seg_ed_raw)
+        if m_rng:
+            e1, e2 = int(m_rng.group(1)), int(m_rng.group(2))
+            if e2 >= e1 and (e2 - e1) <= 25:
+                edades_del_item = set(range(e1, e2 + 1))
+        else:
+            nums_ed = [int(x) for x in re.findall(r'\d+', seg_ed_raw)]
+            if nums_ed:
+                edades_del_item = set(nums_ed)
+
+        calibracion_por_bomba[b_key]['edades'].update(edades_del_item)
         calibracion_por_bomba[b_key]['variedades'].add(item.cultivo or 'GENERAL')
 
         c_camas_it = float(item.cantidad_camas or 0)
@@ -994,6 +1133,7 @@ def procesar_calibracion_fertilizacion(drench_items, semana=None):
             'cultivo': item.cultivo or 'GENERAL',
             'variedad': item.cultivo or 'GENERAL',
             'edad': ed,
+            'segmento_edades': seg_ed_lbl,
             'dia_aplicacion': dia_item,
             'estado_calibracion': estado_item,
             'cama_inicial': c_inic_it,
@@ -1943,6 +2083,7 @@ def api_calibracion_guardar():
                     cantidad_camas=c_cam,
                     cama_estandar=round(float(it_info.get('cama_estandar', 0.0)), 2),
                     edad=int(float(it_info.get('edad', 0))),
+                    segmento_edades=str(it_info.get('segmento_edades') or f"Sem {int(float(it_info.get('edad', 0)))}").strip(),
                     tecnico=str(it_info.get('tecnico', 'Técnico 1 (C1)')).strip(),
                     dosis_diferenciada=d_diff,
                     estado_calibracion=est_val,
@@ -1964,6 +2105,8 @@ def api_calibracion_guardar():
                         item.cama_final = int(float(it_info['cama_final']))
                     if 'edad' in it_info:
                         item.edad = int(float(it_info['edad']))
+                    if 'segmento_edades' in it_info and it_info['segmento_edades']:
+                        item.segmento_edades = str(it_info['segmento_edades']).strip()
                     if 'dosis_diferenciada' in it_info:
                         item.dosis_diferenciada = float(it_info['dosis_diferenciada']) if it_info['dosis_diferenciada'] else None
                     dia_val = str(it_info.get('dia_aplicacion') or target_dia or '').strip().upper()
@@ -2527,19 +2670,26 @@ def api_moshe_cambiar_modo():
 @login_required
 @permission_required('fertilizacion')
 def reportes():
+    from sqlalchemy import text as _sqlt
     tecnicos = Tecnico.query.filter_by(activo=True).order_by(Tecnico.nombre).all()
     hoy_str = date.today().strftime("%Y-%m-%d")
     semana_actual = calcular_semana_formato()
 
-    semanas_db = [
-        r[0] for r in db.session.query(DrenchItem.semana)
-        .filter(DrenchItem.semana.isnot(None))
-        .distinct()
-        .order_by(DrenchItem.semana.desc())
-        .all()
-    ]
-    if not semanas_db:
-        semanas_db = [semana_actual]
+    sems_set = set()
+    for r in db.session.query(DrenchItem.semana).filter(DrenchItem.semana.isnot(None)).distinct().all():
+        if r[0]:
+            sems_set.add(str(r[0]).strip())
+    try:
+        for r in db.session.execute(_sqlt("SELECT DISTINCT semana FROM riego_diario WHERE semana IS NOT NULL")).fetchall():
+            if r[0]:
+                sems_set.add(str(int(r[0])))
+    except Exception:
+        pass
+    if not sems_set:
+        sems_set.add(semana_actual)
+    semanas_db = sorted(list(sems_set), reverse=True)
+    if semana_actual not in semanas_db:
+        semana_actual = semanas_db[0]
 
     return render_template(
         'fertilizacion/reports.html',
@@ -2716,6 +2866,37 @@ def api_drench_toggle():
         "success": True,
         "message": msg,
         "item": item.to_dict()
+    })
+
+
+@fertilizacion_bp.route('/api/drench/toggle-batch', methods=['POST'])
+@login_required
+def api_drench_toggle_batch():
+    """Marca o desmarca varios DrenchItem en una sola operación (ej. completar todas las bombas de un bloque)."""
+    data = request.get_json() or {}
+    ids = data.get('ids') or []
+    nuevo_estado = bool(data.get('completado', True))
+    aplicador = data.get('aplicador') or session.get('username', 'Sistema')
+    if not ids or not isinstance(ids, list):
+        return jsonify({"success": False, "message": "Lista de IDs requerida"}), 400
+
+    int_ids = [int(i) for i in ids if str(i).isdigit()]
+    items = DrenchItem.query.filter(DrenchItem.id.in_(int_ids)).all()
+    now_dt = datetime.now()
+    updated = []
+    for it in items:
+        it.completado = nuevo_estado
+        if nuevo_estado:
+            it.aplicador = aplicador
+            it.fecha_completado = now_dt
+        else:
+            it.fecha_completado = None
+        updated.append(it.to_dict())
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "count": len(updated),
+        "items": updated
     })
 
 # ==============================================================================

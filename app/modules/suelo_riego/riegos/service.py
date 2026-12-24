@@ -1571,6 +1571,7 @@ def obtener_buckets_con_riego(
         conds.append('UPPER(TRIM(zona)) = :zona')
         params['zona'] = zona.strip().upper()
 
+    buckets = set()
     try:
         if por_dia:
             if fecha_min is not None:
@@ -1589,7 +1590,9 @@ def obtener_buckets_con_riego(
                 text(f"SELECT DISTINCT fecha FROM riego_diario WHERE {where_sql} ORDER BY fecha ASC"),
                 params,
             ).all()
-            return [r[0].isoformat() for r in rows if r[0] is not None]
+            for r in rows:
+                if r[0] is not None:
+                    buckets.add(r[0].isoformat())
         else:
             if semanas_permitidas:
                 sems_i = [int(s) for s in semanas_permitidas if str(s).strip().isdigit()]
@@ -1607,10 +1610,85 @@ def obtener_buckets_con_riego(
                 text(f"SELECT DISTINCT semana FROM riego_diario WHERE {where_sql} ORDER BY semana ASC"),
                 params,
             ).all()
-            return [str(int(r[0])) for r in rows if r[0] is not None]
+            for r in rows:
+                if r[0] is not None:
+                    buckets.add(str(int(r[0])))
     except Exception:
         db.session.rollback()
-        return []
+
+    # Incluir también fechas/semanas con aplicaciones Drench/Trichos completadas en campo
+    try:
+        from app.modules.fertilizacion.services.drench_service import (
+            obtener_mapa_bloques_dim,
+            resolver_info_bloque_dim,
+            clasificar_categoria_drench,
+        )
+        mapa_dim = obtener_mapa_bloques_dim()
+        pms_set = None
+        if pm and pm != 'TODOS':
+            pms_l = [t.strip().upper() for t in str(pm).split(',') if t.strip() and t.strip().upper() != 'TODOS']
+            if pms_l:
+                pms_set = set(pms_l)
+        blq_t = bloque_f.strip().upper() if (bloque_f and bloque_f != 'TODOS') else None
+        zona_t = zona.strip().upper() if (zona and zona != 'TODAS') else None
+        sems_ok = {str(s).strip() for s in semanas_permitidas} if semanas_permitidas else None
+
+        rows_d = db.session.execute(
+            text("""
+                SELECT semana, fecha, fecha_completado, bloque, cultivo, bomba, clasificacion
+                FROM drench_items
+                WHERE completado = TRUE
+            """)
+        ).mappings().all()
+
+        for r in rows_d:
+            _, _, vol_c, _ = clasificar_categoria_drench(r['bomba'], r['clasificacion'])
+            if vol_c <= 0:
+                continue
+            blq_raw = str(r['bloque'] or '').strip().upper()
+            info_b = resolver_info_bloque_dim(blq_raw, mapa_dim)
+            z_b = str(info_b.get('zona') or 'ZONA GENERAL').strip().upper()
+            cult_u = str(r['cultivo'] or '').strip().upper()
+            if pms_set and cult_u not in pms_set:
+                continue
+            if blq_t and blq_raw != blq_t and blq_raw.replace('BL ', '').replace('BL', '').strip() != blq_t:
+                continue
+            if zona_t and z_b != zona_t:
+                continue
+
+            dt_ap = r['fecha_completado'].date() if r['fecha_completado'] else r['fecha']
+            raw_s = str(r['semana'] or '').strip().replace('-', '').replace('_', '')
+            if len(raw_s) == 6 and raw_s.isdigit():
+                sem_norm = raw_s[2:]
+            elif len(raw_s) == 4 and raw_s.isdigit():
+                sem_norm = raw_s
+            elif dt_ap:
+                iy, iw, _ = dt_ap.isocalendar()
+                sem_norm = f"{str(iy)[-2:]}{iw:02d}"
+            else:
+                continue
+
+            if sems_ok and sem_norm not in sems_ok:
+                continue
+
+            if por_dia:
+                if not dt_ap:
+                    continue
+                if fecha_min is not None and dt_ap < fecha_min:
+                    continue
+                if fecha_max is not None and dt_ap > fecha_max:
+                    continue
+                buckets.add(dt_ap.isoformat())
+            else:
+                if fecha_min is not None and dt_ap and dt_ap < fecha_min:
+                    continue
+                if fecha_max is not None and dt_ap and dt_ap > fecha_max:
+                    continue
+                buckets.add(sem_norm)
+    except Exception:
+        db.session.rollback()
+
+    return sorted(buckets)
 
 
 def _resolver_eto_por_fechas(fechas_lista: list[date], station_key: str = 'finca1') -> dict[date, float]:
@@ -1961,6 +2039,117 @@ def _contar_bloques_activos_filtro(
         return 1
 
 
+def _calcular_mapa_drench_tensiometria(
+    buckets_sorted: list[str],
+    por_dia: bool = True,
+    pm: str | None = None,
+    bloque_f: str | None = None,
+    zona: str | None = None,
+    n_activos: int = 1,
+) -> dict[str, float]:
+    """
+    Calcula la lámina de aporte hídrico de Drench/Trichos/Biológicos/Sólidos (mm = L/m²)
+    desde `drench_items` donde `completado = TRUE` (ejecutados en campo), alineada con `buckets_sorted`.
+    - Trichos / Biológicos / Enraizantes / Drench Hierro: 41.7 L/cama estándar.
+    - Moshe / Alcaplant / Sólidos: 30.0 L/cama estándar.
+    - Presiembra (seco): 0 L/cama.
+    - Prorrateo a nivel bloque: litros_aplicados / (max(camas_std_bloque, camas_std_aplicadas) * 33.0 m²).
+    """
+    if not buckets_sorted:
+        return {}
+
+    from app.modules.fertilizacion.services.drench_service import (
+        obtener_mapa_bloques_dim,
+        resolver_info_bloque_dim,
+        clasificar_categoria_drench,
+        AREA_CAMA_ESTANDAR_M2,
+    )
+
+    mapa_dim = obtener_mapa_bloques_dim()
+    pms_set = None
+    if pm and pm != 'TODOS':
+        pms_list = [t.strip().upper() for t in str(pm).split(',') if t.strip() and t.strip().upper() != 'TODOS']
+        if pms_list:
+            pms_set = set(pms_list)
+    blq_target = bloque_f.strip().upper() if (bloque_f and bloque_f != 'TODOS') else None
+    zona_target = zona.strip().upper() if (zona and zona != 'TODAS') else None
+
+    buckets_set = {str(b).strip() for b in buckets_sorted}
+    por_bucket_bloque: dict[str, dict[str, float]] = {}
+
+    try:
+        rows = db.session.execute(
+            text("""
+                SELECT semana, fecha, fecha_completado, bloque, cultivo, bomba, clasificacion,
+                       COALESCE(cama_estandar, 0)::float AS cama_estandar,
+                       COALESCE(cantidad_camas, 0)::float AS cantidad_camas
+                FROM drench_items
+                WHERE completado = TRUE
+            """)
+        ).mappings().all()
+
+        for r in rows:
+            cat_key, _, vol_cama, _ = clasificar_categoria_drench(r['bomba'], r['clasificacion'])
+            if vol_cama <= 0:
+                continue
+
+            blq_raw = str(r['bloque'] or '').strip().upper()
+            info_b = resolver_info_bloque_dim(blq_raw, mapa_dim)
+            z_b = str(info_b.get('zona') or 'ZONA GENERAL').strip().upper()
+            cult_u = str(r['cultivo'] or '').strip().upper()
+
+            if pms_set and cult_u not in pms_set:
+                continue
+            if blq_target and blq_raw != blq_target and blq_raw.replace('BL ', '').replace('BL', '').strip() != blq_target:
+                continue
+            if zona_target and z_b != zona_target:
+                continue
+
+            if por_dia:
+                dt_ap = r['fecha_completado'].date() if r['fecha_completado'] else r['fecha']
+                if not dt_ap:
+                    continue
+                b_key = dt_ap.isoformat()
+            else:
+                raw_s = str(r['semana'] or '').strip().replace('-', '').replace('_', '')
+                if len(raw_s) == 6 and raw_s.isdigit():
+                    b_key = raw_s[2:]
+                elif len(raw_s) == 4 and raw_s.isdigit():
+                    b_key = raw_s
+                else:
+                    dt_ap = r['fecha_completado'].date() if r['fecha_completado'] else r['fecha']
+                    if not dt_ap:
+                        continue
+                    iso_y, iso_w, _ = dt_ap.isocalendar()
+                    b_key = f"{str(iso_y)[-2:]}{iso_w:02d}"
+
+            if b_key not in buckets_set:
+                continue
+
+            camas_ap = float(r['cama_estandar'] or 0.0)
+            if camas_ap <= 0:
+                camas_ap = float(r['cantidad_camas'] or 0.0)
+            if camas_ap <= 0:
+                continue
+
+            litros = camas_ap * vol_cama
+            camas_blq = float(info_b.get('camas_std') or 0.0)
+            denom = max(camas_blq, camas_ap) if camas_blq > 0 else camas_ap
+            mm_blq = litros / (denom * AREA_CAMA_ESTANDAR_M2) if denom > 0 else 0.0
+
+            b_map = por_bucket_bloque.setdefault(b_key, {})
+            b_map[blq_raw] = b_map.get(blq_raw, 0.0) + mm_blq
+    except Exception:
+        db.session.rollback()
+        return {}
+
+    res: dict[str, float] = {}
+    for b_key, blq_dict in por_bucket_bloque.items():
+        denom_blqs = max(len(blq_dict), int(max(1, n_activos)))
+        res[b_key] = round(sum(blq_dict.values()) / denom_blqs, 2)
+    return res
+
+
 def obtener_series_riego_para_tensiometria(
     buckets_sorted: list[str],
     por_dia: bool = True,
@@ -1972,7 +2161,8 @@ def obtener_series_riego_para_tensiometria(
     Devuelve las series alineadas 1:1 con `buckets_sorted` para el gráfico combinado de Tensiometría:
     - `riego_goteo_mm`: lámina de aporte por goteros (mm).
     - `riego_caminos_mm`: lámina de aporte por riego de caminos / ducha (mm).
-    - `riego_total_mm`: suma `riego_goteo_mm + riego_caminos_mm` (mm).
+    - `riego_drench_mm`: lámina de aporte por Drench / Trichos / Biológicos / Sólidos aplicados (mm).
+    - `riego_total_mm`: suma `riego_goteo_mm + riego_caminos_mm + riego_drench_mm` (mm).
 
     Por Día (`por_dia=True`): lámina diaria exacta del bloque (o promedio diario de los bloques filtrados).
     Por Semana (`por_dia=False`): SUMA los aportes diarios de cada bloque en la semana (mm/semana),
@@ -1983,10 +2173,12 @@ def obtener_series_riego_para_tensiometria(
         return {
             'riego_goteo_mm': [],
             'riego_caminos_mm': [],
+            'riego_drench_mm': [],
             'riego_total_mm': [],
             'eto_mm': [],
             'goteo_total_mm': 0.0,
             'caminos_total_mm': 0.0,
+            'drench_total_mm': 0.0,
             'riego_total_periodo_mm': 0.0,
             'eto_total_mm': 0.0,
         }
@@ -2120,19 +2312,31 @@ def obtener_series_riego_para_tensiometria(
     except Exception:
         db.session.rollback()
 
+    mapa_drench = _calcular_mapa_drench_tensiometria(
+        buckets_sorted=buckets_sorted,
+        por_dia=por_dia,
+        pm=pm,
+        bloque_f=bloque_f,
+        zona=zona,
+        n_activos=n_activos,
+    )
+
     serie_got = [round(mapa_got.get(str(b), 0.0), 2) for b in buckets_sorted]
     serie_cam = [round(mapa_cam.get(str(b), 0.0), 2) for b in buckets_sorted]
-    serie_tot = [round(g + c, 2) for g, c in zip(serie_got, serie_cam)]
+    serie_dr = [round(mapa_drench.get(str(b), 0.0), 2) for b in buckets_sorted]
+    serie_tot = [round(g + c + d, 2) for g, c, d in zip(serie_got, serie_cam, serie_dr)]
     serie_eto = [mapa_eto.get(str(b)) for b in buckets_sorted]
     eto_nums = [v for v in serie_eto if v is not None]
 
     return {
         'riego_goteo_mm': serie_got,
         'riego_caminos_mm': serie_cam,
+        'riego_drench_mm': serie_dr,
         'riego_total_mm': serie_tot,
         'eto_mm': serie_eto,
         'goteo_total_mm': round(sum(serie_got), 2),
         'caminos_total_mm': round(sum(serie_cam), 2),
+        'drench_total_mm': round(sum(serie_dr), 2),
         'riego_total_periodo_mm': round(sum(serie_tot), 2),
         'eto_total_mm': round(sum(eto_nums), 2) if eto_nums else 0.0,
     }
@@ -2210,7 +2414,17 @@ def obtener_balance_ultimo_dia(
             if eto_res > eto:
                 eto = round(float(eto_res), 2)
 
-        aporte = round(lluvia + goteros + caminos, 2)
+        drench_map_ult = _calcular_mapa_drench_tensiometria(
+            buckets_sorted=[f_ult.isoformat()],
+            por_dia=True,
+            pm=pm,
+            bloque_f=bloque_f,
+            zona=zona,
+            n_activos=n_activos,
+        )
+        drench_mm = round(float(drench_map_ult.get(f_ult.isoformat(), 0.0)), 2)
+
+        aporte = round(lluvia + goteros + caminos + drench_mm, 2)
         balance = round(aporte - eto, 2)
         pct = round((aporte / eto) * 100.0, 1) if eto > 0 else (100.0 if aporte > 0 else 0.0)
 
@@ -2219,7 +2433,8 @@ def obtener_balance_ultimo_dia(
             'lluvia_mm': round(lluvia, 2),
             'goteros_mm': round(goteros, 2),
             'caminos_mm': round(caminos, 2),
-            'riego_mm': round(goteros + caminos, 2),
+            'drench_mm': drench_mm,
+            'riego_mm': round(goteros + caminos + drench_mm, 2),
             'aporte_total_mm': aporte,
             'eto_mm': round(eto, 2),
             'balance_mm': balance,

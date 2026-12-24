@@ -543,7 +543,7 @@
                 {{ it.variedad }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-center font-monospace small align-middle">
-                Sem {{ it.edad }}
+                {{ it.segmento_edades or ('Sem ' ~ it.edad) }}
               </td>
               <td rowspan="{{ num_prods }}" class="text-end font-monospace fw-bold text-success bg-white fs-7 align-middle border-start border-end">
                 {{ it.cantidad_camas }}
