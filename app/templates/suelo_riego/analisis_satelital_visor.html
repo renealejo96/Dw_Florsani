@@ -382,6 +382,19 @@
       overflow: hidden;
       display: inline-flex;
     }
+
+    /* Renderizado nítido píxel a píxel (10m Sentinel-2) para la capa raster */
+    .sentinel-pixel-overlay {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .raster-btn-group .btn {
+      font-size: 0.72rem;
+      padding: 0.22rem 0.5rem;
+    }
   </style>
 </head>
 <body>
@@ -571,7 +584,20 @@
               </span>
               <span id="badge-comparativa-fecha" class="badge bg-secondary font-mono-num small d-none" style="font-size: 0.7rem;"></span>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <!-- Selector Capa Satelital Real (Píxel a Píxel 10 m) -->
+              <div class="btn-group btn-group-sm raster-btn-group" role="group" aria-label="Capa Sentinel-2 real" title="Superponer imagen real de Sentinel-2 (10 m/píxel) sobre la finca">
+                <button type="button" class="btn btn-outline-info active" data-raster-mode="off" onclick="setSentinelRasterMode('off')">
+                  Bloques
+                </button>
+                <button type="button" class="btn btn-outline-info" data-raster-mode="rgb" onclick="setSentinelRasterMode('rgb')" title="Ver foto real Sentinel-2 (color natural B04/B03/B02) de esta fecha">
+                  🛰️ RGB Real
+                </button>
+                <button type="button" class="btn btn-outline-success" data-raster-mode="ndvi" onclick="setSentinelRasterMode('ndvi')" title="Ver NDVI píxel por píxel (10 m) con máscara de nubes SCL">
+                  🟩 NDVI Píxel
+                </button>
+              </div>
+              <span id="badge-raster-status" class="badge bg-info text-dark font-mono-num d-none" style="font-size: 0.68rem;"></span>
               <!-- Botón Toggle Calicatas de Suelo -->
               <button id="btn-toggle-calicatas" class="btn btn-sm btn-outline-light d-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.72rem;" title="Mostrar u ocultar los 14 puntos de calicatas de suelo muestreadas (puntos blancos)">
                 <i class="fa-solid fa-circle-dot text-light"></i>
@@ -1041,12 +1067,56 @@
     let labelsVisible = false;
     let calicatasLayer = null;
     let showCalicatas = true;
+    let sentinelRasterMode = "off"; // 'off' | 'rgb' | 'ndvi'
+    let sentinelRasterLayer = null;
+    let sentinelRasterRequestSeq = 0;
+
+    // Perfiles calibrados por cultivo (se sobreescriben si llegan desde perfiles_calibrados.json)
+    const PERFILES_CULTIVO_DEFAULT = {
+      GYPSOPHILA: { alerta: 0.23, opt_min: 0.27, opt_max: 0.33, savi_opt: 0.22 },
+      HYPERICUM:  { alerta: 0.35, opt_min: 0.42, opt_max: 0.58, savi_opt: 0.35 },
+      SOLIDAGO:   { alerta: 0.32, opt_min: 0.38, opt_max: 0.46, savi_opt: 0.32 },
+      VERONICA:   { alerta: 0.29, opt_min: 0.35, opt_max: 0.45, savi_opt: 0.29 }
+    };
+
+    function getPerfilCultivo(cultivoRaw) {
+      const flor = String(cultivoRaw || "").toUpperCase();
+      const jsonCultivos = rawData && rawData.perfiles_calibrados && rawData.perfiles_calibrados.cultivos
+        ? rawData.perfiles_calibrados.cultivos
+        : null;
+      for (const key of ["GYPSOPHILA", "HYPERICUM", "SOLIDAGO", "VERONICA"]) {
+        if (flor.includes(key)) {
+          if (jsonCultivos && jsonCultivos[key]) {
+            const c = jsonCultivos[key];
+            return {
+              clave: key,
+              alerta: Number(c.umbral_alerta_ndvi),
+              opt_min: Number(c.ndvi_optimo_min),
+              opt_max: Number(c.ndvi_optimo_max),
+              savi_opt: Number(c.savi_optimo_min || (c.ndvi_optimo_min * 0.8))
+            };
+          }
+          return { clave: key, ...PERFILES_CULTIVO_DEFAULT[key] };
+        }
+      }
+      return null;
+    }
+
+    function isBloqueNublado(h) {
+      if (!h) return false;
+      return Boolean(h.sin_datos_nube) || (h.ndvi_med === null && h.ndmi_med === null);
+    }
 
     document.addEventListener("DOMContentLoaded", () => {
       initMap();
       fetchDatos();
 
-      document.getElementById("select-fecha").addEventListener("change", renderDashboard);
+      document.getElementById("select-fecha").addEventListener("change", () => {
+        renderDashboard();
+        if (sentinelRasterMode !== "off") {
+          loadSentinelRasterOverlay(sentinelRasterMode);
+        }
+      });
       document.getElementById("select-indice").addEventListener("change", handleIndiceChange);
       document.getElementById("select-cultivo").addEventListener("change", renderDashboard);
       document.getElementById("slider-umbral").addEventListener("input", (e) => {
@@ -1147,25 +1217,27 @@
     }
 
     function getIndiceValue(p, fecha, indiceKey) {
-      if (!p || !p.historial) return 0;
+      if (!p || !p.historial) return null;
       const hCurr = p.historial[fecha];
-      if (!hCurr) return 0;
+      if (!hCurr || isBloqueNublado(hCurr)) return null;
 
       if (indiceKey.startsWith("delta_")) {
-        if (!rawData.metadata || !rawData.metadata.fechas) return 0;
+        if (!rawData.metadata || !rawData.metadata.fechas) return null;
         const fIdx = rawData.metadata.fechas.indexOf(fecha);
-        if (fIdx <= 0) return 0;
+        if (fIdx <= 0) return null;
         const prevFecha = rawData.metadata.fechas[fIdx - 1];
         const hPrev = p.historial[prevFecha];
-        if (!hPrev) return 0;
+        if (!hPrev || isBloqueNublado(hPrev)) return null;
 
         const baseKey = indiceKey === "delta_ndvi" ? "ndvi_med" : "ndmi_med";
-        const valCurr = hCurr[baseKey] !== undefined ? hCurr[baseKey] : 0;
-        const valPrev = hPrev[baseKey] !== undefined ? hPrev[baseKey] : 0;
+        const valCurr = hCurr[baseKey];
+        const valPrev = hPrev[baseKey];
+        if (valCurr === null || valCurr === undefined || valPrev === null || valPrev === undefined) return null;
         return valCurr - valPrev;
       }
 
-      return hCurr[indiceKey] !== undefined ? hCurr[indiceKey] : (hCurr.ndvi_med || 0);
+      const v = hCurr[indiceKey];
+      return (v !== undefined && v !== null) ? v : (hCurr.ndvi_med !== undefined ? hCurr.ndvi_med : null);
     }
 
     function handleIndiceChange() {
@@ -1207,7 +1279,7 @@
     }
 
     function isBlockInAlert(p, h, indiceKey, umbral) {
-      if (!h) return false;
+      if (!h || isBloqueNublado(h)) return false;
       const cat = p.categoria_agronomica || "";
       if (cat.includes("100% VACIO") || cat.includes("SIEMBRA ESCALONADA") || p.cultivo === "VACIO / TUMBA") {
         return false;
@@ -1216,25 +1288,32 @@
       if (indiceKey.startsWith("delta_")) {
         const fecha = document.getElementById("select-fecha").value;
         const delta = getIndiceValue(p, fecha, indiceKey);
+        if (delta === null || delta === undefined) return false;
         return delta < umbral;
       } else if (indiceKey === "ndmi_med") {
-        const val = h.ndmi_med !== undefined ? h.ndmi_med : 0;
-        const p90 = h.ndvi_p90 !== undefined ? h.ndvi_p90 : 0;
+        if (h.ndmi_med === null || h.ndmi_med === undefined) return false;
+        const val = h.ndmi_med;
+        const p90 = h.ndvi_p90 !== undefined && h.ndvi_p90 !== null ? h.ndvi_p90 : 0;
         const cob = h.cobertura_rf_pct !== undefined ? h.cobertura_rf_pct : 0;
         const tieneGutacion = (val >= 0.17 && (p90 > 0.52 || cob > 65));
         return val < (umbral !== undefined ? umbral : 0.01) || tieneGutacion;
       } else {
-        const flor = (p.cultivo || "").toUpperCase();
-        const val = h[indiceKey] !== undefined ? h[indiceKey] : h.ndvi_med;
-        if (flor.includes("GYPSOPHILA")) return val < 0.24;
-        if (flor.includes("HYPERICUM")) return val < 0.35;
-        if (flor.includes("SOLIDAGO")) return val < 0.32;
-        if (flor.includes("VERONICA")) return val < 0.29;
+        const val = (h[indiceKey] !== undefined && h[indiceKey] !== null) ? h[indiceKey] : h.ndvi_med;
+        if (val === null || val === undefined) return false;
+        const perfil = getPerfilCultivo(p.cultivo);
+        if (perfil) {
+          const factorSavi = (indiceKey === "savi_med") ? (perfil.savi_opt / perfil.opt_min) : 1.0;
+          return val < (perfil.alerta * factorSavi);
+        }
         return val < umbral;
       }
     }
 
     function getDiagnosticoBadge(p, h, indiceKey, umbral) {
+      if (h && isBloqueNublado(h)) {
+        const np = h.nube_bloque_pct !== undefined ? ` (${h.nube_bloque_pct}%)` : "";
+        return `<span class="badge bg-secondary text-light" title="Bloque cubierto por nubes/sombra según máscara SCL Sentinel-2">☁️ Nublado${np}</span>`;
+      }
       const cat = p.categoria_agronomica || "";
       if (cat.includes("100% VACIO") || p.cultivo === "VACIO / TUMBA") {
         return '<span class="badge bg-secondary">Tumba / Suelo</span>';
@@ -1249,14 +1328,16 @@
       if (indiceKey.startsWith("delta_")) {
         const fecha = document.getElementById("select-fecha").value;
         const delta = getIndiceValue(p, fecha, indiceKey);
+        if (delta === null || delta === undefined) return '<span class="badge bg-secondary">Sin comparativa</span>';
         if (delta >= 0.05) return '<span class="badge bg-success">Fuerte Subida</span>';
         if (delta >= 0.02) return '<span class="badge badge-optimo">📈 En Crecimiento</span>';
         if (delta > -0.02 && delta < 0.02) return '<span class="badge bg-secondary">⚖️ Estable</span>';
         if (delta > -0.05 && delta <= -0.02) return '<span class="badge badge-alerta">📉 Declive</span>';
         return '<span class="badge badge-critico">🚨 Caída Crítica</span>';
       } else if (indiceKey === "ndmi_med") {
-        const val = h.ndmi_med !== undefined ? h.ndmi_med : 0;
-        const p90 = h.ndvi_p90 !== undefined ? h.ndvi_p90 : 0;
+        if (h.ndmi_med === null || h.ndmi_med === undefined) return '<span class="badge bg-secondary">Sin datos</span>';
+        const val = h.ndmi_med;
+        const p90 = h.ndvi_p90 !== undefined && h.ndvi_p90 !== null ? h.ndvi_p90 : 0;
         const cob = h.cobertura_rf_pct !== undefined ? h.cobertura_rf_pct : 0;
         const tieneGutacion = (val >= 0.17 && (p90 > 0.52 || cob > 65));
 
@@ -1267,18 +1348,12 @@
         if (val >= -0.06) return '<span class="badge bg-warning text-dark border border-warning">📉 Déficit Hídrico</span>';
         return '<span class="badge bg-danger text-light">🔥 Estrés Hídrico Crítico</span>';
       } else {
-        const flor = (p.cultivo || "").toUpperCase();
-        const val = h[indiceKey] !== undefined ? h[indiceKey] : 0;
+        const val = (h[indiceKey] !== undefined && h[indiceKey] !== null) ? h[indiceKey] : 0;
+        const perfil = getPerfilCultivo(p.cultivo);
         let esAlerta = false;
-
-        if (flor.includes("GYPSOPHILA")) {
-          esAlerta = val < 0.24;
-        } else if (flor.includes("HYPERICUM")) {
-          esAlerta = val < 0.35;
-        } else if (flor.includes("SOLIDAGO")) {
-          esAlerta = val < 0.32;
-        } else if (flor.includes("VERONICA")) {
-          esAlerta = val < 0.29;
+        if (perfil) {
+          const factorSavi = (indiceKey === "savi_med") ? (perfil.savi_opt / perfil.opt_min) : 1.0;
+          esAlerta = val < (perfil.alerta * factorSavi);
         } else {
           esAlerta = val < umbral;
         }
@@ -1352,7 +1427,7 @@
 
       poligonos.forEach(p => {
         const h = p.historial[fecha];
-        if (h && (h.ndvi_med > 0 || h.ndmi_med !== undefined)) {
+        if (h && !isBloqueNublado(h) && (h.ndvi_med > 0 || (h.ndmi_med !== undefined && h.ndmi_med !== null))) {
           const esTumba = (p.cultivo === "VACIO / TUMBA") || (p.categoria_agronomica && p.categoria_agronomica.includes("100% VACIO"));
           const esSiembraParcial = p.categoria_agronomica && p.categoria_agronomica.includes("SIEMBRA ESCALONADA");
 
@@ -1360,14 +1435,16 @@
           const incluirEnProm = (!esTumba && !esSiembraParcial) || document.getElementById("select-cultivo").value === "VACIO / TUMBA";
           const deltaVal = getIndiceValue(p, fecha, indiceKey);
 
-          if (incluirEnProm && h.ndvi_med > 0) {
+          if (incluirEnProm && h.ndvi_med !== null && h.ndvi_med > 0) {
             sumNdvi += h.ndvi_med;
-            sumSavi += h.savi_med;
-            sumNdmi += h.ndmi_med;
-            sumDelta += deltaVal;
+            sumSavi += (h.savi_med || 0);
+            sumNdmi += (h.ndmi_med || 0);
+            if (deltaVal !== null && deltaVal !== undefined) {
+              sumDelta += deltaVal;
+              if (deltaVal >= 0.02) lotesAumento++;
+              if (deltaVal <= -0.02) lotesCaida++;
+            }
             countValid++;
-            if (deltaVal >= 0.02) lotesAumento++;
-            if (deltaVal <= -0.02) lotesCaida++;
           }
 
           const enAlerta = isBlockInAlert(p, h, indiceKey, umbralCritico);
@@ -1651,10 +1728,13 @@
       })), {
         style: function (feature) {
           const p = feature.properties;
+          const h = p.current_hist || {};
           const val = getIndiceValue(p, fecha, indiceKey);
           const matches = matchesCropFilter(p);
           const esTumba = (p.cultivo === "VACIO / TUMBA") || 
                           (p.categoria_agronomica && p.categoria_agronomica.includes("100% VACIO"));
+          const esNublado = isBloqueNublado(h);
+          const rasterActivo = (sentinelRasterMode !== "off");
 
           if (esTumba) {
             // No pintar nada (relleno transparente) para no causar asombro ni alarma en tierra desnuda
@@ -1667,10 +1747,31 @@
             };
           }
 
+          if (rasterActivo) {
+            // Cuando la imagen real Sentinel-2 (RGB o NDVI píxel a píxel) está activa,
+            // dejar los polígonos en contorno limpio y casi sin relleno para ver los píxeles de 10m debajo
+            return {
+              color: selectedBlockId === feature.id ? "#38bdf8" : (matches ? "#f8fafc" : "#64748b"),
+              weight: selectedBlockId === feature.id ? 3 : (matches ? 1.4 : 0.5),
+              fillColor: getColorForIndex(indiceKey, val, umbralCritico, p.cultivo),
+              fillOpacity: selectedBlockId === feature.id ? 0.18 : 0.04
+            };
+          }
+
+          if (esNublado) {
+            return {
+              color: selectedBlockId === feature.id ? "#38bdf8" : "#cbd5e1",
+              weight: selectedBlockId === feature.id ? 2.5 : 1.0,
+              dashArray: "4, 4",
+              fillColor: "#64748b",
+              fillOpacity: matches ? 0.45 : 0.12
+            };
+          }
+
           return {
             color: selectedBlockId === feature.id ? "#38bdf8" : (p.candidato_estrella ? "#eab308" : "#ffffff"),
             weight: selectedBlockId === feature.id ? 3 : (matches ? 1.5 : 0.5),
-            fillColor: getColorForIndex(indiceKey, val, umbralCritico),
+            fillColor: getColorForIndex(indiceKey, val, umbralCritico, p.cultivo),
             fillOpacity: matches ? 0.78 : 0.12
           };
         },
@@ -1689,12 +1790,20 @@
                 Camas: <strong>0 / ${p.camas_total || 0}</strong> (Lote libre/descanso)
               </div>
             `;
+          } else if (isBloqueNublado(h)) {
+            tooltipHtml = `
+              <div class="small">
+                <strong>Bloque ${p.bloque_nombre}</strong> (${p.cultivo})<br>
+                <span class="badge bg-secondary">☁️ Cubierto por nube/sombra SCL (${h.nube_bloque_pct ?? 100}%)</span><br>
+                Sin lectura espectral válida en esta pasada.
+              </div>
+            `;
           } else if (indiceKey.startsWith("delta_")) {
             const fIdx = rawData.metadata.fechas.indexOf(fecha);
             const prevFecha = fIdx > 0 ? rawData.metadata.fechas[fIdx - 1] : "inicio";
             const deltaVal = getIndiceValue(p, fecha, indiceKey);
-            const deltaStr = (deltaVal > 0 ? "+" : "") + deltaVal.toFixed(3);
-            const deltaColor = deltaVal <= -0.04 ? "text-danger fw-bold" : (deltaVal >= 0.02 ? "text-success fw-bold" : "text-light");
+            const deltaStr = deltaVal !== null ? ((deltaVal > 0 ? "+" : "") + deltaVal.toFixed(3)) : "--";
+            const deltaColor = (deltaVal !== null && deltaVal <= -0.04) ? "text-danger fw-bold" : ((deltaVal !== null && deltaVal >= 0.02) ? "text-success fw-bold" : "text-light");
             tooltipHtml = `
               <div class="small">
                 <strong>Bloque ${p.bloque_nombre}</strong> ${p.candidato_estrella ? '⭐' : ''} (${p.cultivo})<br>
@@ -1703,7 +1812,7 @@
               </div>
             `;
           } else if (indiceKey === "ndmi_med") {
-            const nVal = h.ndmi_med !== undefined ? h.ndmi_med : 0;
+            const nVal = (h.ndmi_med !== undefined && h.ndmi_med !== null) ? h.ndmi_med : 0;
             const tdrEst = estimateTDR(nVal);
             const diagAgua = getDiagnosticoBadge(p, h, indiceKey, umbralCritico);
             tooltipHtml = `
@@ -1716,11 +1825,14 @@
             `;
           } else {
             const rfShort = (h.cobertura_rf_pct !== undefined && !esTumba) ? ` | Dosel: <strong>${h.cobertura_rf_pct}%</strong>` : '';
+            const perfilTip = getPerfilCultivo(p.cultivo);
+            const rangoOptTxt = perfilTip ? ` · Óptimo ${perfilTip.clave}: ${perfilTip.opt_min.toFixed(2)}–${perfilTip.opt_max.toFixed(2)}` : '';
+            const nubeTip = (h.nube_bloque_pct && h.nube_bloque_pct > 0) ? `<br><span class="text-info">☁️ Nube SCL filtrada: ${h.nube_bloque_pct}%</span>` : '';
             tooltipHtml = `
               <div class="small">
                 <strong>Bloque ${p.bloque_nombre}</strong> ${p.candidato_estrella ? '⭐' : ''} (${p.cultivo})<br>
-                ${indiceKey.toUpperCase()}: <strong>${h[indiceKey] !== undefined ? h[indiceKey] : '--'}</strong><br>
-                Camas: <strong>${p.camas_activas || 0}/${p.camas_total || 0}</strong>${rfShort} | % Crítico: ${h.area_critica_pct}%
+                ${indiceKey.toUpperCase()}: <strong>${h[indiceKey] !== undefined && h[indiceKey] !== null ? h[indiceKey] : '--'}</strong>${rangoOptTxt}<br>
+                Camas: <strong>${p.camas_activas || 0}/${p.camas_total || 0}</strong>${rfShort} | % Crítico: ${h.area_critica_pct ?? 0}%${nubeTip}
               </div>
             `;
           }
@@ -1732,8 +1844,8 @@
             const fIdx = rawData.metadata.fechas.indexOf(fecha);
             const prevFecha = fIdx > 0 ? rawData.metadata.fechas[fIdx - 1] : "inicio";
             const deltaVal = getIndiceValue(p, fecha, indiceKey);
-            const deltaStr = (deltaVal > 0 ? "+" : "") + deltaVal.toFixed(3);
-            valInfo = `<strong>Δ Cambio Temporal:</strong> <span class="badge ${deltaVal < -0.02 ? 'bg-danger' : (deltaVal > 0.02 ? 'bg-success' : 'bg-secondary')} font-mono-num">${deltaStr}</span> (vs ${prevFecha})<br>`;
+            const deltaStr = deltaVal !== null ? ((deltaVal > 0 ? "+" : "") + deltaVal.toFixed(3)) : "--";
+            valInfo = `<strong>Δ Cambio Temporal:</strong> <span class="badge ${(deltaVal !== null && deltaVal < -0.02) ? 'bg-danger' : ((deltaVal !== null && deltaVal > 0.02) ? 'bg-success' : 'bg-secondary')} font-mono-num">${deltaStr}</span> (vs ${prevFecha})<br>`;
           }
 
           const coberturaHtml = getCoberturaIABadge(h.cobertura_rf_pct, h.suelo_rf_pct, esTumba);
@@ -1982,8 +2094,93 @@
       }
     }
 
-    function getColorForIndex(indiceKey, val, umbral = 0.35) {
-      if (val === undefined || isNaN(val) || val === null) return "#6b7280";
+    function setSentinelRasterMode(mode) {
+      sentinelRasterMode = mode || "off";
+      document.querySelectorAll('[data-raster-mode]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-raster-mode') === sentinelRasterMode);
+      });
+
+      const badgeStatus = document.getElementById("badge-raster-status");
+      if (sentinelRasterMode === "off") {
+        if (sentinelRasterLayer && map) {
+          map.removeLayer(sentinelRasterLayer);
+          sentinelRasterLayer = null;
+        }
+        if (badgeStatus) {
+          badgeStatus.classList.add("d-none");
+          badgeStatus.innerText = "";
+        }
+        renderDashboard();
+        return;
+      }
+
+      loadSentinelRasterOverlay(sentinelRasterMode);
+      renderDashboard();
+    }
+
+    async function loadSentinelRasterOverlay(mode) {
+      const fecha = document.getElementById("select-fecha")?.value;
+      const badgeStatus = document.getElementById("badge-raster-status");
+      if (!fecha || !map) return;
+
+      const seq = ++sentinelRasterRequestSeq;
+      if (badgeStatus) {
+        badgeStatus.classList.remove("d-none", "bg-danger", "bg-success", "bg-info");
+        badgeStatus.classList.add("bg-warning", "text-dark");
+        badgeStatus.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1"></i>Cargando ${mode.toUpperCase()} 10m...`;
+      }
+
+      try {
+        const res = await fetch(`/suelo-riego/api/satelital/capa-raster/${encodeURIComponent(fecha)}/${encodeURIComponent(mode)}/meta`);
+        const meta = await res.json();
+        if (seq !== sentinelRasterRequestSeq || sentinelRasterMode !== mode) return;
+
+        if (!res.ok || meta.status !== "success" || !meta.bounds) {
+          throw new Error(meta.message || "No se pudo generar la capa Sentinel-2.");
+        }
+
+        if (sentinelRasterLayer) {
+          map.removeLayer(sentinelRasterLayer);
+          sentinelRasterLayer = null;
+        }
+
+        const imgUrl = `${meta.url_imagen}?t=${encodeURIComponent(meta.scene_id || fecha)}`;
+        sentinelRasterLayer = L.imageOverlay(imgUrl, meta.bounds, {
+          opacity: 0.92,
+          interactive: false,
+          className: "sentinel-pixel-overlay"
+        }).addTo(map);
+        // Asegurar que los polígonos queden arriba para tooltips/clics
+        if (geojsonLayer) {
+          geojsonLayer.bringToFront();
+        }
+        if (calicatasLayer && showCalicatas) {
+          calicatasLayer.eachLayer(l => l.bringToFront && l.bringToFront());
+        }
+
+        if (badgeStatus) {
+          badgeStatus.classList.remove("bg-warning", "bg-danger");
+          badgeStatus.classList.add(mode === "ndvi" ? "bg-success" : "bg-info");
+          badgeStatus.classList.toggle("text-dark", mode !== "ndvi");
+          badgeStatus.classList.toggle("text-light", mode === "ndvi");
+          badgeStatus.innerText = `${meta.satelite || 'Sentinel-2'} · ${mode.toUpperCase()} 10m (${meta.width_px}×${meta.height_px}px)`;
+          badgeStatus.title = `Escena: ${meta.scene_id || fecha} | Nubes en recorte: ${meta.cloud_pct_area ?? 0}%`;
+        }
+        updateLegend(document.getElementById("select-indice").value);
+      } catch (err) {
+        if (seq !== sentinelRasterRequestSeq) return;
+        console.error("Error cargando raster Sentinel-2:", err);
+        if (badgeStatus) {
+          badgeStatus.classList.remove("bg-warning", "bg-info", "bg-success", "text-dark");
+          badgeStatus.classList.add("bg-danger", "text-light");
+          badgeStatus.innerText = "Error capa Sentinel-2";
+          badgeStatus.title = err.message || String(err);
+        }
+      }
+    }
+
+    function getColorForIndex(indiceKey, val, umbral = 0.35, cultivo = "") {
+      if (val === undefined || isNaN(val) || val === null) return "#64748b";
 
       if (indiceKey.startsWith("delta_")) {
         // Escala divergente de cambio
@@ -1994,18 +2191,29 @@
         return "#ef4444"; // Pérdida crítica
       } else if (indiceKey === "ndmi_med") {
         // Escala Biofísica de Humedad de Suelo y Dosel (Estudio PyGan 2026)
-        // NDMI >= 0.17 -> TDR >= 25% (Saturado / Alerta Gutación y Botrytis)
         if (val >= 0.17) return "#1e40af"; // Azul Profundo Saturado
-        // NDMI 0.07 a 0.17 -> TDR 19.5% a 24.5% (Óptimo Capacidad de Campo)
         if (val >= 0.07) return "#059669"; // Verde Esmeralda Óptimo CC
-        // NDMI 0.01 a 0.07 -> TDR 16.5% a 19.5% (Humedad Moderada)
         if (val >= 0.01) return "#eab308"; // Amarillo Moderado
-        // NDMI -0.06 a 0.01 -> TDR 13% a 16.5% (Déficit Hídrico / Requiere Riego)
         if (val >= -0.06) return "#ea580c"; // Naranja Déficit Hídrico
-        // NDMI < -0.06 -> TDR < 13% (Estrés Hídrico Crítico)
         return "#dc2626"; // Rojo Estrés Severo
       } else {
-        // Escala semáforo adaptada a campo abierto
+        // Escala calibrada por cultivo (Gypsophila, Hypericum, Solidago, Veronica)
+        const perfil = getPerfilCultivo(cultivo);
+        if (perfil) {
+          const factorSavi = (indiceKey === "savi_med") ? (perfil.savi_opt / perfil.opt_min) : 1.0;
+          const uAlerta = perfil.alerta * factorSavi;
+          const uOptMin = perfil.opt_min * factorSavi;
+          const uOptMax = perfil.opt_max * factorSavi;
+          const uCritico = Math.max(0.10, uAlerta - 0.06);
+
+          if (val < uCritico) return "#dc2626"; // Rojo: crítico / rastrojo / estrés severo
+          if (val < uAlerta)  return "#ea580c"; // Naranja: por debajo del umbral de alerta del cultivo
+          if (val < uOptMin)  return "#eab308"; // Amarillo: en desarrollo / rebrote hacia óptimo
+          if (val < uOptMax)  return "#84cc16"; // Verde lima: dentro del rango óptimo del cultivo
+          return "#15803d";                     // Verde oscuro: vigor pleno / tope óptimo del cultivo
+        }
+
+        // Fallback genérico para otros cultivos (ensayos / mixtos) usando el slider
         if (val < (umbral - 0.10)) return "#dc2626"; // Suelo desnudo / rastrojo
         if (val < umbral) return "#ea580c";          // Cerca del límite
         if (val < 0.45) return "#eab308";            // En desarrollo / rebrote
@@ -2017,6 +2225,29 @@
     function updateLegend(indiceKey) {
       const legendDiv = document.getElementById("map-legend");
       if (!legendDiv) return;
+
+      if (sentinelRasterMode === "ndvi") {
+        legendDiv.innerHTML = `
+          <strong>🟩 Sentinel-2 NDVI Píxel (10 m)</strong><br>
+          <span class="legend-color-box" style="background:#15803d;"></span> &ge; 0.50 (Dosel denso)<br>
+          <span class="legend-color-box" style="background:#84cc16;"></span> 0.35 – 0.50 (Vigor bueno)<br>
+          <span class="legend-color-box" style="background:#eab308;"></span> 0.24 – 0.35 (Medio / Gypso)<br>
+          <span class="legend-color-box" style="background:#ea580c;"></span> 0.10 – 0.24 (Bajo / Pasillo)<br>
+          <span class="legend-color-box" style="background:#991b1b;"></span> &lt; 0.10 (Suelo / Rastrojo)<br>
+          <span class="legend-color-box" style="background:#cbd5e1;"></span> Nube / Sombra (SCL)
+        `;
+        return;
+      }
+
+      if (sentinelRasterMode === "rgb") {
+        legendDiv.innerHTML = `
+          <strong>🛰️ Sentinel-2 RGB Real (10 m)</strong><br>
+          <small class="text-white-50 d-block" style="max-width: 195px; line-height: 1.25;">
+            Imagen real de reflectancia natural (B04/B03/B02) de la fecha seleccionada. Contornos blancos muestran cada bloque.
+          </small>
+        `;
+        return;
+      }
 
       if (indiceKey.startsWith("delta_")) {
         const nombreTipo = indiceKey === "delta_ndvi" ? "Vigor (NDVI)" : "Humedad (NDMI)";
@@ -2041,13 +2272,17 @@
         `;
       } else {
         legendDiv.innerHTML = `
-          <strong>${indiceKey.toUpperCase().replace('_MED', '')} (Vigor)</strong><br>
-          <span class="legend-color-box" style="background:#15803d;"></span> > 0.55 (Excelente)<br>
-          <span class="legend-color-box" style="background:#84cc16;"></span> 0.45 - 0.55 (Bueno)<br>
-          <span class="legend-color-box" style="background:#eab308;"></span> 0.35 - 0.45 (Rebrote)<br>
-          <span class="legend-color-box" style="background:#ea580c;"></span> 0.25 - 0.35 (Límite)<br>
-          <span class="legend-color-box" style="background:#dc2626;"></span> < 0.25 (Rastrojo/Bajo)<br>
-          <span class="legend-color-box" style="background:transparent; border:1px dashed #94a3b8;"></span> Tumba / Suelo (Sin color)
+          <strong>${indiceKey.toUpperCase().replace('_MED', '')} (Calibrado por Flor)</strong><br>
+          <span class="legend-color-box" style="background:#15803d;"></span> Vigor Pleno (&ge; Máx Óptimo)<br>
+          <span class="legend-color-box" style="background:#84cc16;"></span> Óptimo del Cultivo<br>
+          <span class="legend-color-box" style="background:#eab308;"></span> Rebrote / Desarrollo<br>
+          <span class="legend-color-box" style="background:#ea580c;"></span> Bajo Alerta del Cultivo<br>
+          <span class="legend-color-box" style="background:#dc2626;"></span> Crítico / Rastrojo<br>
+          <span class="legend-color-box" style="background:#64748b; border:1px dashed #cbd5e1;"></span> ☁️ Nublado (SCL filtrado)<br>
+          <span class="legend-color-box" style="background:transparent; border:1px dashed #94a3b8;"></span> Tumba / Suelo<br>
+          <small class="text-white-50 d-block mt-1" style="font-size:0.65rem; line-height:1.2;">
+            Óptimos: Gypso 0.27–0.33 · Verón 0.35–0.45 · Solid 0.38–0.46 · Hyper 0.42–0.58
+          </small>
         `;
       }
     }
@@ -2113,14 +2348,17 @@
         let valIndiceDisplay = "--";
         let colCritHtml = "";
 
-        if (indiceKey.startsWith("delta_")) {
+        if (isBloqueNublado(h)) {
+          valIndiceDisplay = `<span class="badge bg-secondary font-mono-num">☁️ Nube</span>`;
+          colCritHtml = `<span class="text-muted small">${h.nube_bloque_pct ?? 100}% SCL</span>`;
+        } else if (indiceKey.startsWith("delta_")) {
           const deltaVal = getIndiceValue(p, fecha, indiceKey);
-          const sign = deltaVal > 0 ? "+" : "";
-          const valIndiceStr = sign + deltaVal.toFixed(3);
-          const valBadgeClass = deltaVal < -0.04 ? "text-danger fw-bold border-danger" : (deltaVal > 0.02 ? "text-success fw-bold border-success" : "text-light border-secondary");
+          const sign = (deltaVal !== null && deltaVal > 0) ? "+" : "";
+          const valIndiceStr = deltaVal !== null ? (sign + deltaVal.toFixed(3)) : "--";
+          const valBadgeClass = (deltaVal !== null && deltaVal < -0.04) ? "text-danger fw-bold border-danger" : ((deltaVal !== null && deltaVal > 0.02) ? "text-success fw-bold border-success" : "text-light border-secondary");
           valIndiceDisplay = `<span class="badge bg-dark border ${valBadgeClass} font-mono-num">${valIndiceStr}</span>`;
 
-          if (isTumba) {
+          if (isTumba || deltaVal === null) {
             colCritHtml = '<span class="text-muted">--</span>';
           } else if (deltaVal <= -0.05) {
             colCritHtml = '<span class="text-danger fw-bold"><i class="fa-solid fa-arrow-trend-down me-1"></i>Fuerte caída</span>';
@@ -2134,9 +2372,9 @@
             colCritHtml = '<span class="text-muted"><i class="fa-solid fa-minus me-1"></i>Estable</span>';
           }
         } else if (indiceKey === "ndmi_med") {
-          const ndmi = h.ndmi_med !== undefined ? h.ndmi_med : 0;
+          const ndmi = (h.ndmi_med !== undefined && h.ndmi_med !== null) ? h.ndmi_med : 0;
           const tdr = estimateTDR(ndmi);
-          const p90 = h.ndvi_p90 !== undefined ? h.ndvi_p90 : 0;
+          const p90 = (h.ndvi_p90 !== undefined && h.ndvi_p90 !== null) ? h.ndvi_p90 : 0;
           const cob = h.cobertura_rf_pct !== undefined ? h.cobertura_rf_pct : 0;
           valIndiceDisplay = `<span class="badge bg-dark border border-info font-mono-num text-info">${ndmi.toFixed(3)}</span> <small class="text-white-50 font-mono-num">~${tdr}%</small>`;
 
@@ -2154,7 +2392,7 @@
             colCritHtml = '<span class="badge bg-success text-light font-mono-num"><i class="fa-solid fa-check me-1"></i>Humedad OK</span>';
           }
         } else {
-          const valIndice = h[indiceKey] !== undefined ? h[indiceKey].toFixed(3) : "--";
+          const valIndice = (h[indiceKey] !== undefined && h[indiceKey] !== null) ? h[indiceKey].toFixed(3) : "--";
           valIndiceDisplay = `<span class="badge bg-dark border border-secondary font-mono-num">${valIndice}</span>`;
           const critPct = h.area_critica_pct !== undefined ? h.area_critica_pct : 0;
           const enAlerta = isBlockInAlert(p, h, indiceKey, umbralCritico);

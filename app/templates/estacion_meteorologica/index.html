@@ -587,6 +587,16 @@
                 const rainRateH = (data.rain_rate_mm_h !== null && data.rain_rate_mm_h !== undefined) ? data.rain_rate_mm_h : 0;
                 
                 const tempStr = tempC ? `${tempC}°C` : 'N/A';
+                const sensC = (data.sensacion_termica_c !== null && data.sensacion_termica_c !== undefined)
+                    ? Number(data.sensacion_termica_c)
+                    : (data.thsw_index !== null && data.thsw_index !== undefined ? ((data.thsw_index - 32) * 5 / 9) : null);
+                const sensSrc = data.sensacion_termica_fuente || 'THSW';
+                let sensHtml = '';
+                if (sensC !== null && !isNaN(sensC)) {
+                    const diffT = tempC !== null ? (sensC - parseFloat(tempC)) : 0;
+                    const sensColor = diffT >= 2.0 ? '#fb923c' : (diffT <= -2.0 ? '#38bdf8' : '#cbd5e1');
+                    sensHtml = `<span class="d-block mt-1 fw-semibold" style="font-size: 0.72rem; color: ${sensColor};" title="Sensación térmica (${sensSrc}: temperatura, humedad, sol y viento)">Sensación: ${sensC.toFixed(1)}°C</span>`;
+                }
                 const humStr = (data.humidity !== null && data.humidity !== undefined) ? `${data.humidity.toFixed(1)}%` : 'N/A';
                 const windStr = windKmh ? `${windKmh} km/h` : 'N/A';
                 const rainStr = `${rainDaily ? rainDaily.toFixed(2) : '0.00'} mm`;
@@ -605,6 +615,7 @@
                             <i class="fas fa-thermometer-half metric-icon"></i>
                             <span class="metric-value">${tempStr}</span>
                             <span class="metric-label">Temperatura</span>
+                            ${sensHtml}
                         </div>
                         <div class="metric-tile tile-humidity clickable" onclick="openMetricModal('${stationKey}', 'humidity', '${humStr}')" title="Haz clic para ver gráfico de Humedad">
                             <span class="metric-click-hint"><i class="fas fa-chart-line"></i></span>

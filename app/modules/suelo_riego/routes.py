@@ -3799,7 +3799,8 @@ def api_satelital_procesar_fecha():
         return jsonify({'status': 'error', 'message': 'Formato de fecha inválido. Debe ser YYYY-MM-DD'}), 400
 
     try:
-        res = procesar_nueva_fecha_satelital(fecha)
+        force = bool(payload.get('force', False))
+        res = procesar_nueva_fecha_satelital(fecha, force=force)
         if not res.get('ok'):
             return jsonify({'status': 'error', 'message': res.get('message')}), res.get('code', 404)
         return jsonify({
@@ -3810,6 +3811,63 @@ def api_satelital_procesar_fecha():
         })
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@suelo_riego_bp.route('/api/satelital/capa-raster/<fecha>/<tipo>/meta')
+@login_required
+def api_satelital_capa_raster_meta(fecha, tipo):
+    if not _puede_analisis_satelital():
+        return jsonify({'status': 'error', 'message': 'Sin permisos para Análisis Satelital.'}), 403
+    from datetime import datetime as _dt
+    from app.modules.suelo_riego.satelital.satelital_service import generar_capa_raster_sentinel
+
+    try:
+        _dt.strptime(fecha, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Formato de fecha inválido (YYYY-MM-DD).'}), 400
+
+    force = request.args.get('force', '0') in ('1', 'true', 'True')
+    try:
+        res = generar_capa_raster_sentinel(fecha, tipo=tipo, force=force)
+        if not res.get('ok'):
+            return jsonify({'status': 'error', 'message': res.get('message')}), res.get('code', 404)
+        return jsonify({
+            'status': 'success',
+            'fecha': res['fecha'],
+            'tipo': res['tipo'],
+            'bounds': res['bounds'],
+            'scene_id': res.get('scene_id'),
+            'satelite': res.get('satelite'),
+            'width_px': res.get('width_px'),
+            'height_px': res.get('height_px'),
+            'resolucion_m': res.get('resolucion_m', 10),
+            'cloud_pct_area': res.get('cloud_pct_area'),
+            'cached': res.get('cached', False),
+            'url_imagen': url_for('suelo_riego.api_satelital_capa_raster_png', fecha=fecha, tipo=res['tipo']),
+        })
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@suelo_riego_bp.route('/api/satelital/capa-raster/<fecha>/<tipo>.png')
+@login_required
+def api_satelital_capa_raster_png(fecha, tipo):
+    if not _puede_analisis_satelital():
+        abort(403)
+    from datetime import datetime as _dt
+    from app.modules.suelo_riego.satelital.satelital_service import generar_capa_raster_sentinel
+
+    try:
+        _dt.strptime(fecha, '%Y-%m-%d')
+    except ValueError:
+        abort(400)
+
+    res = generar_capa_raster_sentinel(fecha, tipo=tipo, force=False)
+    if not res.get('ok') or not res.get('png_path'):
+        abort(res.get('code', 404))
+    resp = make_response(send_file(res['png_path'], mimetype='image/png'))
+    resp.headers['Cache-Control'] = 'public, max-age=86400'
+    return resp
 
 
 # =============================================================================
@@ -4385,6 +4443,7 @@ def api_tensiometros_clima_dia():
                             'temp_min': round(min(info_l['temps']), 1) if info_l['temps'] else None,
                             'temp_prom': round(sum(info_l['temps']) / len(info_l['temps']), 1) if info_l['temps'] else None,
                             'dpv_kpa': round(sum(info_l['vpds']) / len(info_l['vpds']), 3) if info_l['vpds'] else None,
+                            'dpv_max': round(max(info_l['vpds']), 3) if info_l['vpds'] else None,
                             'n_lecturas': info_l['n'],
                         }
         except Exception:
@@ -4394,6 +4453,7 @@ def api_tensiometros_clima_dia():
     dias_out = []
     etos_sum = 0.0
     dpvs_all = []
+    dpvs_prom_all = []
     tmax_all = []
     tmin_all = []
 
@@ -4401,24 +4461,28 @@ def api_tensiometros_clima_dia():
         bd = wr_map.get(f_d) or {}
         lv = live_map.get(f_d) or {}
 
-        # Para hoy, combinar BD + lectura en vivo (tomar el máximo de temp_max, mínimo de temp_min, y datos vivos si existen)
+        # Para hoy, combinar BD + lectura en vivo (tomar el máximo de temp_max, mínimo de temp_min, y máximo de DPV)
         if f_d == hoy_ec and lv:
             tmax = max([v for v in (bd.get('temp_max'), lv.get('temp_max')) if v is not None], default=None)
             tmin = min([v for v in (bd.get('temp_min'), lv.get('temp_min')) if v is not None], default=None)
-            dpv = lv.get('dpv_kpa') if lv.get('dpv_kpa') is not None else bd.get('dpv_kpa')
+            dpv_max = max([v for v in (bd.get('dpv_max'), lv.get('dpv_max')) if v is not None], default=None)
+            dpv_prom = lv.get('dpv_kpa') if lv.get('dpv_kpa') is not None else bd.get('dpv_kpa')
             n_lec = max(int(bd.get('n_lecturas') or 0), int(lv.get('n_lecturas') or 0))
             en_vivo = True
         else:
             tmax = bd.get('temp_max') if bd.get('temp_max') is not None else lv.get('temp_max')
             tmin = bd.get('temp_min') if bd.get('temp_min') is not None else lv.get('temp_min')
-            dpv = bd.get('dpv_kpa') if bd.get('dpv_kpa') is not None else lv.get('dpv_kpa')
+            dpv_max = bd.get('dpv_max') if bd.get('dpv_max') is not None else lv.get('dpv_max')
+            dpv_prom = bd.get('dpv_kpa') if bd.get('dpv_kpa') is not None else lv.get('dpv_kpa')
             n_lec = int(bd.get('n_lecturas') or 0) or int(lv.get('n_lecturas') or 0)
             en_vivo = bool(lv and not bd)
 
         eto_v = round(float(eto_map.get(f_d, 0.0) or 0.0), 2)
         etos_sum += eto_v
-        if dpv is not None:
-            dpvs_all.append(float(dpv))
+        if dpv_max is not None:
+            dpvs_all.append(float(dpv_max))
+        if dpv_prom is not None:
+            dpvs_prom_all.append(float(dpv_prom))
         if tmax is not None:
             tmax_all.append(float(tmax))
         if tmin is not None:
@@ -4428,7 +4492,9 @@ def api_tensiometros_clima_dia():
             'fecha': f_d.isoformat(),
             'dia_semana': dias_es[f_d.weekday()],
             'eto_mm': eto_v,
-            'dpv_kpa': dpv,
+            'dpv_kpa': dpv_max,
+            'dpv_max': dpv_max,
+            'dpv_prom_kpa': dpv_prom,
             'temp_max': tmax,
             'temp_min': tmin,
             'n_lecturas': n_lec,
@@ -4444,7 +4510,8 @@ def api_tensiometros_clima_dia():
         'resumen': {
             'total_dias': len(dias_out),
             'eto_total_mm': round(etos_sum, 2),
-            'dpv_prom_kpa': round(sum(dpvs_all) / len(dpvs_all), 3) if dpvs_all else None,
+            'dpv_max_periodo': round(max(dpvs_all), 3) if dpvs_all else None,
+            'dpv_prom_kpa': round(sum(dpvs_prom_all) / len(dpvs_prom_all), 3) if dpvs_prom_all else None,
             'temp_max_periodo': round(max(tmax_all), 1) if tmax_all else None,
             'temp_min_periodo': round(min(tmin_all), 1) if tmin_all else None,
         },

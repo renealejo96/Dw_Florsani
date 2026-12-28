@@ -2122,7 +2122,7 @@
                                 <th>Día</th>
                                 <th>Fecha</th>
                                 <th class="text-center">Evapotranspiración (ETo)</th>
-                                <th class="text-center">DPV Promedio</th>
+                                <th class="text-center">DPV Máximo</th>
                                 <th class="text-center">Temp. Máxima</th>
                                 <th class="text-center">Temp. Mínima</th>
                                 <th class="text-center">Lecturas Estación</th>
@@ -2344,7 +2344,7 @@
                                 <th>Día</th>
                                 <th>Fecha</th>
                                 <th class="text-center">Evapotranspiración (ETo)</th>
-                                <th class="text-center">DPV Promedio</th>
+                                <th class="text-center">DPV Máximo</th>
                                 <th class="text-center">Temp. Máxima</th>
                                 <th class="text-center">Temp. Mínima</th>
                                 <th class="text-center">Lecturas Estación</th>
@@ -5020,7 +5020,8 @@ async function consultarClimaDiaTensiometros(scope = '') {
         }
         const filasHtml = dias.map(row => {
             const etoTxt = row.eto_mm != null ? `${Number(row.eto_mm).toFixed(2)} mm` : '—';
-            const dpvTxt = row.dpv_kpa != null ? `${Number(row.dpv_kpa).toFixed(3)} kPa` : '—';
+            const dpvVal = row.dpv_max != null ? row.dpv_max : row.dpv_kpa;
+            const dpvTxt = dpvVal != null ? `${Number(dpvVal).toFixed(3)} kPa` : '—';
             const tmaxTxt = row.temp_max != null ? `${Number(row.temp_max).toFixed(1)} °C` : '—';
             const tminTxt = row.temp_min != null ? `${Number(row.temp_min).toFixed(1)} °C` : '—';
             const liveBadge = row.en_vivo ? ' <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;">EN VIVO</span>' : '';
@@ -5041,11 +5042,12 @@ async function consultarClimaDiaTensiometros(scope = '') {
         let resumenHtml = '';
         if (dias.length > 1 && d.resumen) {
             const r = d.resumen;
+            const dpvRes = r.dpv_max_periodo != null ? r.dpv_max_periodo : r.dpv_prom_kpa;
             resumenHtml = `
                 <tr class="table-secondary fw-bold">
                     <td colspan="2">Resumen (${r.total_dias} días)</td>
                     <td class="text-center text-primary">${Number(r.eto_total_mm || 0).toFixed(2)} mm (Total)</td>
-                    <td class="text-center text-info">${r.dpv_prom_kpa != null ? Number(r.dpv_prom_kpa).toFixed(3) + ' kPa (Prom)' : '—'}</td>
+                    <td class="text-center text-info">${dpvRes != null ? Number(dpvRes).toFixed(3) + ' kPa (Máx)' : '—'}</td>
                     <td class="text-center text-danger">${r.temp_max_periodo != null ? Number(r.temp_max_periodo).toFixed(1) + ' °C (Máx)' : '—'}</td>
                     <td class="text-center text-primary">${r.temp_min_periodo != null ? Number(r.temp_min_periodo).toFixed(1) + ' °C (Mín)' : '—'}</td>
                     <td class="text-center small text-muted">—</td>

@@ -207,11 +207,28 @@ class WeatherLinkClient:
                             'dew_point': sensor_data.get('dew_point'),
                             'heat_index': sensor_data.get('heat_index'),
                             'wind_chill': sensor_data.get('wind_chill'),
+                            'thsw_index': sensor_data.get('thsw_index'),
+                            'thw_index': sensor_data.get('thw_index'),
+                            'wet_bulb': sensor_data.get('wet_bulb'),
                         })
-                        
+
                         # Calcular DPV si tenemos temp y humedad
                         if temp and hum:
                             weather_data['vpd'] = self._calculate_vpd(temp, hum)
+
+                        # Calcular sensación térmica en °C (priorizando THSW nativo Davis que incluye Sol + Humedad + Viento)
+                        sens_c, sens_src = self._calculate_feels_like_c(
+                            temp_f=temp,
+                            humidity=hum,
+                            wind_mph=weather_data.get('wind_speed'),
+                            solar_w_m2=weather_data.get('solar_radiation'),
+                            thsw_f=sensor_data.get('thsw_index'),
+                            thw_f=sensor_data.get('thw_index'),
+                            heat_index_f=sensor_data.get('heat_index'),
+                            wind_chill_f=sensor_data.get('wind_chill'),
+                        )
+                        weather_data['sensacion_termica_c'] = sens_c
+                        weather_data['sensacion_termica_fuente'] = sens_src
                     
                     # Sensor de presión barométrica
                     if sensor_type in [242, 243]:
@@ -426,3 +443,55 @@ class WeatherLinkClient:
         """Retorna únicamente el acumulado nativo Davis ETo del día en mm (o None)."""
         res = self.get_native_daily_clima(fecha_ec=fecha_ec)
         return res.get('et_mm')
+
+    def _calculate_feels_like_c(
+        self,
+        temp_f,
+        humidity=None,
+        wind_mph=None,
+        solar_w_m2=None,
+        thsw_f=None,
+        thw_f=None,
+        heat_index_f=None,
+        wind_chill_f=None,
+    ):
+        """
+        Calcula la sensación térmica en °C priorizando el índice THSW nativo de Davis
+        (Temperature-Humidity-Sun-Wind Index, que incorpora radiación solar directa).
+        Si la estación no reporta THSW, aplica Apparent Temperature de Steadman (con sol/viento/humedad)
+        o fallback a THW / Heat Index / Wind Chill.
+        """
+        import math
+
+        if thsw_f is not None:
+            try:
+                return round((float(thsw_f) - 32.0) * 5.0 / 9.0, 1), 'THSW Davis'
+            except (TypeError, ValueError):
+                pass
+
+        if temp_f is not None and humidity is not None:
+            try:
+                t_c = (float(temp_f) - 32.0) * 5.0 / 9.0
+                rh = max(0.0, min(100.0, float(humidity)))
+                ws_ms = max(0.0, float(wind_mph or 0.0) * 0.44704)
+                q_rad = max(0.0, float(solar_w_m2 or 0.0))
+                # Presión de vapor e en hPa (Steadman / Australian BOM)
+                e_hpa = (rh / 100.0) * 6.105 * math.exp((17.27 * t_c) / (237.7 + t_c))
+                # Radiación neta absorbida por persona ~0.25 * Q en la fórmula de Steadman (Q en W/m²)
+                at_c = t_c + 0.348 * e_hpa - 0.70 * ws_ms + 0.70 * (q_rad / (ws_ms + 10.0)) - 4.25
+                return round(at_c, 1), ('Steadman (Sol)' if q_rad > 20 else 'Steadman')
+            except (TypeError, ValueError):
+                pass
+
+        for val_f, label in (
+            (thw_f, 'THW Davis'),
+            (heat_index_f, 'Heat Index'),
+            (wind_chill_f, 'Wind Chill'),
+        ):
+            if val_f is not None:
+                try:
+                    return round((float(val_f) - 32.0) * 5.0 / 9.0, 1), label
+                except (TypeError, ValueError):
+                    pass
+
+        return None, None

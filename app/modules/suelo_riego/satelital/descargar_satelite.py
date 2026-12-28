@@ -109,7 +109,9 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
 
     c_minx, c_miny, c_maxx, c_maxy = crop_bounds_utm
     scale_factor = 10000.0
+    # Clases SCL a excluir en índices (0=sin dato, 1=saturado/defectuoso, 3=sombra nube, 8=nube media, 9=nube alta, 10=cirrus)
     cloud_classes = {3, 8, 9, 10}
+    scl_exclude_classes = {0, 1, 3, 8, 9, 10}
 
     print("📥 Descargando ventanas raster de bandas espectrales (B04, B08, B11, SCL)...")
     # B08 (NIR 10m)
@@ -133,12 +135,14 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
             swir_raw = vrt.read(1, window=win_b11, out_shape=target_shape, resampling=Resampling.bilinear).astype(np.float32)
 
     local_cloud_pct = 0.0
+    scl_cloud_mask = np.zeros(target_shape, dtype=bool)
     if "SCL" in valid_item.assets:
         try:
             with rasterio.open(valid_item.assets["SCL"].href) as src_scl:
                 with WarpedVRT(src_scl, crs=target_crs, resampling=Resampling.nearest) as vrt:
                     win_scl = from_bounds(c_minx, c_miny, c_maxx, c_maxy, transform=vrt.transform).round_offsets().round_lengths()
                     scl_data = vrt.read(1, window=win_scl, out_shape=target_shape, resampling=Resampling.nearest)
+                    scl_cloud_mask = np.isin(scl_data, list(scl_exclude_classes))
                     out_mask = geometry_mask([farm_geom], out_shape=target_shape, transform=win_transform, invert=False)
                     farm_px = scl_data[~out_mask]
                     if len(farm_px) > 0:
@@ -151,7 +155,8 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
     red = red_raw / scale_factor
     swir = swir_raw / scale_factor
 
-    invalid_px = (nir_raw == 0) | (red_raw == 0) | (swir_raw == 0)
+    # Enmascarar píxeles inválidos Y píxeles con nubes/sombras detectados por SCL
+    invalid_px = (nir_raw == 0) | (red_raw == 0) | (swir_raw == 0) | scl_cloud_mask
     nir[invalid_px] = np.nan
     red[invalid_px] = np.nan
     swir[invalid_px] = np.nan
@@ -169,7 +174,7 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
         raster_ndmi = np.where(denom_ndmi > 0, (nir - swir) / denom_ndmi, np.nan)
         raster_ndmi = np.clip(raster_ndmi, -1.0, 1.0)
 
-    print(f"📊 Extrayendo estadísticas zonales (NDVI, SAVI, NDMI, P90) para {len(datos['poligonos'])} bloques...")
+    print(f"📊 Extrayendo estadísticas zonales (NDVI, SAVI, NDMI, P90 con máscara SCL) para {len(datos['poligonos'])} bloques...")
     for idx, p in enumerate(datos["poligonos"]):
         if idx >= len(buffered_geometries):
             continue
@@ -177,13 +182,20 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
         mask = geometry_mask([geom_to_mask], out_shape=target_shape, transform=win_transform, invert=False)
 
         poly_ndvi = raster_ndvi[~mask]
+        poly_cloud_px = scl_cloud_mask[~mask]
+        total_poly_px = len(poly_ndvi)
+        nube_bloque_pct = round(float((np.sum(poly_cloud_px) / total_poly_px) * 100.0), 1) if total_poly_px > 0 else 0.0
+
         poly_ndvi_valid = poly_ndvi[~np.isnan(poly_ndvi)]
         poly_savi = raster_savi[~mask]
         poly_savi_valid = poly_savi[~np.isnan(poly_savi)]
         poly_ndmi = raster_ndmi[~mask]
         poly_ndmi_valid = poly_ndmi[~np.isnan(poly_ndmi)]
 
-        if len(poly_ndvi_valid) > 0:
+        # Si más del 85% del bloque está tapado por nubes o no quedan píxeles válidos, marcar como nublado
+        sin_datos_nube = (len(poly_ndvi_valid) == 0) or (nube_bloque_pct >= 85.0)
+
+        if len(poly_ndvi_valid) > 0 and not sin_datos_nube:
             ndvi_med = float(np.mean(poly_ndvi_valid))
             ndvi_p10 = float(np.percentile(poly_ndvi_valid, 10))
             ndvi_p90 = float(np.percentile(poly_ndvi_valid, 90))
@@ -191,24 +203,28 @@ def procesar_fecha_satelital(fecha_target, json_path=None, force=False):
             cv_pct = float((std_ndvi / ndvi_med) * 100.0) if ndvi_med > 0 else 0.0
             crit_count = int(np.sum(poly_ndvi_valid < 0.35))
             area_critica_pct = float((crit_count / len(poly_ndvi_valid)) * 100.0)
+            savi_med = float(np.mean(poly_savi_valid)) if len(poly_savi_valid) > 0 else 0.0
+            ndmi_med = float(np.mean(poly_ndmi_valid)) if len(poly_ndmi_valid) > 0 else 0.0
         else:
-            ndvi_med = 0.0
-            ndvi_p10 = 0.0
-            ndvi_p90 = 0.0
+            ndvi_med = None
+            ndvi_p10 = None
+            ndvi_p90 = None
             cv_pct = 0.0
             area_critica_pct = 0.0
-
-        savi_med = float(np.mean(poly_savi_valid)) if len(poly_savi_valid) > 0 else 0.0
-        ndmi_med = float(np.mean(poly_ndmi_valid)) if len(poly_ndmi_valid) > 0 else 0.0
+            savi_med = None
+            ndmi_med = None
 
         p["historial"][fecha_target] = {
-            "ndvi_med": round(ndvi_med, 4),
-            "ndvi_p10": round(ndvi_p10, 4),
-            "ndvi_p90": round(ndvi_p90, 4),
-            "savi_med": round(savi_med, 4),
-            "ndmi_med": round(ndmi_med, 4),
+            "ndvi_med": round(ndvi_med, 4) if ndvi_med is not None else None,
+            "ndvi_p10": round(ndvi_p10, 4) if ndvi_p10 is not None else None,
+            "ndvi_p90": round(ndvi_p90, 4) if ndvi_p90 is not None else None,
+            "savi_med": round(savi_med, 4) if savi_med is not None else None,
+            "ndmi_med": round(ndmi_med, 4) if ndmi_med is not None else None,
             "cv_pct": round(cv_pct, 2),
-            "area_critica_pct": round(area_critica_pct, 2)
+            "area_critica_pct": round(area_critica_pct, 2),
+            "nube_bloque_pct": nube_bloque_pct,
+            "sin_datos_nube": sin_datos_nube,
+            "scl_enmascarado": True,
         }
 
     # Actualizar lista de fechas

@@ -60,3 +60,6 @@ $RECYCLE.BIN/
 
 # Scratch
 scratch/
+
+# Cache rasters satelitales (generados bajo demanda)
+app/modules/suelo_riego/satelital/cache_rasters/
