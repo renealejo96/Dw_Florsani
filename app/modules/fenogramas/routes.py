@@ -727,36 +727,43 @@ def api_calificar_lote():
 
             # Soporte offline y online para labores adicionales agregadas con el botón '+'
             if item.get('is_extra') or str(item_id).startswith('client_extra_') or str(item_id).startswith('temp_'):
+                def _safe_int(val, default=0):
+                    if val is None or isinstance(val, bool):
+                        return default
+                    s = str(val).strip()
+                    if not s or s in ('-', '—', 'N/A', 'null', 'None'):
+                        return default
+                    try:
+                        return int(float(s))
+                    except (ValueError, TypeError):
+                        return default
+
                 labor_extra = (item.get('nueva_labor') or item.get('labor') or '').strip()
                 if not labor_extra:
                     continue
 
                 bloque_extra = str(item.get('bloque') or '').strip()
-                sem_extra = item.get('semana') or item.get('semana_anio') or session.get('fenogramas_semana_activa') or 45
+                sem_extra = _safe_int(item.get('semana') or item.get('semana_anio') or session.get('fenogramas_semana_activa'), 45)
                 cama_ini = item.get('cama_inicial')
                 cama_fin = item.get('cama_final')
                 sufijo_extra = str(item.get('sufijo') or '').strip()
                 prod_extra = str(item.get('producto_maestro') or '').strip()
                 act_extra = str(item.get('actividad_tipo') or 'Siembra').strip()
                 zona_extra = str(item.get('zona') or '').strip()
-                edad_extra = int(item.get('edad_real') or 0)
+                edad_extra = _safe_int(item.get('edad_real'), 0)
 
                 # Intentar localizar parent_calif para heredar atributos si falta alguno
                 parent_id = item.get('parent_id')
-                clean_parent_id = None
-                try:
-                    clean_parent_id = int(parent_id)
-                except (ValueError, TypeError):
-                    clean_parent_id = None
+                clean_parent_id = _safe_int(parent_id, 0) or None
 
                 parent_calif = db.session.get(Calificacion, clean_parent_id) if clean_parent_id else None
                 if not parent_calif and bloque_extra:
                     q_p = Calificacion.query.filter(Calificacion.bloque == bloque_extra)
                     if sem_extra:
-                        try: q_p = q_p.filter(Calificacion.semana_anio == int(sem_extra))
-                        except Exception: pass
-                    if cama_ini is not None and str(cama_ini).isdigit():
-                        q_p = q_p.filter(Calificacion.cama_inicial == int(cama_ini))
+                        q_p = q_p.filter(Calificacion.semana_anio == sem_extra)
+                    cama_ini_int = _safe_int(cama_ini, 0)
+                    if cama_ini_int > 0:
+                        q_p = q_p.filter(Calificacion.cama_inicial == cama_ini_int)
                     parent_calif = q_p.first()
 
                 if parent_calif:
@@ -764,10 +771,10 @@ def api_calificar_lote():
                     if not prod_extra: prod_extra = parent_calif.producto_maestro
                     if not zona_extra: zona_extra = parent_calif.zona
                     if not act_extra: act_extra = parent_calif.actividad_tipo
-                    if cama_ini is None: cama_ini = parent_calif.cama_inicial
-                    if cama_fin is None: cama_fin = parent_calif.cama_final
+                    if cama_ini is None or _safe_int(cama_ini, 0) <= 0: cama_ini = parent_calif.cama_inicial
+                    if cama_fin is None or _safe_int(cama_fin, 0) <= 0: cama_fin = parent_calif.cama_final
                     if not sufijo_extra: sufijo_extra = parent_calif.sufijo
-                    if not edad_extra: edad_extra = parent_calif.edad_real
+                    if not edad_extra: edad_extra = _safe_int(parent_calif.edad_real, 0)
 
                 if not bloque_extra:
                     continue
@@ -794,13 +801,17 @@ def api_calificar_lote():
                     continue
 
                 # Buscar si ya existe la calificación en base de datos para esta labor
+                cama_ini_clean = _safe_int(cama_ini, 1)
+                cama_fin_clean = _safe_int(cama_fin, cama_ini_clean)
+                anio_extra = _safe_int(item.get('anio') or (parent_calif.anio if parent_calif else None), datetime.now().year)
+
                 q_ex = Calificacion.query.filter(
-                    Calificacion.semana_anio == int(sem_extra),
+                    Calificacion.semana_anio == sem_extra,
                     Calificacion.bloque == bloque_extra,
                     Calificacion.labor == labor_extra
                 )
-                if cama_ini is not None and str(cama_ini).isdigit():
-                    q_ex = q_ex.filter(Calificacion.cama_inicial == int(cama_ini))
+                if cama_ini is not None and _safe_int(cama_ini, 0) > 0:
+                    q_ex = q_ex.filter(Calificacion.cama_inicial == cama_ini_clean)
                 if sufijo_extra:
                     q_ex = q_ex.filter(Calificacion.sufijo == sufijo_extra)
                 existing_extra = q_ex.first()
@@ -815,14 +826,14 @@ def api_calificar_lote():
                     reconciled_ids[str(item_id)] = existing_extra.id
                 else:
                     new_calif = Calificacion(
-                        semana_anio=int(sem_extra),
-                        anio=2026,
+                        semana_anio=sem_extra,
+                        anio=anio_extra,
                         zona=zona_extra,
                         bloque=bloque_extra,
                         actividad_tipo=act_extra,
                         producto_maestro=normalizar_producto_maestro(prod_extra) or 'GYPSOPHILA',
-                        cama_inicial=int(cama_ini) if (cama_ini is not None and str(cama_ini).isdigit()) else 1,
-                        cama_final=int(cama_fin) if (cama_fin is not None and str(cama_fin).isdigit()) else 1,
+                        cama_inicial=cama_ini_clean,
+                        cama_final=cama_fin_clean,
                         sufijo=sufijo_extra,
                         edad_real=edad_extra,
                         labor=labor_extra,
@@ -832,7 +843,7 @@ def api_calificar_lote():
                         observacion=obs,
                         tiene_evaluacion=True,
                         es_pendiente_anterior=False,
-                        semana_origen=int(sem_extra),
+                        semana_origen=sem_extra,
                         fecha_calificacion=now_utc
                     )
                     db.session.add(new_calif)

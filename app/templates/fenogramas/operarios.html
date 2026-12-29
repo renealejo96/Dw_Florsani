@@ -2035,7 +2035,8 @@ function crearFilaLaborOffline(parentId, nuevaLabor, forcedTempId = null) {
         const sufVal = parentRow.getAttribute('data-sufijo') || '';
         const prodVal = parentRow.getAttribute('data-producto') || '';
         const actVal = parentRow.getAttribute('data-actividad') || 'Siembra';
-        const edadVal = parentRow.querySelector('.tabular-nums.fw-semibold')?.innerText?.trim() || 0;
+        const _rawEdad1 = parentRow.querySelector('.tabular-nums.fw-semibold')?.innerText?.trim() || '0';
+        const edadVal = Number.isFinite(parseInt(_rawEdad1, 10)) ? parseInt(_rawEdad1, 10) : 0;
 
         parentRow.setAttribute('data-labor', nuevaLabor);
         parentRow.setAttribute('data-auxiliar', assignedAux);
@@ -2138,7 +2139,8 @@ function crearFilaLaborOffline(parentId, nuevaLabor, forcedTempId = null) {
     const sufVal = parentRow.getAttribute('data-sufijo') || '';
     const prodVal = parentRow.getAttribute('data-producto') || '';
     const actVal = parentRow.getAttribute('data-actividad') || 'Siembra';
-    const edadVal = parentRow.querySelector('.tabular-nums.fw-semibold')?.innerText?.trim() || 0;
+    const _rawEdad2 = parentRow.querySelector('.tabular-nums.fw-semibold')?.innerText?.trim() || '0';
+    const edadVal = Number.isFinite(parseInt(_rawEdad2, 10)) ? parseInt(_rawEdad2, 10) : 0;
 
     newRow.setAttribute('data-semana', semVal);
     newRow.setAttribute('data-bloque', blq);
