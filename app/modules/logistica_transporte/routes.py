@@ -1627,6 +1627,11 @@ def api_tractor_mapa_datos():
     }
 
     base_url = request.host_url.rstrip('/')
+    xf_proto = (request.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+    host_only = (request.host or '').split(':')[0].lower()
+    is_local_host = host_only in ('localhost', '127.0.0.1') or host_only.startswith(('192.168.', '10.', '172.'))
+    if (xf_proto == 'https' or not is_local_host) and base_url.startswith('http://'):
+        base_url = 'https://' + base_url[len('http://'):]
     traccar_url = f"{base_url}/logistica-transporte/api/tractor/gps-ping?token={TRACTOR_GPS_TOKEN}"
 
     return jsonify({
