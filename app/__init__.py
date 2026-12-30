@@ -687,6 +687,21 @@ def create_app(config_class=Config):
                 db.session.rollback()
                 print(f"[SYSTEM] Aviso en migración Estadística: {ex_est}")
 
+        # One-time migration: Módulo Gestión de Horas (tablas gh_* + semillas iniciales)
+        if 'gestion_horas_schema_v1' not in done_migrations:
+            try:
+                from app.modules.gestion_horas import models as _gh_models  # noqa: F401
+                from app.modules.gestion_horas.services import asegurar_esquema_y_semillas
+                asegurar_esquema_y_semillas()
+                db.session.execute(text(
+                    "INSERT INTO _system_one_time_migrations (migration_key) VALUES ('gestion_horas_schema_v1') ON CONFLICT DO NOTHING"
+                ))
+                db.session.commit()
+                print("[SYSTEM] Migración gestion_horas_schema_v1 aplicada con éxito.")
+            except Exception as ex_gh:
+                db.session.rollback()
+                print(f"[SYSTEM] Aviso en migración Gestión de Horas: {ex_gh}")
+
         # Register blueprints
     from app.modules.auth.routes import auth_bp
     from app.modules.orden_compra.routes import orden_compra_bp
@@ -709,6 +724,7 @@ def create_app(config_class=Config):
     from app.modules.estacion_meteorologica import estacion_meteorologica_bp
     from app.modules.logistica_transporte import logistica_transporte_bp
     from app.modules.luces import luces_bp
+    from app.modules.gestion_horas import gestion_horas_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(cosechas_bp, url_prefix='/cosechas')
@@ -719,6 +735,7 @@ def create_app(config_class=Config):
     app.register_blueprint(estacion_meteorologica_bp, url_prefix='/estacion-meteorologica')
     app.register_blueprint(logistica_transporte_bp, url_prefix='/logistica-transporte')
     app.register_blueprint(luces_bp, url_prefix='/luces')
+    app.register_blueprint(gestion_horas_bp, url_prefix='/gestion-horas')
     app.register_blueprint(tpsr_bp, url_prefix='/tpsr')
     app.register_blueprint(orden_compra_bp, url_prefix='/orden-compra')
     app.register_blueprint(fumigacion_bp, url_prefix='/fumigacion')

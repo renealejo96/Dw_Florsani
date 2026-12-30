@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Gestión de Horas | Florsani ERP{% endblock %}
+{% block page_header %}Gestión de Horas &bull; Planificación y Control Laboral{% endblock %}
+
+{% block extra_css %}
+<style>
+.gh-card {
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--slate-200, #e2e8f0);
+    border-radius: var(--radius-md, 14px);
+    box-shadow: var(--shadow-sm);
+}
+.gh-kpi {
+    background: #ffffff;
+    border: 1px solid var(--slate-200, #e2e8f0);
+    border-radius: var(--radius-sm, 10px);
+    padding: 0.85rem 1rem;
+    box-shadow: var(--shadow-xs);
+    transition: var(--transition-card);
+}
+.gh-kpi:hover {
+    border-color: var(--brand-primary-border, #a7f3d0);
+    box-shadow: var(--shadow-md);
+}
+.gh-kpi .gh-kpi-lbl {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--slate-500, #64748b);
+    font-weight: 700;
+}
+.gh-kpi .gh-kpi-val {
+    font-family: var(--font-numeric);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--slate-900, #0f172a);
+    line-height: 1.2;
+}
+.gh-subnav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.4rem;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+}
+.gh-subnav .nav-pill-btn {
+    border: 1px solid var(--slate-200, #e2e8f0);
+    background: #ffffff;
+    color: var(--slate-700, #334155);
+    border-radius: 8px;
+    padding: 0.42rem 0.78rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: var(--transition-colors);
+}
+.gh-subnav .nav-pill-btn:hover {
+    border-color: var(--brand-primary, #059669);
+    background: var(--brand-primary-subtle, #ecfdf5);
+    color: var(--brand-primary-dark, #064e3b);
+}
+.gh-subnav .nav-pill-btn.active {
+    background: var(--brand-primary, #059669);
+    border-color: var(--brand-primary, #059669);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+}
+.gh-chip-btn {
+    border: 1px solid var(--slate-300, #cbd5e1);
+    background: #ffffff;
+    color: var(--slate-700, #334155);
+    border-radius: 8px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.gh-chip-btn:hover {
+    border-color: var(--brand-primary, #059669);
+    background: var(--brand-primary-subtle, #ecfdf5);
+}
+.gh-chip-btn.active {
+    background: var(--slate-900, #0f172a);
+    color: #ffffff;
+    border-color: var(--slate-900, #0f172a);
+}
+.gh-chip-btn.cultivo.active {
+    background: var(--brand-primary, #059669);
+    border-color: var(--brand-primary, #059669);
+    color: #ffffff;
+}
+.gh-day-strip {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+.gh-day-btn {
+    flex: 1 0 88px;
+    min-width: 88px;
+    border: 1.5px solid var(--slate-300, #cbd5e1);
+    background: #ffffff;
+    color: var(--slate-800, #1e293b);
+    border-radius: 10px;
+    padding: 0.45rem 0.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.gh-day-btn:hover {
+    border-color: var(--brand-primary, #059669);
+    background: var(--brand-primary-subtle, #ecfdf5);
+}
+.gh-day-btn.active {
+    background: var(--brand-primary, #059669);
+    border-color: var(--brand-primary-hover, #047857);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(5, 150, 105, 0.28);
+}
+.gh-day-btn.is-today:not(.active) {
+    border-color: var(--brand-accent-blue, #2563eb);
+    background: var(--brand-accent-blue-subtle, #eff6ff);
+}
+.gh-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--slate-600, #475569);
+    background: var(--slate-50, #f8fafc);
+    white-space: nowrap;
+}
+.gh-table td {
+    vertical-align: middle;
+    font-size: 0.86rem;
+}
+.gh-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--slate-200, #e2e8f0);
+    overflow: hidden;
+}
+.gh-progress-bar {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+.gh-toast-container {
+    position: fixed;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 1085;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.gh-toast {
+    min-width: 260px;
+    max-width: 420px;
+    padding: 0.72rem 1rem;
+    border-radius: 10px;
+    color: #ffffff;
+    font-size: 0.86rem;
+    font-weight: 600;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    animation: ghSlideIn 0.2s ease-out;
+}
+@keyframes ghSlideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-md-3 py-2">
+    <!-- Barra superior del módulo Gestión de Horas -->
+    <div class="gh-card p-2 p-md-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:var(--brand-primary-subtle);color:var(--brand-primary);">
+                    <i class="fa-solid fa-clock fs-5"></i>
+                </div>
+                <div>
+                    <h5 class="mb-0 fw-bold" id="gh-view-title">Gestión de Horas</h5>
+                    <div class="small text-muted" id="gh-view-subtitle">Planificación semanal, distribución diaria, ejecución y rendimientos</div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-2" id="gh-semana-badge">
+                    <i class="fa-solid fa-calendar-week me-1"></i> Semana Activa: <strong class="tabular-nums">--</strong>
+                </span>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="gh-btn-sync" onclick="GH.refresh()">
+                    <i class="fa-solid fa-rotate me-1"></i> Sincronizar
+                </button>
+            </div>
+        </div>
+
+        <!-- Subnavegación del módulo -->
+        <div class="gh-subnav" id="gh-subnav">
+            <a href="{{ url_for('gestion_horas.index') }}" class="nav-pill-btn" data-view="dashboard">
+                <i class="fa-solid fa-gauge-high"></i> Dashboard
+            </a>
+            <a href="{{ url_for('gestion_horas.planificacion_siguiente') }}" class="nav-pill-btn" data-view="planificacion-siguiente">
+                <i class="fa-solid fa-calendar-plus"></i> Plan Sem. Siguiente
+            </a>
+            <a href="{{ url_for('gestion_horas.planificacion') }}" class="nav-pill-btn" data-view="planificacion">
+                <i class="fa-solid fa-calendar-check"></i> Plan Sem. Actual
+            </a>
+            <a href="{{ url_for('gestion_horas.planificacion_diaria') }}" class="nav-pill-btn" data-view="planificacion-diaria">
+                <i class="fa-solid fa-calendar-day"></i> Plan Diario
+            </a>
+            <a href="{{ url_for('gestion_horas.ejecucion') }}" class="nav-pill-btn" data-view="ejecucion">
+                <i class="fa-solid fa-clipboard-check"></i> Ejecución
+            </a>
+            <a href="{{ url_for('gestion_horas.comparativa') }}" class="nav-pill-btn" data-view="comparativa">
+                <i class="fa-solid fa-scale-balanced"></i> Comparativa
+            </a>
+            <a href="{{ url_for('gestion_horas.personal') }}" class="nav-pill-btn" data-view="personal">
+                <i class="fa-solid fa-users"></i> Personal
+            </a>
+            {% if puede_rendimientos %}
+            <a href="{{ url_for('gestion_horas.rendimientos') }}" class="nav-pill-btn" data-view="rendimientos">
+                <i class="fa-solid fa-sliders"></i> Rendimientos
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Banner de Alerta de Horas (80% / 90%) -->
+    <div id="gh-alerta-banner" class="alert d-none align-items-center justify-content-between py-2 px-3 mb-3 shadow-xs" role="alert">
+        <div class="d-flex align-items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span id="gh-alerta-texto" class="fw-semibold small"></span>
+        </div>
+        <button type="button" class="btn-close btn-sm" onclick="document.getElementById('gh-alerta-banner').classList.add('d-none')"></button>
+    </div>
+
+    <!-- Contenedor dinámico de la vista activa -->
+    <div id="gh-view-root">
+        <div class="gh-card p-5 text-center text-muted">
+            <div class="spinner-border text-success mb-2" role="status"></div>
+            <div class="small fw-semibold">Cargando módulo de Gestión de Horas...</div>
+        </div>
+    </div>
+</div>
+
+<!-- Datalist global de Bloques / Módulos -->
+<datalist id="gh-list-bloques"></datalist>
+
+<!-- Contenedor de Toasts -->
+<div class="gh-toast-container" id="gh-toast-container"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+window.GH_CONFIG = {
+    vistaInicial: {{ vista_inicial | tojson }},
+    esAdmin: {{ es_admin | tojson }},
+    puedeRendimientos: {{ puede_rendimientos | tojson }},
+    apiBase: "/gestion-horas/api",
+    modulos: {{ modulos_json | safe }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/gestion_horas/core.js', v='20261230e') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/dashboard.js', v='20261225') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/planificacion.js', v='20261230d') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/planificacion_diaria.js', v='20261230d') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/ejecucion.js', v='20261230e') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/comparativa.js', v='20261225') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/personal.js', v='20261225') }}"></script>
+<script src="{{ url_for('static', filename='js/gestion_horas/rendimientos.js', v='20261230c') }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    GH.init(window.GH_CONFIG.vistaInicial);
+});
+</script>
+{% endblock %}

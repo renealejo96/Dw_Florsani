@@ -110,6 +110,8 @@ def resolver_ruta_erp_con_menu(user, excluir_perms=None) -> str:
         ('luces', 'luces.index'),
         ('luces_dashboard', 'luces.dashboard_view'),
         ('luces_config', 'luces.config_view'),
+        ('gestion_horas', 'gestion_horas.index'),
+        ('gestion_horas_rendimientos', 'gestion_horas.rendimientos'),
         ('tpsr', 'tpsr.registro'),
         ('estado_cultivo', 'estado_cultivo.index'),
         ('fumigacion', 'fumigacion.rotaciones_index'),
@@ -337,12 +339,30 @@ def construir_menu_erp_usuario(user) -> list[dict]:
     if luz_items:
         grupos.append({'num': '12', 'titulo': 'Control de Luces', 'items': luz_items})
 
-    # 13. Administración
+    # 13. Gestión de Horas
+    gh_ver = es_admin or user.role == 'AGRONOMO' or _can('gestion_horas', 'gestion_horas_rendimientos')
+    if gh_ver:
+        gh_items = [
+            {'label': 'Dashboard Horas', 'icon': '⏱️', 'url': _safe_url('gestion_horas.index')},
+            {'label': 'Plan Sem. Actual', 'icon': '📅', 'url': _safe_url('gestion_horas.planificacion')},
+            {'label': 'Plan Sem. Siguiente', 'icon': '🗓️', 'url': _safe_url('gestion_horas.planificacion_siguiente')},
+            {'label': 'Plan Diario', 'icon': '📆', 'url': _safe_url('gestion_horas.planificacion_diaria')},
+            {'label': 'Ejecución Diaria', 'icon': '✅', 'url': _safe_url('gestion_horas.ejecucion')},
+            {'label': 'Comparativa', 'icon': '⚖️', 'url': _safe_url('gestion_horas.comparativa')},
+            {'label': 'Personal Horas', 'icon': '👷', 'url': _safe_url('gestion_horas.personal')},
+        ]
+        if es_admin or user.role == 'AGRONOMO' or _can('gestion_horas_rendimientos'):
+            gh_items.append({'label': 'Rendimientos', 'icon': '⚙️', 'url': _safe_url('gestion_horas.rendimientos')})
+        gh_items = [i for i in gh_items if i['url']]
+        if gh_items:
+            grupos.append({'num': '13', 'titulo': 'Gestión de Horas', 'items': gh_items})
+
+    # 14. Administración
     if es_admin:
         u = _safe_url('auth.usuarios')
         if u:
             grupos.append({
-                'num': '13',
+                'num': '14',
                 'titulo': 'Administración',
                 'items': [{'label': 'Gestión de Usuarios', 'icon': '👥', 'url': u}],
             })
@@ -473,6 +493,8 @@ def permission_required(*perm_names):
                     'luces_ronda': 'Luces — Ronda Nocturna y Ciclos (Operario)',
                     'luces_dashboard': 'Luces — Dashboard y Trazabilidad',
                     'luces_config': 'Luces — Parámetros y Alturas',
+                    'gestion_horas': 'Gestión de Horas (Planificación, Ejecución, Comparativa y Personal)',
+                    'gestion_horas_rendimientos': 'Gestión de Horas — Modificar Rendimientos y Catálogos',
                 }
                 needed = ", ".join([labels.get(p, p) for p in perm_names])
                 if is_api_request():

@@ -714,12 +714,30 @@ def rotacion_guardar_revision(rotation_id):
             c_norm = CalculationEngine.normalize_crop_name(target_crop) if target_crop else ''
             existing_segs = review_by_round.get(str(target_round_id_int), [])
 
+            # Solo conservar cultivos que REALMENTE ya tenían una Orden Oficial asignada en esta vuelta.
+            # Evita que borradores/sincronizaciones previas en review_by_round arrastren TODOS los cultivos
+            # cuando el usuario eligió "Asignar solo <CULTIVO>".
+            existing_round_orders = FumigationOrder.query.filter_by(
+                rotation_id=rotation.id,
+                round_id=target_round_id_int
+            ).all()
+            assigned_crops_in_order = {
+                CalculationEngine.normalize_crop_name(d.crop_name)
+                for eo in existing_round_orders
+                for d in eo.details
+                if d.crop_name
+            }
+
             if assign_scope == 'crop_replace' and c_norm:
                 # Exclusively this crop in this round (clears accidental assignments of other crops)
                 final_round_segs = [s for s in clean_segments if CalculationEngine.normalize_crop_name(s.get('crop_name')) == c_norm]
             elif assign_scope == 'crop' and c_norm:
-                # Merge target crop with existing segments of other crops that were ALREADY in this round
-                kept_segs = [s for s in existing_segs if CalculationEngine.normalize_crop_name(s.get('crop_name')) != c_norm]
+                # Merge target crop ONLY with crops that were ALREADY officially assigned to this round
+                kept_segs = [
+                    s for s in existing_segs
+                    if CalculationEngine.normalize_crop_name(s.get('crop_name')) != c_norm
+                    and CalculationEngine.normalize_crop_name(s.get('crop_name')) in assigned_crops_in_order
+                ]
                 new_crop_segs = [s for s in clean_segments if CalculationEngine.normalize_crop_name(s.get('crop_name')) == c_norm]
                 final_round_segs = kept_segs + new_crop_segs
             else:
@@ -911,96 +929,78 @@ def rotacion_sincronizar_bloques(rotation_id):
         except Exception as e_prev:
             print(f"[WARN] Error consultando censos previos en rotacion_sincronizar_bloques: {e_prev}")
 
-        # Para cada vuelta, calcular los segmentos frescos base desde el censo proyectado
-        for r in all_rounds:
-            r_key = str(r.id)
-            calc_base = CalculationEngine.calculate_round(r, cached_crop_records=cached_crop_records)
-            fresh_segments = calc_base.get('segments', [])
+        # Mapa de cultivos realmente asignados (con Orden Oficial) por vuelta
+        orders_by_round_crops = {}
+        for eo in FumigationOrder.query.filter_by(rotation_id=rotation.id).all():
+            rk_o = str(eo.round_id)
+            orders_by_round_crops.setdefault(rk_o, set()).update(
+                CalculationEngine.normalize_crop_name(d.crop_name)
+                for d in eo.details if d.crop_name
+            )
 
-            existing_segs = review_by_round.get(r_key)
-            if existing_segs is None:
-                if draft_segments:
-                    existing_segs = list(draft_segments)
-                else:
-                    existing_segs = list(fresh_segments)
-                    review_by_round[r_key] = existing_segs
-                    nuevos_agregados += len(fresh_segments)
+        # Sincronizar borrador general (review_data_json) desde la vuelta 1 sin contaminar vueltas no asignadas
+        first_round = all_rounds[0]
+        calc_draft_base = CalculationEngine.calculate_round(first_round, cached_crop_records=cached_crop_records)
+        fresh_draft_segments = calc_draft_base.get('segments', [])
+
+        def _sync_segment_list(target_segs, fresh_segs_src, allowed_crops=None):
+            nonlocal nuevos_agregados, actualizados, eliminados_tumbados
+            fresh_filtered = [
+                fs for fs in fresh_segs_src
+                if allowed_crops is None or CalculationEngine.normalize_crop_name(fs.get('crop_name') or '') in allowed_crops
+            ]
+            fresh_keys = set()
+            for fs in fresh_filtered:
+                rb = str(fs.get('block_name') or '').strip()
+                sf = str(fs.get('suffix') or 'A').strip().upper()
+                cb = clean_block_name(rb, sf)
+                cn = CalculationEngine.normalize_crop_name(fs.get('crop_name') or '')
+                fresh_keys.add((cb, sf, cn))
+                fresh_keys.add((cb, 'A', cn))
+
+            segs_vig = []
+            for s in target_segs:
+                rb = str(s.get('block_name') or '').strip()
+                sf = str(s.get('suffix') or 'A').strip().upper()
+                cb = clean_block_name(rb, sf)
+                cn = CalculationEngine.normalize_crop_name(s.get('crop_name') or '')
+                if allowed_crops is not None and cn not in allowed_crops:
                     continue
-
-            # Crear indice de segmentos existentes por (clean_block, sufijo, crop_normalized)
-            existing_groups = {}
-            for idx, s in enumerate(existing_segs):
-                raw_b = str(s.get('block_name') or '').strip()
-                suf = str(s.get('suffix') or 'A').strip().upper()
-                c_b = clean_block_name(raw_b, suf)
-                c_n = CalculationEngine.normalize_crop_name(s.get('crop_name') or '')
-                key_grp = (c_b, suf, c_n)
-                if key_grp not in existing_groups:
-                    existing_groups[key_grp] = []
-                existing_groups[key_grp].append((idx, s))
-
-            # Construir conjunto de claves activas en fresh_segments para detectar bloques tumbados/erradicados
-            fresh_block_crop_keys = set()
-            for fs in fresh_segments:
-                raw_b = str(fs.get('block_name') or '').strip()
-                suf = str(fs.get('suffix') or 'A').strip().upper()
-                c_b = clean_block_name(raw_b, suf)
-                c_n = CalculationEngine.normalize_crop_name(fs.get('crop_name') or '')
-                fresh_block_crop_keys.add((c_b, suf, c_n))
-                fresh_block_crop_keys.add((c_b, 'A', c_n))
-
-            # Purgar segmentos obsoletos de bloques que fueron tumbados o erradicados en el nuevo censo
-            segs_vigentes = []
-            for s in existing_segs:
-                raw_b = str(s.get('block_name') or '').strip()
-                suf = str(s.get('suffix') or 'A').strip().upper()
-                c_b = clean_block_name(raw_b, suf)
-                c_n = CalculationEngine.normalize_crop_name(s.get('crop_name') or '')
-                key_s = (c_b, suf, c_n)
-                if key_s in fresh_block_crop_keys or (c_b, 'A', c_n) in fresh_block_crop_keys or s.get('is_manual'):
-                    segs_vigentes.append(s)
+                if (cb, sf, cn) in fresh_keys or (cb, 'A', cn) in fresh_keys or s.get('is_manual'):
+                    segs_vig.append(s)
                 else:
                     eliminados_tumbados += 1
-            existing_segs = segs_vigentes
 
-            # Indexar los segmentos vigentes restantes
-            existing_groups = {}
-            for idx, s in enumerate(existing_segs):
-                raw_b = str(s.get('block_name') or '').strip()
-                suf = str(s.get('suffix') or 'A').strip().upper()
-                c_b = clean_block_name(raw_b, suf)
-                c_n = CalculationEngine.normalize_crop_name(s.get('crop_name') or '')
-                key_grp = (c_b, suf, c_n)
-                if key_grp not in existing_groups:
-                    existing_groups[key_grp] = []
-                existing_groups[key_grp].append((idx, s))
+            ex_groups = {}
+            for idx, s in enumerate(segs_vig):
+                rb = str(s.get('block_name') or '').strip()
+                sf = str(s.get('suffix') or 'A').strip().upper()
+                cb = clean_block_name(rb, sf)
+                cn = CalculationEngine.normalize_crop_name(s.get('crop_name') or '')
+                ex_groups.setdefault((cb, sf, cn), []).append((idx, s))
 
-            used_existing_indices = set()
-
-            # Recorrer fresh_segments e incorporar los que falten o actualizar rango si cambio
-            for fs in fresh_segments:
-                raw_b = str(fs.get('block_name') or '').strip()
-                suf = str(fs.get('suffix') or 'A').strip().upper()
-                c_b = clean_block_name(raw_b, suf)
-                c_n = CalculationEngine.normalize_crop_name(fs.get('crop_name') or '')
-                key_seg = (c_b, suf, c_n)
-
+            used_idx = set()
+            for fs in fresh_filtered:
+                rb = str(fs.get('block_name') or '').strip()
+                sf = str(fs.get('suffix') or 'A').strip().upper()
+                cb = clean_block_name(rb, sf)
+                cn = CalculationEngine.normalize_crop_name(fs.get('crop_name') or '')
+                k_seg = (cb, sf, cn)
                 matched_es = None
-                matched_idx = None
-                if key_seg in existing_groups:
-                    for (e_idx, e_seg) in existing_groups[key_seg]:
-                        if e_idx not in used_existing_indices:
+                if k_seg in ex_groups:
+                    for (e_idx, e_seg) in ex_groups[k_seg]:
+                        if e_idx not in used_idx:
                             matched_es = e_seg
-                            matched_idx = e_idx
-                            used_existing_indices.add(e_idx)
+                            used_idx.add(e_idx)
                             break
-
                 if matched_es is not None:
-                    # Segmento existente: Si en el censo cambio el rango o numero de camas
-                    # (ej. antes solo 41 y 75-77, ahora 1-77), actualizamos camas sin tocar productos/dosis
                     f_beds = safe_int(fs.get('bed_count'), 0)
                     e_beds = safe_int(matched_es.get('bed_count'), 0)
-                    if f_beds != e_beds or safe_int(matched_es.get('bed_start'), 0) != safe_int(fs.get('bed_start'), 0) or safe_int(matched_es.get('bed_end'), 0) != safe_int(fs.get('bed_end'), 0):
+                    if (
+                        f_beds != e_beds
+                        or safe_int(matched_es.get('bed_start'), 0) != safe_int(fs.get('bed_start'), 0)
+                        or safe_int(matched_es.get('bed_end'), 0) != safe_int(fs.get('bed_end'), 0)
+                    ):
                         matched_es['bed_start'] = fs.get('bed_start')
                         matched_es['bed_end'] = fs.get('bed_end')
                         matched_es['bed_range'] = fs.get('bed_range')
@@ -1013,14 +1013,10 @@ def rotacion_sincronizar_bloques(rotation_id):
                             matched_es['crop_name'] = fs.get('crop_name')
                         if fs.get('variety'):
                             matched_es['variety'] = fs.get('variety')
-                        
-                        # Recalcular total_liters respetando los litros_per_bed configurados
                         lit_b = safe_float(matched_es.get('liters_per_bed'), 0.0)
                         if lit_b > 0:
                             raw_lit = safe_float(matched_es['standard_beds'], 0.0) * lit_b
                             matched_es['total_liters'] = round_to_tank_step(raw_lit, step=20)
-
-                        # Actualizar dosis y cantidades de productos en el segmento
                         new_lit = safe_float(matched_es.get('total_liters'), 0.0)
                         if 'products_detail' in matched_es and isinstance(matched_es['products_detail'], list):
                             for pd in matched_es['products_detail']:
@@ -1030,21 +1026,38 @@ def rotacion_sincronizar_bloques(rotation_id):
                                     pd['product_amount'] = round_product_amount(new_lit * d, u)
                         actualizados += 1
                 else:
-                    is_known_excluded = (c_b, suf, c_n) in prev_snapshot_active_blocks or (c_b, 'A', c_n) in prev_snapshot_active_blocks
+                    is_known_excluded = (cb, sf, cn) in prev_snapshot_active_blocks or (cb, 'A', cn) in prev_snapshot_active_blocks
                     f_age_val = safe_float(fs.get('real_age'), 99.0)
                     is_new_planting = (f_age_val <= 4.0 or fs.get('activity_type') == 'SIEMBRA')
                     if not is_known_excluded or is_new_planting:
-                        existing_segs.append(fs)
+                        segs_vig.append(fs)
                         nuevos_agregados += 1
-            review_by_round[r_key] = existing_segs
+            return segs_vig
 
-        # Actualizar tambien draft_segments si existe
-        if draft_segments and all_rounds:
-            first_r_key = str(all_rounds[0].id)
-            if first_r_key in review_by_round:
-                rotation.review_data_json = json.dumps(review_by_round[first_r_key], ensure_ascii=False)
+        if draft_segments:
+            synced_draft = _sync_segment_list(list(draft_segments), fresh_draft_segments, allowed_crops=None)
+            rotation.review_data_json = json.dumps(synced_draft, ensure_ascii=False)
+        else:
+            rotation.review_data_json = json.dumps(fresh_draft_segments, ensure_ascii=False)
+            nuevos_agregados += len(fresh_draft_segments)
 
-        rotation.review_data_by_round_json = json.dumps(review_by_round, ensure_ascii=False)
+        # Solo actualizar review_by_round para vueltas que YA tengan Orden Oficial asignada,
+        # restringido únicamente a los cultivos asignados en esa vuelta.
+        for r in all_rounds:
+            r_key = str(r.id)
+            assigned_crops_r = orders_by_round_crops.get(r_key)
+            if not assigned_crops_r:
+                # Si la vuelta aún no tiene orden asignada, NO pre-llenar review_by_round con todos los cultivos
+                review_by_round.pop(r_key, None)
+                continue
+            existing_segs = review_by_round.get(r_key)
+            if not existing_segs:
+                continue
+            calc_base = CalculationEngine.calculate_round(r, cached_crop_records=cached_crop_records)
+            fresh_segments = calc_base.get('segments', [])
+            review_by_round[r_key] = _sync_segment_list(list(existing_segs), fresh_segments, allowed_crops=assigned_crops_r)
+
+        rotation.review_data_by_round_json = json.dumps(review_by_round, ensure_ascii=False) if review_by_round else None
         db.session.commit()
 
         record_audit('FUMIGACION', 'SYNC_CENSO_BLOCKS', 'Rotation', rotation.id, details={

@@ -494,6 +494,25 @@
                                 </label>
                             </div>
                         </div>
+
+                        <!-- Group 13: Gestión de Horas -->
+                        <div class="p-2 border rounded bg-white border-success-subtle shadow-xs">
+                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                <i class="fa-solid fa-clock me-1"></i> 13. Gestión de Horas
+                            </div>
+                            <div class="form-check form-check-sm">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="gestion_horas" id="perm_c_gh">
+                                <label class="form-check-label small" for="perm_c_gh">
+                                    <strong>Gestión de Horas</strong> (Dashboard, Planificación, Ejecución, Comparativa y Personal)
+                                </label>
+                            </div>
+                            <div class="form-check form-check-sm mt-1">
+                                <input class="form-check-input perm-create" type="checkbox" name="permissions" value="gestion_horas_rendimientos" id="perm_c_gh_rend">
+                                <label class="form-check-label small" for="perm_c_gh_rend">
+                                    <strong>Modificar Rendimientos</strong> (Editar estándares de rendimiento y cultivos)
+                                </label>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="d-grid mt-4">
@@ -1117,6 +1136,27 @@
                                                                 <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="luces" id="pe_luz_all_{{ u.id }}" {% if 'luces' in u.permissions %}checked{% endif %}>
                                                                 <label class="form-check-label small" for="pe_luz_all_{{ u.id }}">
                                                                     <strong>Control de Luces Completo</strong>
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Group 13: Gestión de Horas -->
+                                                    <div class="col-md-6">
+                                                        <div class="p-2 border rounded bg-white h-100 border-success-subtle">
+                                                            <div class="small fw-bold text-success mb-1 border-bottom pb-1">
+                                                                <i class="fa-solid fa-clock me-1"></i> 13. Gestión de Horas
+                                                            </div>
+                                                            <div class="form-check form-check-sm">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="gestion_horas" id="pe_gh_{{ u.id }}" {% if 'gestion_horas' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_gh_{{ u.id }}">
+                                                                    <strong>Gestión de Horas</strong> (Planificación, Ejecución, Comparativa y Personal)
+                                                                </label>
+                                                            </div>
+                                                            <div class="form-check form-check-sm mt-1">
+                                                                <input class="form-check-input perm-edit_{{ u.id }}" type="checkbox" name="permissions" value="gestion_horas_rendimientos" id="pe_gh_rend_{{ u.id }}" {% if 'gestion_horas_rendimientos' in u.permissions %}checked{% endif %}>
+                                                                <label class="form-check-label small" for="pe_gh_rend_{{ u.id }}">
+                                                                    <strong>Modificar Rendimientos</strong>
                                                                 </label>
                                                             </div>
                                                         </div>

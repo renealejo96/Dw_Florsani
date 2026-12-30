@@ -27,6 +27,7 @@ backups/
 *.xls
 *.csv
 !data/cosechas/*.csv
+!data/gestion_horas/*.csv
 !costos productos.xlsx
 !data/costos_productos.xlsx
 !data/costos_productos.csv

@@ -388,10 +388,46 @@
                 {% endif %}
                 {% endif %}
 
-                <!-- 13. Administración -->
-                {% if current_user.role == 'ADMIN' %}
+                <!-- 13. Gestión de Horas -->
+                {% set gh_ver = current_user.role in ['ADMIN', 'AGRONOMO'] or current_user.has_permission('gestion_horas') or current_user.has_permission('gestion_horas_rendimientos') %}
+                {% set gh_rend = current_user.role in ['ADMIN', 'AGRONOMO'] or current_user.has_permission('gestion_horas_rendimientos') %}
+                {% if gh_ver %}
                 <div class="sidebar-module-heading">
                     <span class="module-num-badge">13</span>
+                    <span class="module-title">Gestión de Horas</span>
+                </div>
+                <a href="{{ url_for('gestion_horas.index') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/' or request.path == '/gestion-horas' or request.path == '/gestion-horas/dashboard' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-gauge-high me-2 text-success"></i> Dashboard Horas
+                </a>
+                <a href="{{ url_for('gestion_horas.planificacion_siguiente') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/planificacion-siguiente' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-calendar-plus me-2 text-warning"></i> Plan Sem. Siguiente
+                </a>
+                <a href="{{ url_for('gestion_horas.planificacion') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/planificacion' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-calendar-check me-2 text-primary"></i> Plan Sem. Actual
+                </a>
+                <a href="{{ url_for('gestion_horas.planificacion_diaria') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/planificacion-diaria' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-calendar-day me-2 text-info"></i> Plan Diario
+                </a>
+                <a href="{{ url_for('gestion_horas.ejecucion') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/ejecucion' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-clipboard-check me-2 text-success"></i> Ejecución Diaria
+                </a>
+                <a href="{{ url_for('gestion_horas.comparativa') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/comparativa' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-scale-balanced me-2 text-info"></i> Comparativa
+                </a>
+                <a href="{{ url_for('gestion_horas.personal') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/personal' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-users me-2 text-light"></i> Personal Horas
+                </a>
+                {% if gh_rend %}
+                <a href="{{ url_for('gestion_horas.rendimientos') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if request.path == '/gestion-horas/rendimientos' %}active-nav{% endif %}">
+                    <i class="fa-solid fa-sliders me-2 text-warning"></i> Rendimientos
+                </a>
+                {% endif %}
+                {% endif %}
+
+                <!-- 14. Administración -->
+                {% if current_user.role == 'ADMIN' %}
+                <div class="sidebar-module-heading">
+                    <span class="module-num-badge">14</span>
                     <span class="module-title">Administración</span>
                 </div>
                 <a href="{{ url_for('auth.usuarios') }}" class="list-group-item list-group-item-action bg-transparent text-white {% if 'usuarios' in request.path %}active-nav{% endif %}">
