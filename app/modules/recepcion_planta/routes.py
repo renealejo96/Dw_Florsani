@@ -781,6 +781,13 @@ def api_guardar_recepcion():
     recepcion_id = payload.get('recepcion_id')
     recepcion_ids_por_pm = payload.get('recepcion_ids_por_pm') or {}
     preservar_variedades_previas = bool(payload.get('preservar_variedades_previas', False))
+    origen_guardado = (payload.get('origen_guardado') or '').strip().upper()
+    es_edicion_guia_o_descargue = origen_guardado in ('EDICION_BORRADOR', 'DESCARGUE') or (
+        not origen_guardado and estado_flujo == 'EN_CONTEO'
+    )
+    es_guardado_calidad = origen_guardado in ('CALIDAD_AVANCE', 'CALIDAD_COMPLETAR') or (
+        estado_flujo in ('COMPLETADA', 'CERRADA') and not es_edicion_guia_o_descargue
+    )
     variedades_data = payload.get('variedades') or []
 
     if not responsable:
@@ -815,6 +822,64 @@ def api_guardar_recepcion():
 
     guias_guardadas = []
     nuevos_ids_por_pm = dict(recepcion_ids_por_pm)
+    orden_estado_flujo = {'EN_CONTEO': 1, 'VALIDADO_DESCARGUE': 2, 'COMPLETADA': 3, 'CERRADA': 4}
+
+    # Respaldar calificaciones existentes en BD de TODAS las guías involucradas antes de modificar nada.
+    # Esto permite preservar calificaciones de Calidad al editar una guía/descargue e incluso al renombrar
+    # una variedad (aunque cambie de Producto Maestro).
+    ids_guias_previas = set()
+    if recepcion_id:
+        try:
+            ids_guias_previas.add(int(recepcion_id))
+        except (ValueError, TypeError):
+            pass
+    for v_id in (recepcion_ids_por_pm or {}).values():
+        if v_id:
+            try:
+                ids_guias_previas.add(int(v_id))
+            except (ValueError, TypeError):
+                pass
+
+    calificaciones_previas_por_guia = {}
+    calificaciones_previas_global = {}
+    if ids_guias_previas:
+        guias_prev_objs = (
+            RecepcionGuia.query
+            .options(selectinload(RecepcionGuia.variedades).selectinload(RecepcionEvaluacionVariedad.parametros))
+            .filter(RecepcionGuia.id.in_(list(ids_guias_previas)))
+            .all()
+        )
+        for g_prev in guias_prev_objs:
+            mapa_g = {}
+            for v_prev in g_prev.variedades:
+                v_key = (v_prev.variedad or '').strip().upper()
+                if not v_key:
+                    continue
+                params_snap = {}
+                tiene_calif_real = False
+                for p_prev in v_prev.parametros:
+                    pt_prev = int(p_prev.puntaje or 0)
+                    obs_prev = (p_prev.observacion or '').strip()
+                    pl_af_prev = int(p_prev.plantas_afectadas or 0)
+                    foto_prev = (p_prev.foto_path or '').strip()
+                    if pt_prev > 0 or pl_af_prev > 0 or bool(obs_prev) or bool(foto_prev):
+                        tiene_calif_real = True
+                    params_snap[p_prev.codigo_parametro] = {
+                        'puntaje': pt_prev,
+                        'observacion': obs_prev,
+                        'plantas_afectadas': pl_af_prev,
+                        'porcentaje_afectacion': float(p_prev.porcentaje_afectacion or 0.0),
+                        'foto_path': foto_prev,
+                    }
+                snap = {
+                    'tiene_calificacion': tiene_calif_real,
+                    'observacion_general': (v_prev.observacion_general_variedad or '').strip(),
+                    'parametros': params_snap,
+                }
+                mapa_g[v_key] = snap
+                if tiene_calif_real or v_key not in calificaciones_previas_global:
+                    calificaciones_previas_global[v_key] = snap
+            calificaciones_previas_por_guia[g_prev.id] = mapa_g
 
     try:
         total_grupos = len(grupos_por_pm)
@@ -882,20 +947,65 @@ def api_guardar_recepcion():
                         ),
                     }), 403
 
+                estado_previo_bd = (guia.estado_flujo or 'VALIDADO_DESCARGUE').upper()
+                estado_efectivo_guia = estado_flujo
+                # Blindaje: editar una guía/descargue NUNCA debe retroceder un estado más avanzado en BD
+                # (ej. de VALIDADO_DESCARGUE o COMPLETADA a EN_CONTEO) ni sobrescribir calificaciones de Calidad.
+                if es_edicion_guia_o_descargue and orden_estado_flujo.get(estado_previo_bd, 0) > orden_estado_flujo.get(estado_flujo, 0):
+                    estado_efectivo_guia = estado_previo_bd
+                elif origen_guardado == 'CALIDAD_AVANCE' and orden_estado_flujo.get(estado_previo_bd, 0) > orden_estado_flujo.get(estado_flujo, 0):
+                    estado_efectivo_guia = estado_previo_bd
+
+                # Blindaje de concurrencia:
+                # - En CALIDAD_AVANCE: si la variedad fue renombrada/eliminada en BD por Recepción/Admin, avisar (409).
+                # - En CALIDAD_COMPLETAR: si la lista de variedades en BD cambió (se renombró o agregó una variedad)
+                #   mientras Calidad calificaba, avisar (409) para no sobrescribir ni borrar cambios de Recepción.
+                if origen_guardado in ('CALIDAD_AVANCE', 'CALIDAD_COMPLETAR'):
+                    vars_existentes_bd = {(v_ex.variedad or '').strip().upper() for v_ex in guia.variedades}
+                    vars_enviadas_cal = {
+                        (it.get('variedad') or '').strip().upper()
+                        for it in lista_items_pm
+                        if (it.get('variedad') or '').strip()
+                    }
+                    faltantes_en_bd = sorted(vn for vn in vars_enviadas_cal if vn not in vars_existentes_bd)
+                    nuevas_en_bd = (
+                        sorted(vn for vn in vars_existentes_bd if vn not in vars_enviadas_cal)
+                        if origen_guardado == 'CALIDAD_COMPLETAR'
+                        else []
+                    )
+                    if faltantes_en_bd or nuevas_en_bd:
+                        db.session.rollback()
+                        detalle_cambios = []
+                        if faltantes_en_bd:
+                            detalle_cambios.append(f"cambiaron/renombraron: {', '.join(faltantes_en_bd)}")
+                        if nuevas_en_bd:
+                            detalle_cambios.append(f"nuevas en guía: {', '.join(nuevas_en_bd)}")
+                        return jsonify({
+                            'ok': False,
+                            'conflicto_edicion': True,
+                            'error': (
+                                f"La guía fue modificada por Recepción/Admin mientras calificabas "
+                                f"({' ; '.join(detalle_cambios)}). "
+                                "Actualiza la vista para ver los cambios sin perder tus calificaciones guardadas."
+                            ),
+                        }), 409
+
                 guia.fecha_recepcion = fecha_obj
                 guia.semana = semana_calc
-                guia.responsable = responsable
+                if not es_edicion_guia_o_descargue or not guia.responsable:
+                    guia.responsable = responsable
                 guia.producto_maestro = pm_actual
                 if numero_factura:
                     guia.numero_factura = numero_factura[:140]
                 if fecha_factura:
                     guia.fecha_factura = fecha_factura[:120]
-                guia.observaciones_generales = observaciones_generales
+                if observaciones_generales or not es_edicion_guia_o_descargue:
+                    guia.observaciones_generales = observaciones_generales
                 if responsable_descargue and not guia.responsable_descargue:
                     guia.responsable_descargue = responsable_descargue
                 guia.tiene_novedades_descargue = nov_descargue_pm
                 guia.observaciones_descargue = obs_descargue_pm
-                guia.estado_flujo = estado_flujo
+                guia.estado_flujo = estado_efectivo_guia
                 if user:
                     guia.usuario_id = user.id
 
@@ -911,20 +1021,22 @@ def api_guardar_recepcion():
                         'detalle_lotes_json': v_prev.detalle_lotes_json,
                     }
 
-                if preservar_variedades_previas:
+                preservar_en_esta_guia = preservar_variedades_previas or (origen_guardado == 'CALIDAD_AVANCE')
+                if preservar_en_esta_guia:
                     nombres_entrantes = {
                         (it.get('variedad') or '').strip().upper()
                         for it in lista_items_pm
                         if (it.get('variedad') or '').strip()
                     }
                     for v_old in list(guia.variedades):
-                        if v_old.variedad in nombres_entrantes:
+                        if (v_old.variedad or '').strip().upper() in nombres_entrantes:
                             db.session.delete(v_old)
                 else:
                     for v_old in list(guia.variedades):
                         db.session.delete(v_old)
                 db.session.flush()
             else:
+                estado_efectivo_guia = estado_flujo
                 conteos_previos_por_var = {}
                 sufijo_pm = f'-{pm_actual[:3]}' if total_grupos > 1 else ''
                 cod_candidato = f'{codigo_guia_base}{sufijo_pm}'
@@ -943,10 +1055,13 @@ def api_guardar_recepcion():
                     observaciones_generales=observaciones_generales,
                     tiene_novedades_descargue=nov_descargue_pm,
                     observaciones_descargue=obs_descargue_pm,
-                    estado_flujo=estado_flujo,
+                    estado_flujo=estado_efectivo_guia,
                 )
                 db.session.add(guia)
                 db.session.flush()
+
+            calif_prev_guia = calificaciones_previas_por_guia.get(guia.id) or {}
+            hubo_variedad_sin_calificar_en_edicion = False
 
             # Consolidar items que vengan con la MISMA variedad (ej. G5 escrita 2 veces en la misma factura
             # por 2 proveedores distintos): sumar sus lotes, plantas y contenedores en lugar de duplicar o perder uno.
@@ -981,9 +1096,12 @@ def api_guardar_recepcion():
                         target['observacion_general'] = ' | '.join(filter(None, [target.get('observacion_general', ''), obs_extra]))
                     if not target.get('parametros') and raw_item.get('parametros'):
                         target['parametros'] = raw_item.get('parametros')
+                    if not target.get('variedad_original') and raw_item.get('variedad_original'):
+                        target['variedad_original'] = raw_item.get('variedad_original')
                 else:
                     copia = dict(raw_item)
                     copia['variedad'] = nombre_var
+                    copia['variedad_original'] = (raw_item.get('variedad_original') or '').strip().upper()
                     copia['lotes'] = list(lotes_raw)
                     copia['plantas_factura'] = pl_fac_raw
                     copia['contenedores_factura'] = ct_fac_raw
@@ -1034,6 +1152,44 @@ def api_guardar_recepcion():
                 if plantas_recibidas <= 0 and contenedores_recibidos <= 0 and not tiene_en_factura:
                     continue
 
+                var_orig_key = (item.get('variedad_original') or '').strip().upper()
+                calif_prev = (
+                    calif_prev_guia.get(nombre_var)
+                    or (calif_prev_guia.get(var_orig_key) if var_orig_key else None)
+                    or calificaciones_previas_global.get(nombre_var)
+                    or (calificaciones_previas_global.get(var_orig_key) if var_orig_key else None)
+                )
+
+                parametros_ingresados = item.get('parametros') or {}
+                entrante_tiene_calif = any(
+                    (
+                        (isinstance(dp, dict) and (
+                            dp.get('marcado') is True
+                            or (int(dp.get('puntaje') or 0) in (1, 2, 3) and dp.get('marcado') is not False)
+                            or int(dp.get('plantas_afectadas') or 0) > 0
+                            or bool((dp.get('observacion') or '').strip())
+                            or bool((dp.get('foto_url') or '').strip())
+                            or bool(dp.get('foto_base64'))
+                        ))
+                    )
+                    for dp in parametros_ingresados.values()
+                )
+
+                # Rescatar calificaciones previas de BD cuando se edita la guía/descargue (para NUNCA borrar
+                # el trabajo concurrente de Calidad) o cuando un cliente legacy envía parámetros vacíos.
+                usar_calif_previa_bd = bool(
+                    calif_prev
+                    and calif_prev.get('tiene_calificacion')
+                    and (
+                        es_edicion_guia_o_descargue
+                        or (not es_guardado_calidad and not entrante_tiene_calif)
+                    )
+                )
+
+                obs_gen_var = (item.get('observacion_general') or '').strip()
+                if not obs_gen_var and usar_calif_previa_bd:
+                    obs_gen_var = calif_prev.get('observacion_general') or ''
+
                 eval_var = RecepcionEvaluacionVariedad(
                     recepcion_id=guia.id,
                     variedad=nombre_var,
@@ -1043,76 +1199,104 @@ def api_guardar_recepcion():
                     contenedores_factura=contenedores_factura,
                     contenedores_recibidos=contenedores_recibidos,
                     detalle_lotes_json=detalle_lotes_str,
-                    observacion_general_variedad=(item.get('observacion_general') or '').strip(),
+                    observacion_general_variedad=obs_gen_var,
                 )
                 eval_var.calcular_muestreo()
                 db.session.add(eval_var)
                 db.session.flush()
 
-                parametros_ingresados = item.get('parametros') or {}
                 suma_puntos = 0
                 alerta_empaque = False
+                params_incompletos_sin_puntaje = []
+                params_faltantes_completar = []
 
                 for param_def in parametros_activos:
                     cod = param_def['codigo']
-                    datos_p = parametros_ingresados.get(cod) or {}
-                    try:
-                        puntaje_raw = int(datos_p.get('puntaje')) if datos_p.get('puntaje') not in (None, '') else 0
-                    except (ValueError, TypeError):
-                        puntaje_raw = 0
-                    obs = (datos_p.get('observacion') or '').strip()
-
-                    try:
-                        plantas_afectadas = max(0, int(datos_p.get('plantas_afectadas') or 0))
-                    except (ValueError, TypeError):
-                        plantas_afectadas = 0
-
-                    try:
-                        porcentaje_afectacion = max(0.0, float(datos_p.get('porcentaje_afectacion') or 0.0))
-                    except (ValueError, TypeError):
-                        porcentaje_afectacion = 0.0
-
-                    if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
-                        porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
-
-                    foto_path_rel = ''
-                    foto_b64 = datos_p.get('foto_base64')
-                    if foto_b64 and isinstance(foto_b64, str) and ';base64,' in foto_b64:
+                    if usar_calif_previa_bd:
+                        p_prev_snap = (calif_prev.get('parametros') or {}).get(cod) or {}
+                        puntaje = int(p_prev_snap.get('puntaje') or 0)
+                        obs = (p_prev_snap.get('observacion') or '').strip()
+                        plantas_afectadas = max(0, int(p_prev_snap.get('plantas_afectadas') or 0))
+                        porcentaje_afectacion = float(p_prev_snap.get('porcentaje_afectacion') or 0.0)
+                        if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
+                            porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
+                        foto_path_rel = (p_prev_snap.get('foto_path') or '').strip()
+                        if puntaje > 0:
+                            puntaje = max(1, min(3, puntaje))
+                            suma_puntos += puntaje
+                        else:
+                            if plantas_recibidas > 0:
+                                hubo_variedad_sin_calificar_en_edicion = True
+                    else:
+                        datos_p = parametros_ingresados.get(cod) or {}
                         try:
-                            formato, imgstr = foto_b64.split(';base64,', 1)
-                            ext = formato.split('/')[-1].lower() if '/' in formato else 'jpg'
-                            if ext not in ('jpg', 'jpeg', 'png', 'webp'):
-                                ext = 'jpg'
-                            rel_dir = f"parametros/{now_dt.strftime('%Y/%m')}"
-                            nombre_archivo = f"evid_{cod}_{eval_var.id}_{now_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}.{ext}"
-                            foto_path_rel = _save_evidence_bytes(rel_dir, nombre_archivo, base64.b64decode(imgstr))
-                        except Exception:
-                            foto_path_rel = ''
-                    else:
-                        existing_url = (datos_p.get('foto_url') or '').strip()
-                        if existing_url.startswith('/recepcion-planta/media/'):
-                            foto_path_rel = existing_url[len('/recepcion-planta/media/'):]
+                            puntaje_raw = int(datos_p.get('puntaje')) if datos_p.get('puntaje') not in (None, '') else 0
+                        except (ValueError, TypeError):
+                            puntaje_raw = 0
+                        obs = (datos_p.get('observacion') or '').strip()
 
-                    # Determinar si este ítem fue realmente calificado/marcado:
-                    # - En COMPLETADA/CERRADA: todo ítem sin puntaje cae en 3 (salvo que venga validado).
-                    # - En EN_CONTEO / VALIDADO_DESCARGUE (avance parcial): los ítems NO seleccionados
-                    #   se guardan con puntaje = 0 (Sin calificar) y NO se rellenan con 3.
-                    fue_revisado_param = bool(
-                        estado_flujo in ('COMPLETADA', 'CERRADA')
-                        or datos_p.get('marcado') is True
-                        or (puntaje_raw in (1, 2))
-                        or (puntaje_raw == 3 and datos_p.get('marcado') is not False and (
-                            estado_flujo in ('COMPLETADA', 'CERRADA') or 'marcado' not in datos_p
-                        ))
-                        or plantas_afectadas > 0
-                        or bool(obs)
-                        or bool(foto_path_rel)
-                    )
-                    if estado_flujo in ('EN_CONTEO', 'VALIDADO_DESCARGUE') and not fue_revisado_param:
-                        puntaje = 0
-                    else:
-                        puntaje = max(1, min(3, puntaje_raw if puntaje_raw > 0 else 3))
-                        suma_puntos += puntaje
+                        try:
+                            plantas_afectadas = max(0, int(datos_p.get('plantas_afectadas') or 0))
+                        except (ValueError, TypeError):
+                            plantas_afectadas = 0
+
+                        try:
+                            porcentaje_afectacion = max(0.0, float(datos_p.get('porcentaje_afectacion') or 0.0))
+                        except (ValueError, TypeError):
+                            porcentaje_afectacion = 0.0
+
+                        if eval_var.total_plantas_a_revisar > 0 and plantas_afectadas > 0:
+                            porcentaje_afectacion = round((plantas_afectadas / eval_var.total_plantas_a_revisar) * 100.0, 2)
+
+                        foto_path_rel = ''
+                        foto_b64 = datos_p.get('foto_base64')
+                        if foto_b64 and isinstance(foto_b64, str) and ';base64,' in foto_b64:
+                            try:
+                                formato, imgstr = foto_b64.split(';base64,', 1)
+                                ext = formato.split('/')[-1].lower() if '/' in formato else 'jpg'
+                                if ext not in ('jpg', 'jpeg', 'png', 'webp'):
+                                    ext = 'jpg'
+                                rel_dir = f"parametros/{now_dt.strftime('%Y/%m')}"
+                                nombre_archivo = f"evid_{cod}_{eval_var.id}_{now_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}.{ext}"
+                                foto_path_rel = _save_evidence_bytes(rel_dir, nombre_archivo, base64.b64decode(imgstr))
+                            except Exception:
+                                foto_path_rel = ''
+                        else:
+                            existing_url = (datos_p.get('foto_url') or '').strip()
+                            if existing_url.startswith('/recepcion-planta/media/'):
+                                foto_path_rel = existing_url[len('/recepcion-planta/media/'):]
+
+                        # Validación estricta de calificación 1/2/3:
+                        # - NUNCA inventar ni autorrellenar con 3 un ítem sin marcar.
+                        # - Si tiene plantas afectadas / observación / foto sin elegir 1, 2 o 3 -> rechazar con aviso.
+                        tiene_actividad_param = (plantas_afectadas > 0 or bool(obs) or bool(foto_path_rel))
+                        if 'marcado' in datos_p:
+                            puntaje_explicito = (datos_p.get('marcado') is True) and (puntaje_raw in (1, 2, 3))
+                        else:
+                            # Compatibilidad con payloads antiguos que no mandaban 'marcado'
+                            puntaje_explicito = (
+                                (puntaje_raw in (1, 2, 3)) if estado_efectivo_guia in ('COMPLETADA', 'CERRADA')
+                                else (puntaje_raw in (1, 2))
+                            )
+
+                        if es_guardado_calidad and tiene_actividad_param and not puntaje_explicito:
+                            params_incompletos_sin_puntaje.append(mapa_nombres_param.get(cod, cod))
+
+                        if (
+                            es_guardado_calidad
+                            and estado_efectivo_guia in ('COMPLETADA', 'CERRADA')
+                            and plantas_recibidas > 0
+                            and not puntaje_explicito
+                        ):
+                            params_faltantes_completar.append(mapa_nombres_param.get(cod, cod))
+
+                        if puntaje_explicito:
+                            puntaje = max(1, min(3, puntaje_raw))
+                            suma_puntos += puntaje
+                        else:
+                            puntaje = 0
+                            if es_edicion_guia_o_descargue and plantas_recibidas > 0:
+                                hubo_variedad_sin_calificar_en_edicion = True
 
                     if cod == 'empaque' and puntaje == 1:
                         alerta_empaque = True
@@ -1128,6 +1312,34 @@ def api_guardar_recepcion():
                         foto_path=foto_path_rel,
                     )
                     db.session.add(cal_p)
+
+                if params_incompletos_sin_puntaje:
+                    db.session.rollback()
+                    return jsonify({
+                        'ok': False,
+                        'falta_puntaje': True,
+                        'variedad': nombre_var,
+                        'parametros_faltantes': params_incompletos_sin_puntaje,
+                        'error': (
+                            f"En \"{nombre_var}\" registraste plantas afectadas, observación o foto sin elegir calificación (1, 2 o 3) en: "
+                            f"{', '.join(params_incompletos_sin_puntaje)}."
+                        ),
+                    }), 400
+
+                if params_faltantes_completar:
+                    db.session.rollback()
+                    muestra_falt = ', '.join(params_faltantes_completar[:5])
+                    suf_falt = '...' if len(params_faltantes_completar) > 5 else ''
+                    return jsonify({
+                        'ok': False,
+                        'faltan_parametros': True,
+                        'variedad': nombre_var,
+                        'parametros_faltantes': params_faltantes_completar,
+                        'error': (
+                            f"Faltan {len(params_faltantes_completar)} parámetro(s) sin calificar (1, 2 o 3) en \"{nombre_var}\": "
+                            f"{muestra_falt}{suf_falt}. Califica todos antes de finalizar el producto."
+                        ),
+                    }), 400
 
                 total_params = max(1, len(parametros_activos))
                 calificacion_var = round(suma_puntos / total_params, 2)
@@ -1152,6 +1364,11 @@ def api_guardar_recepcion():
             if not guia.variedades:
                 db.session.delete(guia)
                 continue
+
+            # Si una guía estaba COMPLETADA y al editar la guía se agregó una variedad nueva sin calificaciones,
+            # reabrirla a VALIDADO_DESCARGUE (conservando intactas las calificaciones de las demás variedades).
+            if es_edicion_guia_o_descargue and guia.estado_flujo == 'COMPLETADA' and hubo_variedad_sin_calificar_en_edicion:
+                guia.estado_flujo = 'VALIDADO_DESCARGUE'
 
             guia.recalcular_consolidado()
             nuevos_ids_por_pm[pm_actual] = guia.id
