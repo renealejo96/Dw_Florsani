@@ -329,6 +329,95 @@ class TestRecepcionPlantaGuardado(unittest.TestCase):
         self.assertEqual(d7['recepcion']['estado_flujo'], 'COMPLETADA')
         self.assertEqual(len(d7['recepcion']['variedades']), 3)
 
+    def test_fusion_provisional_entre_productos_maestros(self):
+        from app.modules.recepcion_planta.models import (
+            RecepcionProductoMaestro,
+            RecepcionVariedadCatalogo,
+            RecepcionVariedadAlias,
+        )
+        hoy_obj = fecha_actual_local()
+        hoy_iso = hoy_obj.isoformat()
+        sem_hoy = calcular_semana_comercial(hoy_obj)
+
+        with self.app.app_context():
+            pm_hyp = RecepcionProductoMaestro.query.filter_by(nombre='HYPERICUM').first()
+            if not pm_hyp:
+                pm_hyp = RecepcionProductoMaestro(nombre='HYPERICUM', activo=True)
+                db.session.add(pm_hyp)
+            pm_pn = RecepcionProductoMaestro.query.filter_by(nombre='PROD.NUEVOS').first()
+            if not pm_pn:
+                pm_pn = RecepcionProductoMaestro(nombre='PROD.NUEVOS', activo=True)
+                db.session.add(pm_pn)
+            db.session.flush()
+
+            v_triumph = RecepcionVariedadCatalogo.query.filter_by(producto_maestro_id=pm_hyp.id, nombre='MAGICAL TRIUMPH').first()
+            if not v_triumph:
+                v_triumph = RecepcionVariedadCatalogo(producto_maestro_id=pm_hyp.id, nombre='MAGICAL TRIUMPH', activo=True, es_provisional=False)
+                db.session.add(v_triumph)
+            v_prov = RecepcionVariedadCatalogo.query.filter_by(producto_maestro_id=pm_hyp.id, nombre='CREAM REVIVAL').first()
+            if not v_prov:
+                v_prov = RecepcionVariedadCatalogo(producto_maestro_id=pm_hyp.id, nombre='CREAM REVIVAL', activo=True, es_provisional=True)
+                db.session.add(v_prov)
+            v_oficial = RecepcionVariedadCatalogo.query.filter_by(producto_maestro_id=pm_pn.id, nombre='GREEN REVIVAL').first()
+            if not v_oficial:
+                v_oficial = RecepcionVariedadCatalogo(producto_maestro_id=pm_pn.id, nombre='GREEN REVIVAL', activo=True, es_provisional=False)
+                db.session.add(v_oficial)
+            db.session.commit()
+            prov_id = v_prov.id
+            oficial_id = v_oficial.id
+
+        # 1. Guardar una guía en HYPERICUM con MAGICAL TRIUMPH + CREAM REVIVAL (provisional mal escrita)
+        self._login(self.admin_id, 'admin_test', 'ADMIN')
+        r_save = self.client.post('/recepcion-planta/api/recepciones/guardar/', json={
+            'origen_guardado': 'DESCARGUE',
+            'estado_flujo': 'VALIDADO_DESCARGUE',
+            'fecha_recepcion': hoy_iso,
+            'semana': sem_hoy,
+            'responsable': 'Admin Test',
+            'producto_maestro': 'HYPERICUM',
+            'codigo_guia': 'GUIA-REV-001',
+            'numero_factura': 'FAC-REV-52',
+            'variedades': [
+                {'variedad': 'MAGICAL TRIUMPH', 'producto_maestro': 'HYPERICUM', 'plantas_recibidas': 500, 'contenedores_recibidos': 5},
+                {'variedad': 'CREAM REVIVAL', 'producto_maestro': 'HYPERICUM', 'plantas_recibidas': 300, 'contenedores_recibidos': 3},
+            ],
+        })
+        self.assertEqual(r_save.status_code, 200, r_save.get_data(as_text=True))
+
+        # 2. Listar provisionales: debe sugerir GREEN REVIVAL (PROD.NUEVOS) y exponer oficiales_por_pm con PROD.NUEVOS y HYPERICUM
+        r_list = self.client.get('/recepcion-planta/api/admin/provisionales/')
+        self.assertEqual(r_list.status_code, 200)
+        d_list = r_list.get_json()
+        self.assertIn('PROD.NUEVOS', d_list['oficiales_por_pm'])
+        self.assertIn('HYPERICUM', d_list['oficiales_por_pm'])
+        prov_item = next(p for p in d_list['provisionales'] if p['id'] == prov_id)
+        sug_nombres = [(s['nombre'], s['producto_maestro']) for s in prov_item['sugerencias_oficiales']]
+        self.assertIn(('GREEN REVIVAL', 'PROD.NUEVOS'), sug_nombres)
+
+        # 3. Fusionar CREAM REVIVAL (HYPERICUM) -> GREEN REVIVAL (PROD.NUEVOS)
+        r_fus = self.client.post('/recepcion-planta/api/admin/provisionales/oficializar/', json={
+            'provisional_id': prov_id,
+            'accion': 'fusionar',
+            'variedad_oficial_id': oficial_id,
+        })
+        self.assertEqual(r_fus.status_code, 200, r_fus.get_data(as_text=True))
+        d_fus = r_fus.get_json()
+        self.assertEqual(d_fus['evaluaciones_migradas'], 1)
+        self.assertEqual(d_fus['guias_movidas_pm'], 1)
+
+        with self.app.app_context():
+            g_hyp = RecepcionGuia.query.filter_by(producto_maestro='HYPERICUM').first()
+            g_pn = RecepcionGuia.query.filter_by(producto_maestro='PROD.NUEVOS').first()
+            self.assertIsNotNone(g_hyp)
+            self.assertIsNotNone(g_pn)
+            self.assertEqual([v.variedad for v in g_hyp.variedades], ['MAGICAL TRIUMPH'])
+            self.assertEqual([v.variedad for v in g_pn.variedades], ['GREEN REVIVAL'])
+            self.assertEqual(g_pn.variedades[0].plantas_recibidas, 300)
+            alias = RecepcionVariedadAlias.query.filter_by(alias_nombre='CREAM REVIVAL').first()
+            self.assertIsNotNone(alias)
+            self.assertEqual(alias.variedad_oficial_nombre, 'GREEN REVIVAL')
+            self.assertEqual(alias.producto_maestro_nombre, 'PROD.NUEVOS')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -562,14 +562,17 @@ def api_crear_variedad_provisional():
 def api_admin_listar_provisionales():
     if not verificar_es_admin(_get_current_user()):
         return jsonify({'ok': False, 'error': 'Solo el Administrador puede gestionar variedades provisionales y alias.'}), 403
-    sync_flag = (request.args.get('sincronizar') or '0').strip() in ('1', 'true', 'yes')
-    sync_info = sincronizar_catalogo_recepcion_con_erp() if sync_flag else {'nuevas': 0, 'auto_promovidas': 0}
+    # Sincronizar siempre con el último Estado de Cultivo disponible (crop_state_records / mrt / cat_variedades_maestro)
+    # para que en el selector aparezcan de inmediato todas las variedades nuevas (HYPERICUM, PROD.NUEVOS, etc.).
+    sync_info = sincronizar_catalogo_recepcion_con_erp()
     data = listar_provisionales_y_alias()
     maestro_dict, _ = cargar_maestro_pros()
     return jsonify({
         'ok': True,
         'provisionales': data['provisionales'],
         'alias': data['alias'],
+        'oficiales_por_pm': data.get('oficiales_por_pm') or {},
+        'semana_estado_cultivo': data.get('semana_estado_cultivo') or sync_info.get('semana_estado_cultivo') or '',
         'sincronizacion': sync_info,
         'maestro_variedades': maestro_dict,
         'variedades_provisionales': obtener_variedades_provisionales_nombres(),
@@ -611,6 +614,8 @@ def api_admin_oficializar_provisional():
             'mensaje': f"✅ '{prov.nombre}' fue oficializada en {pm_prov_nom}.",
             'provisionales': res_data['provisionales'],
             'alias': res_data['alias'],
+            'oficiales_por_pm': res_data.get('oficiales_por_pm') or {},
+            'semana_estado_cultivo': res_data.get('semana_estado_cultivo') or '',
             'maestro_variedades': maestro_dict,
             'variedades_provisionales': obtener_variedades_provisionales_nombres(),
         })
@@ -649,16 +654,127 @@ def api_admin_oficializar_provisional():
     oficial.es_provisional = False
     pm_of_nom = oficial.producto_maestro.nombre if oficial.producto_maestro else pm_prov_nom
 
-    # 1. Migrar TODO el histórico de evaluaciones donde decía el nombre provisional
+    # 1. Migrar TODO el histórico de evaluaciones donde decía el nombre provisional.
+    #    Si la variedad oficial pertenece a otro Producto Maestro (ej. HYPERICUM -> PROD.NUEVOS),
+    #    también movemos la evaluación a la guía del Producto Maestro destino de esa misma factura/fecha.
     evals_afectadas = (
         RecepcionEvaluacionVariedad.query
         .filter(func.upper(func.trim(RecepcionEvaluacionVariedad.variedad)) == nombre_prov)
         .all()
     )
     migradas = 0
+    guias_movidas_pm = 0
+    guias_a_recalcular = set()
+    guias_posibles_vacias = set()
+
     for ev in evals_afectadas:
+        g_orig = db.session.get(RecepcionGuia, ev.recepcion_id)
         ev.variedad = oficial.nombre
         migradas += 1
+
+        if g_orig:
+            guias_a_recalcular.add(g_orig.id)
+            pm_g_orig = (g_orig.producto_maestro or '').strip().upper()
+            if pm_of_nom and pm_g_orig != pm_of_nom.upper():
+                # Buscar si ya existe una guía hermana de la misma factura/semana/fecha para pm_of_nom
+                q_dest = RecepcionGuia.query.filter(
+                    RecepcionGuia.id != g_orig.id,
+                    func.upper(func.trim(RecepcionGuia.producto_maestro)) == pm_of_nom.upper(),
+                    RecepcionGuia.semana == g_orig.semana,
+                )
+                if (g_orig.numero_factura or '').strip():
+                    q_dest = q_dest.filter(
+                        func.upper(func.trim(RecepcionGuia.numero_factura)) == g_orig.numero_factura.strip().upper()
+                    )
+                else:
+                    q_dest = q_dest.filter(RecepcionGuia.fecha_recepcion == g_orig.fecha_recepcion)
+                g_dest = q_dest.first()
+
+                vars_en_orig = RecepcionEvaluacionVariedad.query.filter_by(recepcion_id=g_orig.id).count()
+                if g_dest:
+                    # Mover ev a g_dest (si ya existe esa variedad oficial en g_dest, consolidar lotes)
+                    ev_exist_dest = (
+                        RecepcionEvaluacionVariedad.query
+                        .filter(
+                            RecepcionEvaluacionVariedad.recepcion_id == g_dest.id,
+                            func.upper(func.trim(RecepcionEvaluacionVariedad.variedad)) == oficial.nombre.upper(),
+                        )
+                        .first()
+                    )
+                    if ev_exist_dest:
+                        try:
+                            lotes_a = json.loads(ev_exist_dest.detalle_lotes_json or '[]')
+                        except ValueError:
+                            lotes_a = []
+                        try:
+                            lotes_b = json.loads(ev.detalle_lotes_json or '[]')
+                        except ValueError:
+                            lotes_b = []
+                        ev_exist_dest.detalle_lotes_json = json.dumps(lotes_a + lotes_b, ensure_ascii=False)
+                        ev_exist_dest.plantas_factura = int(ev_exist_dest.plantas_factura or 0) + int(ev.plantas_factura or 0)
+                        ev_exist_dest.plantas_recibidas = int(ev_exist_dest.plantas_recibidas or 0) + int(ev.plantas_recibidas or 0)
+                        ev_exist_dest.contenedores_factura = int(ev_exist_dest.contenedores_factura or 0) + int(ev.contenedores_factura or 0)
+                        ev_exist_dest.contenedores_recibidos = int(ev_exist_dest.contenedores_recibidos or 0) + int(ev.contenedores_recibidos or 0)
+                        ev_exist_dest.calcular_muestreo()
+                        db.session.delete(ev)
+                    else:
+                        ev.recepcion_id = g_dest.id
+                    guias_a_recalcular.add(g_dest.id)
+                    guias_posibles_vacias.add(g_orig.id)
+                    guias_movidas_pm += 1
+                elif vars_en_orig <= 1:
+                    # Esta era la única variedad de la guía -> simplemente actualizar el PM de la guía
+                    g_orig.producto_maestro = pm_of_nom
+                    guias_movidas_pm += 1
+                else:
+                    # La guía original tiene otras variedades de su PM -> crear guía hermana para pm_of_nom
+                    cod_base = f"{g_orig.codigo_guia}-{pm_of_nom[:3]}"
+                    cod_nuevo = cod_base
+                    suf_i = 1
+                    while RecepcionGuia.query.filter_by(codigo_guia=cod_nuevo).first():
+                        suf_i += 1
+                        cod_nuevo = f"{cod_base}-{suf_i:02d}"
+                    g_dest = RecepcionGuia(
+                        codigo_guia=cod_nuevo,
+                        numero_factura=g_orig.numero_factura,
+                        fecha_factura=g_orig.fecha_factura,
+                        fecha_recepcion=g_orig.fecha_recepcion,
+                        semana=g_orig.semana,
+                        usuario_id=g_orig.usuario_id,
+                        responsable=g_orig.responsable,
+                        responsable_descargue=g_orig.responsable_descargue,
+                        producto_maestro=pm_of_nom,
+                        modulo_destino=g_orig.modulo_destino,
+                        tiene_novedades_descargue=g_orig.tiene_novedades_descargue,
+                        observaciones_descargue=g_orig.observaciones_descargue,
+                        observaciones_generales=g_orig.observaciones_generales,
+                        estado_flujo=g_orig.estado_flujo,
+                    )
+                    db.session.add(g_dest)
+                    db.session.flush()
+                    ev.recepcion_id = g_dest.id
+                    guias_a_recalcular.add(g_dest.id)
+                    guias_movidas_pm += 1
+
+    # Actualizar también fotos de evidencia ligadas al nombre provisional
+    fotos_afectadas = (
+        RecepcionFotoEvidencia.query
+        .filter(func.upper(func.trim(RecepcionFotoEvidencia.variedad)) == nombre_prov)
+        .all()
+    )
+    for ft in fotos_afectadas:
+        ft.variedad = oficial.nombre
+
+    db.session.flush()
+    for gid in list(guias_a_recalcular):
+        g_obj = db.session.get(RecepcionGuia, gid)
+        if not g_obj:
+            continue
+        db.session.refresh(g_obj)
+        if gid in guias_posibles_vacias and not g_obj.variedades:
+            db.session.delete(g_obj)
+        elif g_obj.variedades:
+            g_obj.recalcular_consolidado()
 
     # 2. Guardar o actualizar el Alias permanente para futuras lecturas IA
     alias_obj = RecepcionVariedadAlias.query.filter(
@@ -687,15 +803,19 @@ def api_admin_oficializar_provisional():
     res_data = listar_provisionales_y_alias()
     maestro_dict, _ = cargar_maestro_pros()
 
+    extra_pm = f" ({guias_movidas_pm} guía(s) reubicada(s) a {pm_of_nom})" if guias_movidas_pm > 0 else ""
     return jsonify({
         'ok': True,
         'evaluaciones_migradas': migradas,
+        'guias_movidas_pm': guias_movidas_pm,
         'mensaje': (
             f"🔗 Fusionado: '{nombre_prov}' → '{oficial.nombre}' ({pm_of_nom}). "
-            f"{migradas} registro(s) histórico(s) migrado(s) y alias guardado para futuros escaneos IA."
+            f"{migradas} registro(s) histórico(s) migrado(s){extra_pm} y alias guardado para futuros escaneos IA."
         ),
         'provisionales': res_data['provisionales'],
         'alias': res_data['alias'],
+        'oficiales_por_pm': res_data.get('oficiales_por_pm') or {},
+        'semana_estado_cultivo': res_data.get('semana_estado_cultivo') or '',
         'maestro_variedades': maestro_dict,
         'variedades_provisionales': obtener_variedades_provisionales_nombres(),
     })
@@ -719,6 +839,8 @@ def api_admin_eliminar_alias(alias_id):
         'mensaje': f"Alias '{nom}' eliminado.",
         'provisionales': res_data['provisionales'],
         'alias': res_data['alias'],
+        'oficiales_por_pm': res_data.get('oficiales_por_pm') or {},
+        'semana_estado_cultivo': res_data.get('semana_estado_cultivo') or '',
     })
 
 

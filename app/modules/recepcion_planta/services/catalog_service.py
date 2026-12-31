@@ -129,6 +129,7 @@ PARAMETROS_INICIALES = [
 
 
 _ESQUEMA_ALIAS_VERIFICADO = False
+_ULTIMA_MARCA_ESTADO_CULTIVO = None
 
 
 def asegurar_esquema_variedades_alias():
@@ -264,9 +265,11 @@ def obtener_parametros_activos():
 
 def cargar_maestro_pros():
     """
-    Retorna ({ 'PRODUCTO_MAESTRO': ['VARIEDAD 1', ...] }, lista_pares) desde PostgreSQL.
+    Retorna ({ 'PRODUCTO_MAESTRO': ['VARIEDAD 1', ...] }, lista_pares) desde PostgreSQL,
+    asegurando sincronización ligera automática con el último Estado de Cultivo disponible.
     """
     asegurar_semilla_catalogos()
+    sincronizar_catalogo_si_cambio_estado_cultivo()
     productos = (
         RecepcionProductoMaestro.query
         .filter_by(activo=True)
@@ -361,42 +364,116 @@ def obtener_mapa_alias_dinamicos() -> dict[str, dict]:
     return out
 
 
+def obtener_ultima_semana_estado_cultivo() -> tuple[str, int]:
+    """Devuelve (ultima_semana, max_id) desde crop_state_records para detectar cargas nuevas."""
+    try:
+        row = db.session.execute(text("""
+            SELECT COALESCE(MAX(week), '') AS max_week, COALESCE(MAX(id), 0) AS max_id
+            FROM crop_state_records
+            WHERE week IS NOT NULL AND TRIM(week) <> ''
+        """)).mappings().first()
+        if row:
+            return str(row['max_week'] or '').strip(), int(row['max_id'] or 0)
+    except Exception:
+        db.session.rollback()
+    return '', 0
+
+
+def sincronizar_catalogo_si_cambio_estado_cultivo() -> dict:
+    """
+    Ejecuta sincronizar_catalogo_recepcion_con_erp() automáticamente solo si cambió
+    la última semana o el último registro cargado en crop_state_records (o la primera vez).
+    """
+    global _ULTIMA_MARCA_ESTADO_CULTIVO
+    marca = obtener_ultima_semana_estado_cultivo()
+    if marca == ('', 0):
+        return {'nuevas': 0, 'auto_promovidas': 0, 'semana_estado_cultivo': ''}
+    if _ULTIMA_MARCA_ESTADO_CULTIVO == marca:
+        return {'nuevas': 0, 'auto_promovidas': 0, 'semana_estado_cultivo': marca[0]}
+    res = sincronizar_catalogo_recepcion_con_erp()
+    _ULTIMA_MARCA_ESTADO_CULTIVO = marca
+    return res
+
+
 def sincronizar_catalogo_recepcion_con_erp() -> dict:
     """
-    Sincroniza variedades oficiales nuevas del plano de cultivo (mrt_estado_cultivo_actual
-    y cat_variedades_maestro) hacia recepcion_variedad_catalogo.
+    Sincroniza variedades oficiales nuevas del último Estado de Cultivo disponible:
+      1) crop_state_records (última semana disponible, ej. 2026-52) -> fuente prioritaria
+      2) mrt_estado_cultivo_actual (producto_actual / variedad_actual)
+      3) cat_variedades_maestro (respaldo histórico canónico)
     Si una variedad provisional coincide exactamente con una variedad oficial nueva del plano,
     se promueve automáticamente a oficial (es_provisional = False).
     """
     asegurar_semilla_catalogos()
+    valores_invalidos = {'', 'VACIO', 'ERRADICADO', 'SIN VARIEDAD', 'DISPONIBLE', '-', 'N/A', 'NONE', 'NULL'}
+    semana_ec, _ = obtener_ultima_semana_estado_cultivo()
+
+    consultas_fuente = []
+    if semana_ec:
+        consultas_fuente.append((
+            'crop_state_records',
+            """
+            SELECT DISTINCT UPPER(TRIM(crop_master)) AS pm, UPPER(TRIM(variety)) AS v
+            FROM crop_state_records
+            WHERE week = :wk
+              AND crop_master IS NOT NULL AND TRIM(crop_master) <> ''
+              AND variety IS NOT NULL AND TRIM(variety) <> ''
+            """,
+            {'wk': semana_ec},
+        ))
+    consultas_fuente.extend([
+        (
+            'mrt_estado_cultivo_actual',
+            """
+            SELECT DISTINCT UPPER(TRIM(producto_actual)) AS pm, UPPER(TRIM(variedad_actual)) AS v
+            FROM mrt_estado_cultivo_actual
+            WHERE producto_actual IS NOT NULL AND TRIM(producto_actual) <> ''
+              AND variedad_actual IS NOT NULL AND TRIM(variedad_actual) <> ''
+            """,
+            {},
+        ),
+        (
+            'cat_variedades_maestro',
+            """
+            SELECT DISTINCT UPPER(TRIM(producto_maestro)) AS pm, UPPER(TRIM(variedad)) AS v
+            FROM cat_variedades_maestro
+            WHERE producto_maestro IS NOT NULL AND TRIM(producto_maestro) <> ''
+              AND variedad IS NOT NULL AND TRIM(variedad) <> ''
+            """,
+            {},
+        ),
+    ])
+
+    # Conservar TODOS los pares (pm, v) presentes en el último Estado de Cultivo (fuente autoritativa).
+    # Además registramos `pms_autoritativos_ec[v]` con los PMs exactos de la última semana del Estado
+    # de Cultivo para desactivar cualquier asignación vieja/obsoleta en otro PM (evitando duplicados).
     pares_erp = set()
-    for sql_q in (
-        """
-        SELECT DISTINCT UPPER(TRIM(producto_maestro)) AS pm, UPPER(TRIM(variedad)) AS v
-        FROM mrt_estado_cultivo_actual
-        WHERE producto_maestro IS NOT NULL AND TRIM(producto_maestro) <> ''
-          AND variedad IS NOT NULL AND TRIM(variedad) <> ''
-          AND UPPER(TRIM(producto_maestro)) NOT IN ('VACIO', 'ERRADICADO')
-          AND UPPER(TRIM(variedad)) NOT IN ('VACIO', 'ERRADICADO', 'SIN VARIEDAD')
-        """,
-        """
-        SELECT DISTINCT UPPER(TRIM(producto_maestro)) AS pm, UPPER(TRIM(variedad)) AS v
-        FROM cat_variedades_maestro
-        WHERE producto_maestro IS NOT NULL AND TRIM(producto_maestro) <> ''
-          AND variedad IS NOT NULL AND TRIM(variedad) <> ''
-          AND UPPER(TRIM(producto_maestro)) NOT IN ('VACIO', 'ERRADICADO')
-        """,
-    ):
+    vars_vistas = set()
+    pms_autoritativos_ec = {}
+    for fuente, sql_q, params_q in consultas_fuente:
+        vars_de_esta_fuente = set()
         try:
-            for r in db.session.execute(text(sql_q)).mappings().all():
-                pm, v = (r['pm'] or '').strip(), (r['v'] or '').strip()
-                if pm and v:
+            for r in db.session.execute(text(sql_q), params_q).mappings().all():
+                pm = (r['pm'] or '').strip().upper()
+                v = (r['v'] or '').strip().upper()
+                if pm in valores_invalidos or v in valores_invalidos:
+                    continue
+                if fuente == 'crop_state_records':
+                    pms_autoritativos_ec.setdefault(v, set()).add(pm)
+                if v not in vars_vistas:
                     pares_erp.add((pm, v))
+                    vars_de_esta_fuente.add(v)
         except Exception:
             db.session.rollback()
-
+        vars_vistas.update(vars_de_esta_fuente)
     if not pares_erp:
-        return {'nuevas': 0, 'auto_promovidas': 0}
+        return {
+            'nuevas': 0,
+            'auto_promovidas': 0,
+            'reactivadas': 0,
+            'reubicadas_pm': 0,
+            'semana_estado_cultivo': semana_ec,
+        }
 
     pms_exist = {pm.nombre.upper(): pm for pm in RecepcionProductoMaestro.query.all()}
     vars_exist = {
@@ -407,6 +484,8 @@ def sincronizar_catalogo_recepcion_con_erp() -> dict:
 
     nuevas = 0
     auto_promovidas = 0
+    reactivadas = 0
+    reubicadas_pm = 0
     for pm_nom, var_nom in sorted(pares_erp):
         # Si ya fue mapeada como alias de otro nombre oficial, no la volvemos a duplicar
         if var_nom in alias_exist:
@@ -430,20 +509,65 @@ def sincronizar_catalogo_recepcion_con_erp() -> dict:
                 es_provisional=False,
             )
             db.session.add(v_obj)
+            db.session.flush()
             vars_exist[key] = v_obj
             nuevas += 1
-        elif v_obj.es_provisional and v_obj.activo:
-            v_obj.es_provisional = False
-            auto_promovidas += 1
+        else:
+            if not v_obj.activo:
+                v_obj.activo = True
+                v_obj.es_provisional = False
+                reactivadas += 1
+            elif v_obj.es_provisional:
+                v_obj.es_provisional = False
+                auto_promovidas += 1
 
-    if nuevas or auto_promovidas:
+    # Regla de autoridad: el último Estado de Cultivo es el que manda el Producto Maestro.
+    # Si una variedad oficial existe en el Estado de Cultivo actual bajo PM(s) específicos,
+    # desactivar cualquier fila vieja/duplicada en otro PM y redirigir sus alias a la fila vigente.
+    if pms_autoritativos_ec:
+        pm_id_a_nombre = {pm.id: pm.nombre.upper() for pm in pms_exist.values()}
+        for v_cat in list(vars_exist.values()):
+            if not v_cat.activo or v_cat.es_provisional:
+                continue
+            v_up = (v_cat.nombre or '').strip().upper()
+            pms_validos = pms_autoritativos_ec.get(v_up)
+            if not pms_validos:
+                continue
+            pm_actual_nom = pm_id_a_nombre.get(v_cat.producto_maestro_id, '')
+            if pm_actual_nom and pm_actual_nom not in pms_validos:
+                pm_dest_nom = sorted(pms_validos)[0]
+                pm_dest_obj = pms_exist.get(pm_dest_nom)
+                v_vigente = vars_exist.get((pm_dest_obj.id, v_up)) if pm_dest_obj else None
+                if v_vigente and v_vigente.activo and v_vigente.id != v_cat.id:
+                    aliases_viejos = RecepcionVariedadAlias.query.filter_by(variedad_oficial_id=v_cat.id).all()
+                    for al in aliases_viejos:
+                        al.variedad_oficial_id = v_vigente.id
+                        al.producto_maestro_nombre = pm_dest_nom
+                        al.variedad_oficial_nombre = v_vigente.nombre
+                    v_cat.activo = False
+                    reubicadas_pm += 1
+
+    if nuevas or auto_promovidas or reactivadas or reubicadas_pm:
         db.session.commit()
 
-    return {'nuevas': nuevas, 'auto_promovidas': auto_promovidas}
+    return {
+        'nuevas': nuevas,
+        'auto_promovidas': auto_promovidas,
+        'reactivadas': reactivadas,
+        'reubicadas_pm': reubicadas_pm,
+        'semana_estado_cultivo': semana_ec,
+    }
+
+
+def _tokens_variedad(nombre: str) -> set[str]:
+    limpio = ''.join(ch if ch.isalnum() else ' ' for ch in (nombre or '').upper())
+    ignorar = {'KOLSTER', 'MAGICAL', 'COD', 'VAR', 'ENSAYO', 'DE', 'LA', 'EL'}
+    return {t for t in limpio.split() if len(t) >= 3 and t not in ignorar}
 
 
 def listar_provisionales_y_alias() -> dict:
-    """Lista variedades provisionales activas con sugerencias inteligentes de fusión y alias guardados."""
+    """Lista variedades provisionales activas con sugerencias inteligentes multi-PM,
+    el catálogo oficial completo de todos los Productos Maestros y alias guardados."""
     provs = (
         RecepcionVariedadCatalogo.query
         .filter_by(activo=True, es_provisional=True)
@@ -458,13 +582,18 @@ def listar_provisionales_y_alias() -> dict:
     )
 
     oficiales_por_pm = {}
+    todas_oficiales_flat = []
     for of in oficiales:
         pm_nom = of.producto_maestro.nombre if of.producto_maestro else ''
-        oficiales_por_pm.setdefault(pm_nom, []).append({
+        item_of = {
             'id': of.id,
             'nombre': of.nombre,
             'producto_maestro': pm_nom,
-        })
+        }
+        oficiales_por_pm.setdefault(pm_nom, []).append(item_of)
+        todas_oficiales_flat.append(item_of)
+
+    oficiales_por_pm_ordenado = {pm: oficiales_por_pm[pm] for pm in sorted(oficiales_por_pm.keys())}
 
     # Conteo de evaluaciones históricas por variedad
     uso_map = {}
@@ -483,28 +612,62 @@ def listar_provisionales_y_alias() -> dict:
     except Exception:
         db.session.rollback()
 
+    mapa_nombre_a_objs = {}
+    for item_of in todas_oficiales_flat:
+        mapa_nombre_a_objs.setdefault(item_of['nombre'].upper(), []).append(item_of)
+    todos_nombres_oficiales = list(mapa_nombre_a_objs.keys())
+
     provisionales_out = []
     for p in provs:
         pm_nom = p.producto_maestro.nombre if p.producto_maestro else ''
-        cands_pm = oficiales_por_pm.get(pm_nom, [])
-        nombres_pm = [c['nombre'] for c in cands_pm]
+        cands_pm = oficiales_por_pm_ordenado.get(pm_nom, [])
         p_up = p.nombre.upper()
+        p_tokens = _tokens_variedad(p_up)
 
-        # Priorizar subcadena directa (ej. KOLSTER LEMON -> KOLSTER LEMON GREEN) y luego difflib
-        sugerencias = []
-        vistos = set()
-        for c in cands_pm:
+        # Buscar sugerencias inteligentes en TODOS los Productos Maestros (incluyendo PROD.NUEVOS y HYPERICUM):
+        # 1) Subcadena directa (ej. KOLSTER CANDY -> CANDY)
+        # 2) Tokens compartidos (ej. CREAM REVIVAL -> GREEN REVIVAL en PROD.NUEVOS)
+        # 3) Similitud difflib (ej. KOLSTER FIRE FAME -> FIRE FLAME)
+        puntuados = []
+        for c in todas_oficiales_flat:
             cn = c['nombre'].upper()
-            if p_up in cn or cn in p_up:
-                if cn not in vistos:
-                    vistos.add(cn)
-                    sugerencias.append(c)
-        for m_nom in difflib.get_close_matches(p_up, nombres_pm, n=5, cutoff=0.45):
-            if m_nom.upper() not in vistos:
-                obj = next((c for c in cands_pm if c['nombre'] == m_nom), None)
-                if obj:
-                    vistos.add(m_nom.upper())
-                    sugerencias.append(obj)
+            score = 0.0
+            if p_up == cn:
+                score = 1.0
+            elif p_up in cn or cn in p_up:
+                score = 0.88
+            else:
+                c_tokens = _tokens_variedad(cn)
+                comunes = p_tokens & c_tokens
+                if comunes:
+                    score = max(score, 0.72 + 0.15 * (len(comunes) / max(1, len(p_tokens | c_tokens))))
+                ratio_full = difflib.SequenceMatcher(None, p_up, cn).ratio()
+                # Comparar también sin prefijo KOLSTER / MAGICAL
+                p_sin_pref = ' '.join(sorted(p_tokens)) if p_tokens else p_up
+                c_sin_pref = ' '.join(sorted(c_tokens)) if c_tokens else cn
+                ratio_clean = difflib.SequenceMatcher(None, p_sin_pref, c_sin_pref).ratio() if (p_sin_pref and c_sin_pref) else 0.0
+                score = max(score, ratio_full, ratio_clean * 0.95)
+            if score >= 0.50:
+                bonus_mismo_pm = 0.03 if c['producto_maestro'] == pm_nom else 0.0
+                puntuados.append((score + bonus_mismo_pm, c))
+
+        puntuados.sort(key=lambda x: (-x[0], x[1]['nombre']))
+        sugerencias = []
+        vistos_ids = set()
+        for _, c in puntuados:
+            if c['id'] not in vistos_ids:
+                vistos_ids.add(c['id'])
+                sugerencias.append(c)
+            if len(sugerencias) >= 6:
+                break
+
+        # Fallback difflib si no hubo coincidencias >= 0.50
+        if not sugerencias:
+            for m_nom in difflib.get_close_matches(p_up, todos_nombres_oficiales, n=5, cutoff=0.40):
+                for obj in mapa_nombre_a_objs.get(m_nom, []):
+                    if obj['id'] not in vistos_ids:
+                        vistos_ids.add(obj['id'])
+                        sugerencias.append(obj)
 
         provisionales_out.append({
             'id': p.id,
@@ -513,7 +676,7 @@ def listar_provisionales_y_alias() -> dict:
             'producto_maestro_id': p.producto_maestro_id,
             'creado_en': p.creado_en.strftime('%Y-%m-%d %H:%M') if p.creado_en else '',
             'usos_evaluaciones': uso_map.get(p_up, 0),
-            'sugerencias_oficiales': sugerencias[:5],
+            'sugerencias_oficiales': sugerencias[:6],
             'todas_oficiales_pm': cands_pm,
         })
 
@@ -521,7 +684,10 @@ def listar_provisionales_y_alias() -> dict:
         a.to_dict()
         for a in RecepcionVariedadAlias.query.order_by(RecepcionVariedadAlias.id.desc()).all()
     ]
+    semana_ec, _ = obtener_ultima_semana_estado_cultivo()
     return {
         'provisionales': provisionales_out,
         'alias': alias_out,
+        'oficiales_por_pm': oficiales_por_pm_ordenado,
+        'semana_estado_cultivo': semana_ec,
     }

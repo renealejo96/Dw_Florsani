@@ -14358,12 +14358,77 @@ ${clon.outerHTML}
             confirmarVariedadRevisionManual(vIdx, res.variedad);
         }
 
+        let _OFICIALES_POR_PM_ADMIN = {};
+        let _SEMANA_ESTADO_CULTIVO_ADMIN = "";
+
+        function _construirOpcionesOficialesMultiPM(pmPrioritario = "", selectedId = null, filtroTexto = "") {
+            const mapa = _OFICIALES_POR_PM_ADMIN || {};
+            const q = String(filtroTexto || "").trim().toUpperCase();
+            const todosPms = Object.keys(mapa);
+            const pmPriUp = String(pmPrioritario || "").trim().toUpperCase();
+
+            // Orden de grupos: 1) PM actual de la provisional, 2) PROD.NUEVOS y HYPERICUM, 3) resto alfabético
+            const ordenPms = [];
+            const agregarSiExiste = (nom) => {
+                const match = todosPms.find(k => k.toUpperCase() === nom);
+                if (match && !ordenPms.includes(match)) ordenPms.push(match);
+            };
+            if (pmPriUp) agregarSiExiste(pmPriUp);
+            agregarSiExiste("PROD.NUEVOS");
+            agregarSiExiste("HYPERICUM");
+            todosPms.sort().forEach(k => { if (!ordenPms.includes(k)) ordenPms.push(k); });
+
+            let html = `<option value="">— Elegir variedad oficial del Estado de Cultivo (${_SEMANA_ESTADO_CULTIVO_ADMIN ? 'Sem ' + _SEMANA_ESTADO_CULTIVO_ADMIN : 'todos los productos'}) —</option>`;
+            let totalCoincidencias = 0;
+
+            ordenPms.forEach(pm => {
+                const lista = (mapa[pm] || []).filter(o => {
+                    if (!q) return true;
+                    return String(o.nombre || "").toUpperCase().includes(q) || String(pm || "").toUpperCase().includes(q);
+                });
+                if (lista.length === 0) return;
+                totalCoincidencias += lista.length;
+                html += `<optgroup label="🌿 ${pm} (${lista.length})">`;
+                lista.forEach(o => {
+                    const sel = (selectedId && Number(selectedId) === Number(o.id)) ? "selected" : "";
+                    html += `<option value="${o.id}" data-pm="${pm}" ${sel}>${o.nombre} · [${pm}]</option>`;
+                });
+                html += `</optgroup>`;
+            });
+
+            if (totalCoincidencias === 0 && q) {
+                html += `<option value="" disabled>Sin coincidencias para "${filtroTexto}"</option>`;
+            }
+            return html;
+        }
+
+        function filtrarSelectorFusionProvisional(provId, pmPrioritario, texto) {
+            const sel = document.getElementById(`sel-fusion-of-${provId}`);
+            if (!sel) return;
+            const valorPrev = sel.value;
+            sel.innerHTML = _construirOpcionesOficialesMultiPM(pmPrioritario, valorPrev, texto);
+            // Si el filtro dejó una sola opción válida, preseleccionarla para ahorrar un clic
+            const optsValidas = Array.from(sel.options).filter(o => o.value && !o.disabled);
+            if (texto && texto.trim() && optsValidas.length === 1) {
+                sel.value = optsValidas[0].value;
+            }
+        }
+
+        function seleccionarSugerenciaFusionProvisional(provId, pmPrioritario, ofId) {
+            const inp = document.getElementById(`filtro-fusion-of-${provId}`);
+            if (inp) inp.value = "";
+            const sel = document.getElementById(`sel-fusion-of-${provId}`);
+            if (!sel) return;
+            sel.innerHTML = _construirOpcionesOficialesMultiPM(pmPrioritario, ofId, "");
+            sel.value = String(ofId);
+        }
+
         async function cargarProvisionalesAdmin(sincronizar = false) {
             const contP = document.getElementById("lista-provisionales-admin");
             const contA = document.getElementById("lista-alias-admin");
             if (!contP || !contA) return;
             if (sincronizar) {
-                contP.innerHTML = '<div style="font-size:12.5px; color:#0284C7; font-weight:700;">🔄 Sincronizando catálogo con el plano de cultivo...</div>';
+                contP.innerHTML = '<div style="font-size:12.5px; color:#0284C7; font-weight:700;">🔄 Sincronizando catálogo con el último Estado de Cultivo...</div>';
             }
             try {
                 const resp = await fetch(`/recepcion-planta/api/admin/provisionales/?sincronizar=${sincronizar ? '1' : '0'}`);
@@ -14374,9 +14439,12 @@ ${clon.outerHTML}
                 }
                 if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
                 if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+                if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
+                _SEMANA_ESTADO_CULTIVO_ADMIN = data.semana_estado_cultivo || (data.sincronizacion && data.sincronizacion.semana_estado_cultivo) || "";
                 if (sincronizar && data.sincronizacion) {
                     const s = data.sincronizacion;
-                    mostrarToast(`🔄 Sincronización lista: ${s.nuevas} variedad(es) nueva(s) del plano y ${s.auto_promovidas} provisional(es) oficializada(s) automáticamente.`);
+                    const semTxt = _SEMANA_ESTADO_CULTIVO_ADMIN ? ` (Estado de Cultivo Sem ${_SEMANA_ESTADO_CULTIVO_ADMIN})` : "";
+                    mostrarToast(`🔄 Sincronización lista${semTxt}: ${s.nuevas} variedad(es) nueva(s) y ${s.auto_promovidas} provisional(es) oficializada(s) automáticamente.`);
                 }
                 renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
             } catch (e) {
@@ -14389,16 +14457,34 @@ ${clon.outerHTML}
             const contA = document.getElementById("lista-alias-admin");
             if (!contP || !contA) return;
 
+            const totalOficialesGlobal = Object.values(_OFICIALES_POR_PM_ADMIN || {}).reduce((acc, arr) => acc + (arr || []).length, 0);
+            const totalProdNuevos = ((_OFICIALES_POR_PM_ADMIN || {})["PROD.NUEVOS"] || []).length;
+            const totalHypericum = ((_OFICIALES_POR_PM_ADMIN || {})["HYPERICUM"] || []).length;
+            const headerSyncHtml = _SEMANA_ESTADO_CULTIVO_ADMIN
+                ? `<div style="padding:7px 10px; background:#F0F9FF; border:1px solid #BAE6FD; border-radius:8px; font-size:11.5px; color:#0369A1; font-weight:700; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                        <span>📅 Catálogo sincronizado con último Estado de Cultivo: <strong>Sem ${_SEMANA_ESTADO_CULTIVO_ADMIN}</strong></span>
+                        <span>${totalOficialesGlobal} oficiales (PROD.NUEVOS: ${totalProdNuevos} · HYPERICUM: ${totalHypericum})</span>
+                   </div>`
+                : "";
+
             if (!provs.length) {
-                contP.innerHTML = '<div style="padding:10px 12px; background:#F0FDF4; border:1px solid #86EFAC; border-radius:8px; font-size:12.5px; color:#166534; font-weight:700;">✅ No hay variedades provisionales pendientes. Todo tu catálogo está oficializado.</div>';
+                contP.innerHTML = headerSyncHtml + '<div style="padding:10px 12px; background:#F0FDF4; border:1px solid #86EFAC; border-radius:8px; font-size:12.5px; color:#166534; font-weight:700;">✅ No hay variedades provisionales pendientes. Todo tu catálogo está oficializado.</div>';
             } else {
-                contP.innerHTML = provs.map(p => {
+                contP.innerHTML = headerSyncHtml + provs.map(p => {
                     const topSug = (p.sugerencias_oficiales || [])[0];
-                    const optsOf = (p.todas_oficiales_pm || []).map(o =>
-                        `<option value="${o.id}" ${topSug && topSug.id === o.id ? 'selected' : ''}>${o.nombre}</option>`
-                    ).join("");
+                    const pmEsc = String(p.producto_maestro || "").replace(/'/g, "\\'");
+                    const optsOf = _construirOpcionesOficialesMultiPM(p.producto_maestro, topSug ? topSug.id : null, "");
                     const sugChips = (p.sugerencias_oficiales || []).length > 0
-                        ? `<div style="font-size:11px; color:#0369A1; margin-top:3px;">💡 Sugerencia del plano: <strong>${p.sugerencias_oficiales.map(s => s.nombre).join(", ")}</strong></div>`
+                        ? `<div style="font-size:11px; color:#0369A1; margin-top:4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                                <span>💡 Sugerencias del plano:</span>
+                                ${p.sugerencias_oficiales.map(s => `
+                                    <button type="button" onclick="seleccionarSugerenciaFusionProvisional(${p.id}, '${pmEsc}', ${s.id})"
+                                        style="background:#E0F2FE; color:#0369A1; border:1px solid #7DD3FC; border-radius:5px; padding:1px 7px; font-size:11px; font-weight:800; cursor:pointer;"
+                                        title="Clic para elegir esta variedad oficial">
+                                        ${s.nombre} <span style="opacity:0.75;">(${s.producto_maestro})</span>
+                                    </button>
+                                `).join("")}
+                           </div>`
                         : '';
                     return `
                         <div style="padding:10px 12px; background:#FFFBEB; border:1.5px solid #F59E0B; border-radius:9px;">
@@ -14415,15 +14501,20 @@ ${clon.outerHTML}
                                     ✅ Oficializar con este nombre
                                 </button>
                             </div>
-                            <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center;">
-                                <select id="sel-fusion-of-${p.id}" class="field-select" style="height:35px; font-size:12.5px; font-weight:700;">
-                                    <option value="">— Elegir variedad oficial del plano para fusionar —</option>
-                                    ${optsOf}
-                                </select>
-                                <button type="button" class="btn-action" style="background:#0284C7; color:#FFFFFF; height:35px; padding:0 12px; font-size:12px; white-space:nowrap;"
-                                    onclick="oficializarProvisionalAdmin(${p.id}, 'fusionar')">
-                                    🔗 Fusionar + Guardar Alias IA
-                                </button>
+                            <div style="display:flex; flex-direction:column; gap:6px;">
+                                <input type="text" id="filtro-fusion-of-${p.id}" class="field-input"
+                                    style="height:32px; font-size:12px; background:#FFFFFF;"
+                                    placeholder="🔎 Filtrar variedad oficial o producto (ej. GREEN REVIVAL, PROD.NUEVOS, HYPERICUM)..."
+                                    oninput="filtrarSelectorFusionProvisional(${p.id}, '${pmEsc}', this.value)">
+                                <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center;">
+                                    <select id="sel-fusion-of-${p.id}" data-pm-origen="${p.producto_maestro || ''}" class="field-select" style="height:36px; font-size:12.5px; font-weight:700;">
+                                        ${optsOf}
+                                    </select>
+                                    <button type="button" class="btn-action" style="background:#0284C7; color:#FFFFFF; height:36px; padding:0 12px; font-size:12px; white-space:nowrap;"
+                                        onclick="oficializarProvisionalAdmin(${p.id}, 'fusionar')">
+                                        🔗 Fusionar + Guardar Alias IA
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     `;
@@ -14456,8 +14547,14 @@ ${clon.outerHTML}
                     mostrarToast("⚠️ Selecciona la variedad oficial destino en el desplegable antes de fusionar.", true);
                     return;
                 }
+                const optSel = sel.options[sel.selectedIndex];
+                const pmDest = optSel ? (optSel.getAttribute("data-pm") || "") : "";
+                const pmOrig = sel ? (sel.getAttribute("data-pm-origen") || "") : "";
+                const avisoCambioPm = (pmDest && pmOrig && pmDest.toUpperCase() !== pmOrig.toUpperCase())
+                    ? `\n\n🌿 Cambio de Producto Maestro: como la variedad oficial pertenece a ${pmDest} (en lugar de ${pmOrig}), las recepciones históricas también se reubicarán automáticamente en ${pmDest}.`
+                    : "";
                 payload.variedad_oficial_id = parseInt(ofId, 10);
-                if (!confirm("¿Confirmas fusionar esta variedad provisional con la oficial seleccionada?\n\nTodo el histórico de recepciones pasará al nombre oficial y se guardará el alias automático para la IA.")) {
+                if (!confirm(`¿Confirmas fusionar esta variedad provisional con "${optSel ? optSel.textContent : 'la oficial seleccionada'}"?\n\nTodo el histórico de recepciones pasará al nombre oficial y se guardará el alias automático para la IA.${avisoCambioPm}`)) {
                     return;
                 }
             }
@@ -14470,6 +14567,8 @@ ${clon.outerHTML}
             if (!data.ok) { mostrarToast(`⚠️ ${data.error}`, true); return; }
             if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
             if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+            if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
+            if (data.semana_estado_cultivo) _SEMANA_ESTADO_CULTIVO_ADMIN = data.semana_estado_cultivo;
             if (typeof poblarSelectoresProductoMaestro === "function") poblarSelectoresProductoMaestro();
             renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
             mostrarToast(data.mensaje);
@@ -14483,6 +14582,8 @@ ${clon.outerHTML}
             });
             const data = await resp.json();
             if (!data.ok) { mostrarToast(`⚠️ ${data.error}`, true); return; }
+            if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
+            if (data.semana_estado_cultivo) _SEMANA_ESTADO_CULTIVO_ADMIN = data.semana_estado_cultivo;
             renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
             mostrarToast(`🗑️ ${data.mensaje}`);
         }
