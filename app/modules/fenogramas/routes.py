@@ -54,15 +54,16 @@ def index():
         sem_cal_hoy_default = 43
 
     # Obtener semanas de evaluación disponibles
-    semanas_query = db.session.execute(text("SELECT semana_anio, estado FROM semanas_evaluacion ORDER BY semana_anio ASC;")).fetchall()
+    semanas_query = db.session.execute(text("SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado FROM semanas_evaluacion ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;")).fetchall()
     semanas = [dict(s._mapping) for s in semanas_query]
 
     # Si no hay semanas en BD, inicializar de forma limpia con la semana de corte actual (ej. 43)
     if not semanas:
-        sem_default = SemanaEvaluacion(semana_anio=sem_cal_hoy_default, anio=2026, estado='ABIERTA')
+        iso_yr_hoy = datetime.now().isocalendar()[0]
+        sem_default = SemanaEvaluacion(semana_anio=sem_cal_hoy_default, anio=iso_yr_hoy, estado='ABIERTA')
         db.session.add(sem_default)
         db.session.commit()
-        semanas = [{'semana_anio': sem_cal_hoy_default, 'estado': 'ABIERTA'}]
+        semanas = [{'anio': iso_yr_hoy, 'semana_anio': sem_cal_hoy_default, 'estado': 'ABIERTA'}]
 
     semanas_list = [s['semana_anio'] for s in semanas]
     semanas_abiertas = [s['semana_anio'] for s in semanas if s.get('estado') == 'ABIERTA']
@@ -458,9 +459,10 @@ def index():
         sem_cal_hoy = 42
 
     ultima_sem_ingesta = semanas_excel_nums[0] if semanas_excel_nums else sem_tpsr_num
-    semana_proxima_sugerida = max(sem_cal_hoy + 1, ultima_sem_ingesta + 1)
-    if semana_proxima_sugerida > 53:
-        semana_proxima_sugerida = 53
+    anio_iso_hoy = datetime.now().isocalendar()[0]
+    max_sems_hoy = datetime(anio_iso_hoy, 12, 28).isocalendar()[1]
+    base_sig = max(sem_cal_hoy, ultima_sem_ingesta)
+    semana_proxima_sugerida = 1 if base_sig >= max_sems_hoy else (base_sig + 1)
 
     ingesta_info = {
         'ultima_sem_excel': semanas_excel_nums[0] if semanas_excel_nums else None,
@@ -803,7 +805,7 @@ def api_calificar_lote():
                 # Buscar si ya existe la calificación en base de datos para esta labor
                 cama_ini_clean = _safe_int(cama_ini, 1)
                 cama_fin_clean = _safe_int(cama_fin, cama_ini_clean)
-                anio_extra = _safe_int(item.get('anio') or (parent_calif.anio if parent_calif else None), datetime.now().year)
+                anio_extra = _safe_int(item.get('anio') or (parent_calif.anio if parent_calif else None), datetime.now().isocalendar()[0])
 
                 q_ex = Calificacion.query.filter(
                     Calificacion.semana_anio == sem_extra,
@@ -1141,7 +1143,7 @@ def api_descartar_arrastre():
 @login_required
 @permission_required('fenogramas')
 def dashboard():
-    semanas_query = db.session.execute(text("SELECT semana_anio, estado FROM semanas_evaluacion ORDER BY semana_anio ASC;")).fetchall()
+    semanas_query = db.session.execute(text("SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado FROM semanas_evaluacion ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;")).fetchall()
     semanas = [dict(s._mapping) for s in semanas_query]
     semanas_list = [s['semana_anio'] for s in semanas]
 
@@ -1261,7 +1263,7 @@ def api_guardar_matriz():
 @login_required
 @permission_required('fenogramas')
 def incumplidas():
-    semanas_query = db.session.execute(text("SELECT semana_anio, estado FROM semanas_evaluacion ORDER BY semana_anio ASC;")).fetchall()
+    semanas_query = db.session.execute(text("SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado FROM semanas_evaluacion ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;")).fetchall()
     semanas = [dict(s._mapping) for s in semanas_query]
     semanas_list = [s['semana_anio'] for s in semanas]
 
@@ -1328,7 +1330,7 @@ def incumplidas():
 @login_required
 @permission_required('fenogramas')
 def sin_match():
-    semanas_query = db.session.execute(text("SELECT semana_anio, estado FROM semanas_evaluacion ORDER BY semana_anio ASC;")).fetchall()
+    semanas_query = db.session.execute(text("SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado FROM semanas_evaluacion ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;")).fetchall()
     semanas = [dict(s._mapping) for s in semanas_query]
     semanas_list = [s['semana_anio'] for s in semanas]
 
@@ -1782,7 +1784,7 @@ def api_guardar_mapeos():
 def api_cerrar_semana():
     data = request.get_json() or {}
     semana_actual = data.get('semana_actual', 30)
-    anio = data.get('anio') or datetime.now().year
+    anio = data.get('anio') or datetime.now().isocalendar()[0]
 
     try:
         sem_sig, carried = cerrar_semana_evaluacion(semana_actual=int(semana_actual), anio=int(anio))

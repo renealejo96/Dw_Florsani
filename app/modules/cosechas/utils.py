@@ -57,7 +57,7 @@ def parse_semana_to_range(semana_code, default_year=None):
     """
     if default_year is None:
         try:
-            default_year = datetime.now(ZONA_HORARIA).year
+            default_year = datetime.now(ZONA_HORARIA).isocalendar()[0]
         except Exception:
             default_year = 2026
 

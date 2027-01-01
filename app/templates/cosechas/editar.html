@@ -203,18 +203,51 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function getIsoWeekAndYearEdit(fechaStr) {
+        const parts = fechaStr ? fechaStr.split('-').map(Number) : null;
+        const base = (parts && parts.length === 3)
+            ? new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))
+            : (() => { const n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); })();
+        const dayNr = (base.getUTCDay() + 6) % 7;
+        base.setUTCDate(base.getUTCDate() - dayNr + 3);
+        const firstThursday = base.valueOf();
+        const isoYear = new Date(firstThursday).getUTCFullYear();
+        base.setUTCMonth(0, 1);
+        if (base.getUTCDay() !== 4) {
+            base.setUTCMonth(0, 1 + ((4 - base.getUTCDay()) + 7) % 7);
+        }
+        const week = 1 + Math.ceil((firstThursday - base) / 604800000);
+        return { week, year: isoYear };
+    }
+
+    function getMaxIsoWeeksEdit(year) {
+        return getIsoWeekAndYearEdit(`${year}-12-28`).week;
+    }
+
+    let anioIsoActivo = getIsoWeekAndYearEdit(fechaInput.value).year;
+
     function aplicarRangoPorSemana(semanaNum, mantenerFecha=true) {
-        const year = fechaInput.value ? parseInt(fechaInput.value.split('-')[0]) : (new Date()).getFullYear();
-        let sem = parseInt(semanaNum) || 1;
-        if (sem < 1) sem = 1;
-        if (sem > 53) sem = 53;
-        
+        let sem = parseInt(semanaNum);
+        if (isNaN(sem)) sem = 1;
+        let maxWeeks = getMaxIsoWeeksEdit(anioIsoActivo);
+
+        if (sem > maxWeeks) {
+            anioIsoActivo += 1;
+            sem = 1;
+            maxWeeks = getMaxIsoWeeksEdit(anioIsoActivo);
+        } else if (sem < 1) {
+            anioIsoActivo -= 1;
+            maxWeeks = getMaxIsoWeeksEdit(anioIsoActivo);
+            sem = maxWeeks;
+        }
+
+        semanaInput.max = maxWeeks;
         semanaInput.value = sem;
-        const range = getIsoWeekRange(year, sem);
-        
+        const range = getIsoWeekRange(anioIsoActivo, sem);
+
         fechaInput.min = range.mon;
         fechaInput.max = range.sun;
-        
+
         if (rangoTexto) {
             rangoTexto.textContent = `${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}`;
         }
@@ -225,7 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
         actualizarBadgeDia();
     }
 
-    // Inicializar con la semana del registro existente
+    // Inicializar con la semana y año ISO reales del registro existente
     aplicarRangoPorSemana(semanaInput.value, true);
 
     semanaInput.addEventListener('change', () => aplicarRangoPorSemana(semanaInput.value, false));
@@ -235,11 +268,10 @@ document.addEventListener('DOMContentLoaded', function() {
     fechaInput.addEventListener('change', () => {
         if (!fechaInput.value) return;
         const sem = parseInt(semanaInput.value);
-        const year = parseInt(fechaInput.value.split('-')[0]);
-        const range = getIsoWeekRange(year, sem);
-        
+        const range = getIsoWeekRange(anioIsoActivo, sem);
+
         if (fechaInput.value < range.mon || fechaInput.value > range.sun) {
-            alert(`⚠️ Fecha bloqueada: La fecha seleccionada (${formatFechaES(fechaInput.value)}) no pertenece a la Semana ${sem} (${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}).
+            alert(`⚠️ Fecha bloqueada: La fecha seleccionada (${formatFechaES(fechaInput.value)}) no pertenece a la Semana ${sem} del año ISO ${anioIsoActivo} (${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}).
 
 Para modificar a otra semana, cambie el número de semana.`);
             fechaInput.value = range.mon;
@@ -249,8 +281,7 @@ Para modificar a otra semana, cambie el número de semana.`);
 
     form?.addEventListener('submit', function(e) {
         const sem = parseInt(semanaInput.value);
-        const year = parseInt(fechaInput.value.split('-')[0]);
-        const range = getIsoWeekRange(year, sem);
+        const range = getIsoWeekRange(anioIsoActivo, sem);
         if (fechaInput.value < range.mon || fechaInput.value > range.sun) {
             e.preventDefault();
             alert(`Error de validación: La fecha seleccionada está fuera del rango permitido de la Semana ${sem} (${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}).`);

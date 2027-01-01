@@ -426,6 +426,17 @@ class CalculationEngine:
                 if is_mr_tumba:
                     continue
 
+                def _diff_sems_iso(ty, tw, ey, ew):
+                    try:
+                        import datetime as _dt_iso
+                        mt = _dt_iso.date(int(ty), 12, 28).isocalendar()[1]
+                        me = _dt_iso.date(int(ey), 12, 28).isocalendar()[1]
+                        dt_t = _dt_iso.date.fromisocalendar(int(ty), max(1, min(int(tw), mt)), 1)
+                        dt_e = _dt_iso.date.fromisocalendar(int(ey), max(1, min(int(ew), me)), 1)
+                        return (dt_t - dt_e).days // 7
+                    except Exception:
+                        return (int(ty) - int(ey)) * 52 + (int(tw) - int(ew))
+
                 proj_age = None
                 if u_ev in ('SIEMBRA', 'PODA'):
                     if mr[6]:
@@ -433,14 +444,14 @@ class CalculationEngine:
                         if len(s_ev_str) == 4 and s_ev_str.isdigit():
                             ev_year = 2000 + int(s_ev_str[:2])
                             ev_week = int(s_ev_str[2:])
-                            proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
+                            proj_age = _diff_sems_iso(target_year, target_week, ev_year, ev_week)
                         elif s_ev_str.isdigit():
                             ev_week = int(s_ev_str)
                             proj_age = target_week - ev_week
                     elif mr[7]:
                         dt = mr[7]
                         ev_year, ev_week = dt.isocalendar()[0], dt.isocalendar()[1]
-                        proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
+                        proj_age = _diff_sems_iso(target_year, target_week, ev_year, ev_week)
 
                 if proj_age is None:
                     base_age = 10.0 if (r_real_age is None or r_real_age < 0) else float(r_real_age)
@@ -495,14 +506,26 @@ class CalculationEngine:
                 if len(s_ev_str) == 4 and s_ev_str.isdigit():
                     ev_year = 2000 + int(s_ev_str[:2])
                     ev_week = int(s_ev_str[2:])
-                    proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
+                    try:
+                        import datetime as _dt_iso
+                        mt = _dt_iso.date(int(target_year), 12, 28).isocalendar()[1]
+                        me = _dt_iso.date(int(ev_year), 12, 28).isocalendar()[1]
+                        proj_age = (_dt_iso.date.fromisocalendar(int(target_year), max(1, min(int(target_week), mt)), 1) - _dt_iso.date.fromisocalendar(int(ev_year), max(1, min(int(ev_week), me)), 1)).days // 7
+                    except Exception:
+                        proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
                 elif s_ev_str.isdigit():
                     ev_week = int(s_ev_str)
                     proj_age = target_week - ev_week
             elif mr[7]:
                 dt = mr[7]
                 ev_year, ev_week = dt.isocalendar()[0], dt.isocalendar()[1]
-                proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
+                try:
+                    import datetime as _dt_iso
+                    mt = _dt_iso.date(int(target_year), 12, 28).isocalendar()[1]
+                    me = _dt_iso.date(int(ev_year), 12, 28).isocalendar()[1]
+                    proj_age = (_dt_iso.date.fromisocalendar(int(target_year), max(1, min(int(target_week), mt)), 1) - _dt_iso.date.fromisocalendar(int(ev_year), max(1, min(int(ev_week), me)), 1)).days // 7
+                except Exception:
+                    proj_age = (target_year - ev_year) * 52 + (target_week - ev_week)
 
             if proj_age is None:
                 proj_age = 10.0

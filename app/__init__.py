@@ -1136,15 +1136,15 @@ def create_app(config_class=Config):
             bloques_finca_count = 210
             porcentaje_ocupacion = 62.5
 
-        # 3. Histórico semanal de tallos cosechados agrupado año a año (2025 vs 2026)
+        # 3. Histórico semanal de tallos cosechados agrupado dinámicamente año a año (2025, 2026, 2027, ...)
+        from collections import defaultdict
         historico_semanas_raw = db.session.query(
             db.extract('isoyear', RegistroCosecha.fecha).label('anio'),
             RegistroCosecha.semana,
             db.func.sum(RegistroCosecha.total_tallos).label('total')
         ).group_by('anio', RegistroCosecha.semana).order_by('anio', RegistroCosecha.semana).all()
 
-        semanas_2025_map = {}
-        semanas_2026_map = {}
+        semanas_por_anio = defaultdict(dict)
         all_weeks_set = set()
 
         for r_hist in historico_semanas_raw:
@@ -1153,27 +1153,26 @@ def create_app(config_class=Config):
             s_raw = int(r_hist.semana)
             tot_w = int(r_hist.total or 0)
 
-            # Homologar estrictamente semana en formato 1 a 52
+            # Homologar estrictamente semana ISO 1..53 y año ISO real
             if s_raw >= 100:
                 w_num = s_raw % 100
                 y_val = 2000 + (s_raw // 100)
             else:
                 w_num = s_raw
-                y_val = int(r_hist.anio) if r_hist.anio else 2026
+                y_val = int(r_hist.anio) if r_hist.anio else iso_year
 
             if w_num < 1 or w_num > 53:
                 continue
 
             all_weeks_set.add(w_num)
-            if y_val == 2025:
-                semanas_2025_map[w_num] = semanas_2025_map.get(w_num, 0) + tot_w
-            else:
-                semanas_2026_map[w_num] = semanas_2026_map.get(w_num, 0) + tot_w
+            y_key = str(y_val)
+            semanas_por_anio[y_key][w_num] = semanas_por_anio[y_key].get(w_num, 0) + tot_w
 
         all_weeks_sorted = sorted(all_weeks_set)
+        historico_anios_cosecha = sorted(semanas_por_anio.keys(), reverse=True) or [str(iso_year)]
         historico_semanas_labels = [f"Sem {w}" for w in all_weeks_sorted]
-        historico_2025_tallos = [semanas_2025_map.get(w, None) for w in all_weeks_sorted]
-        historico_2026_tallos = [semanas_2026_map.get(w, None) for w in all_weeks_sorted]
+        historico_2025_tallos = [semanas_por_anio.get('2025', {}).get(w, None) for w in all_weeks_sorted]
+        historico_2026_tallos = [semanas_por_anio.get('2026', {}).get(w, None) for w in all_weeks_sorted]
 
         # 4. Participación por Producto Maestro (Semana Seleccionada - Orden estrictamente descendente)
         maestro_productos = cargar_maestro_productos()
@@ -1196,25 +1195,27 @@ def create_app(config_class=Config):
         participacion_productos_lista.sort(key=lambda x: x['tallos'], reverse=True)
         tallos_por_producto = {item['producto']: item['tallos'] for item in participacion_productos_lista}
 
-        # 4.1 Histórico de Cumplimiento de Fenogramas para Segmentador Multimodal de Líneas (tiene_evaluacion = TRUE)
+        # 4.1 Histórico de Cumplimiento de Fenogramas en secuencia cronológica YYWW (2650, 2651, 2652, 2653, 2701...)
         feno_trend_raw = db.session.execute(text("""
             SELECT 
+                COALESCE(anio, 2026) as anio,
                 semana_anio,
                 COUNT(*) as total,
                 COUNT(CASE WHEN cumplido = 1 THEN 1 END) as cumplidas,
                 ROUND(100.0 * COUNT(CASE WHEN cumplido = 1 THEN 1 END) / NULLIF(COUNT(*), 0), 1) as pct
             FROM calificaciones
             WHERE tiene_evaluacion = TRUE
-            GROUP BY semana_anio
-            ORDER BY semana_anio ASC
+            GROUP BY COALESCE(anio, 2026), semana_anio
+            ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC
         """)).fetchall()
 
-        feno_weeks_list = [int(r.semana_anio) for r in feno_trend_raw]
-        feno_labels = [f"Sem {r.semana_anio}" for r in feno_trend_raw]
+        feno_weeks_list = [f"{int(r.anio) % 100:02d}{int(r.semana_anio):02d}" for r in feno_trend_raw]
+        feno_labels = list(feno_weeks_list)
         feno_pcts = [float(r.pct or 0.0) for r in feno_trend_raw]
 
         feno_crop_trend_raw = db.session.execute(text("""
             SELECT 
+                COALESCE(anio, 2026) as anio,
                 semana_anio,
                 UPPER(TRIM(COALESCE(producto_maestro, 'VARIOS'))) as crop,
                 COUNT(*) as total,
@@ -1222,8 +1223,8 @@ def create_app(config_class=Config):
                 ROUND(100.0 * COUNT(CASE WHEN cumplido = 1 THEN 1 END) / NULLIF(COUNT(*), 0), 1) as pct
             FROM calificaciones
             WHERE tiene_evaluacion = TRUE
-            GROUP BY semana_anio, UPPER(TRIM(COALESCE(producto_maestro, 'VARIOS')))
-            ORDER BY semana_anio ASC, crop ASC
+            GROUP BY COALESCE(anio, 2026), semana_anio, UPPER(TRIM(COALESCE(producto_maestro, 'VARIOS')))
+            ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC, crop ASC
         """)).fetchall()
 
         feno_por_cultivo = {}
@@ -1231,7 +1232,8 @@ def create_app(config_class=Config):
             c = str(r.crop).upper().strip()
             if c not in feno_por_cultivo:
                 feno_por_cultivo[c] = {}
-            feno_por_cultivo[c][int(r.semana_anio)] = float(r.pct or 0.0)
+            yyww_f = f"{int(r.anio) % 100:02d}{int(r.semana_anio):02d}"
+            feno_por_cultivo[c][yyww_f] = float(r.pct or 0.0)
 
         historico_feno_data = {
             'labels': feno_labels,
@@ -1240,9 +1242,8 @@ def create_app(config_class=Config):
             'weeks': feno_weeks_list
         }
 
-        # 5. Histórico Desglosado por Producto Maestro para Segmentación Interactiva (Estilo Power BI)
-        from collections import defaultdict
-        crop_week_map = defaultdict(lambda: {'2025': defaultdict(int), '2026': defaultdict(int)})
+        # 5. Histórico Desglosado por Producto Maestro para Segmentación Interactiva (dinámico por año: 2025, 2026, 2027...)
+        crop_week_map = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
         records_hist_crops = db.session.query(
             db.extract('isoyear', RegistroCosecha.fecha).label('anio'),
             RegistroCosecha.semana,
@@ -1259,22 +1260,22 @@ def create_app(config_class=Config):
                 y_val = 2000 + (s_raw // 100)
             else:
                 w_num = s_raw
-                y_val = int(r.anio) if r.anio else 2026
+                y_val = int(r.anio) if r.anio else iso_year
 
             if w_num < 1 or w_num > 53: continue
-            y_key = str(y_val) if str(y_val) in ['2025', '2026'] else '2026'
+            y_key = str(y_val)
             c_nom = str(maestro_productos.get(r.variedad, 'SIN CLASIFICAR')).upper().strip()
             crop_week_map[c_nom][y_key][w_num] += tot_w
 
         historico_por_cultivo = {}
         for c_nom, y_data in crop_week_map.items():
             historico_por_cultivo[c_nom] = {
-                '2025': [y_data['2025'].get(w, None) for w in all_weeks_sorted],
-                '2026': [y_data['2026'].get(w, None) for w in all_weeks_sorted]
+                yr: [y_data[yr].get(w, None) for w in all_weeks_sorted]
+                for yr in historico_anios_cosecha
             }
         historico_por_cultivo['ALL'] = {
-            '2025': historico_2025_tallos,
-            '2026': historico_2026_tallos
+            yr: [semanas_por_anio.get(yr, {}).get(w, None) for w in all_weeks_sorted]
+            for yr in historico_anios_cosecha
         }
 
         # 6. Costos Agronómicos y Liquidación por Hectárea (Fumigación, Desinfecciones & Bodegas de Insumos)
@@ -1507,6 +1508,7 @@ def create_app(config_class=Config):
             feno_cumplidas=feno_cumplidas,
             feno_total_actividades=feno_total_actividades,
             historico_semanas_labels=historico_semanas_labels,
+            historico_anios_cosecha=historico_anios_cosecha,
             historico_2025_tallos=historico_2025_tallos,
             historico_2026_tallos=historico_2026_tallos,
             tallos_por_producto=tallos_por_producto,

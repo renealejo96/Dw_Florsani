@@ -758,7 +758,8 @@ def api_guardar_evento():
                 if res_sem:
                     semana_campo_val = int(res_sem)
                 else:
-                    semana_campo_val = (fecha_evento.year % 100) * 100 + int(fecha_evento.strftime("%W"))
+                    iso_y_ev, iso_w_ev, _ = fecha_evento.isocalendar()
+                    semana_campo_val = (iso_y_ev % 100) * 100 + iso_w_ev
 
             # Obtener datos físicos y de cultivo actuales de la cama
             q_cama_info = text("""

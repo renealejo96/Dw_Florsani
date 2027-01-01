@@ -710,31 +710,35 @@ def arrastrar_pendientes_semana_anterior(
         max_semanas_arrastre = int(cfg.get("max_semanas_arrastre", MAX_SEMANAS_ARRASTRE_DEFAULT))
 
     prev_row = db.session.execute(text("""
-        SELECT semana_anio, estado
+        SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado
         FROM semanas_evaluacion
-        WHERE semana_anio < :semana_destino
-        ORDER BY semana_anio DESC
+        WHERE (COALESCE(anio, 2026) * 100 + semana_anio) < (:anio * 100 + :semana_destino)
+        ORDER BY COALESCE(anio, 2026) DESC, semana_anio DESC
         LIMIT 1;
-    """), {'semana_destino': semana_destino}).fetchone()
+    """), {'anio': int(anio), 'semana_destino': semana_destino}).fetchone()
 
     if not prev_row:
         return 0, 0
 
+    anio_previa = int(prev_row.anio)
     semana_previa = int(prev_row.semana_anio)
     gap = semana_destino - semana_previa
 
     # Candado 1: Si hubo salto de semanas (ej. dejó de usar la app en sem 30 y retoma en sem 35)
-    # manejar también cruce de fin de año (ej. sem 52 -> sem 1 del siguiente año)
-    es_consecutiva = (gap == 1) or (semana_previa in (52, 53) and semana_destino == 1)
+    # manejar también cruce de fin de año (ej. sem 52/53 -> sem 1 del siguiente año)
+    es_consecutiva = (
+        (anio_previa == int(anio) and gap == 1)
+        or (anio_previa == int(anio) - 1 and semana_previa in (52, 53, semanas_en_anio(anio_previa)) and semana_destino == 1)
+    )
     if exigir_consecutiva and not es_consecutiva:
         if cerrar_previa:
             db.session.execute(text("""
                 UPDATE semanas_evaluacion
                 SET estado = 'CERRADA', fecha_cierre = COALESCE(fecha_cierre, CURRENT_TIMESTAMP)
-                WHERE semana_anio < :semana_destino AND estado = 'ABIERTA';
-            """), {'semana_destino': semana_destino})
+                WHERE (COALESCE(anio, 2026) * 100 + semana_anio) < (:anio * 100 + :semana_destino) AND estado = 'ABIERTA';
+            """), {'anio': int(anio), 'semana_destino': semana_destino})
             db.session.commit()
-        print(f"[FENOGRAMAS] Salto no consecutivo detectado (Sem {semana_previa} -> Sem {semana_destino}). Se omite arrastre para evitar bucle infinito.")
+        print(f"[FENOGRAMAS] Salto no consecutivo detectado (Sem {anio_previa}-{semana_previa} -> Sem {anio}-{semana_destino}). Se omite arrastre para evitar bucle infinito.")
         return 0, 0
 
     # Candado 3: Bloques/productos activos en plano_cultivo actual
@@ -1438,8 +1442,12 @@ def obtener_datos_dashboard(semana):
     """
     Calcula todos los KPIs de cumplimiento, gráficos y tendencias para el Dashboard Fenogramas.
     """
-    semanas = db.session.execute(text("SELECT semana_anio, estado FROM semanas_evaluacion ORDER BY semana_anio ASC;")).fetchall()
-    semanas_todas = [s.semana_anio for s in semanas]
+    semanas = db.session.execute(text("""
+        SELECT COALESCE(anio, 2026) AS anio, semana_anio, estado
+        FROM semanas_evaluacion
+        ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;
+    """)).fetchall()
+    semanas_todas = [f"{int(s.anio) % 100:02d}{int(s.semana_anio):02d}" for s in semanas]
 
     sem_info = db.session.execute(text("SELECT estado, fecha_cierre FROM semanas_evaluacion WHERE semana_anio = :semana;"), {'semana': semana}).fetchone()
     semana_estado = sem_info.estado if sem_info else 'ABIERTA'
@@ -1553,18 +1561,19 @@ def obtener_datos_dashboard(semana):
             'pct': round((pers.cumplidas / tot * 100), 1) if tot > 0 else 0
         })
 
-    # Tendencia multisemana
+    # Tendencia multisemana ordenada cronológicamente en formato YYWW (2650, 2651, 2652, 2653, 2701...)
     rows_mw = db.session.execute(text("""
         SELECT 
             COALESCE(NULLIF(supervisor, ''), 'Sin Supervisor') as supervisor,
             COALESCE(NULLIF(auxiliar, ''), 'Sin Auxiliar') as auxiliar,
+            COALESCE(anio, 2026) as anio,
             semana_anio,
             COUNT(*) as total,
             COUNT(CASE WHEN cumplido = 1 THEN 1 END) as cumplidas
         FROM calificaciones
         WHERE tiene_evaluacion = TRUE
-        GROUP BY supervisor, auxiliar, semana_anio
-        ORDER BY supervisor ASC, auxiliar ASC, semana_anio ASC;
+        GROUP BY supervisor, auxiliar, COALESCE(anio, 2026), semana_anio
+        ORDER BY supervisor ASC, auxiliar ASC, COALESCE(anio, 2026) ASC, semana_anio ASC;
     """)).fetchall()
 
     personal_trend_dict = {}
@@ -1579,7 +1588,8 @@ def obtener_datos_dashboard(semana):
         tot = r.total
         cumpl = r.cumplidas
         pct = round((cumpl / tot * 100), 1) if tot > 0 else 0
-        personal_trend_dict[key]['semanas'][r.semana_anio] = pct
+        yyww_k = f"{int(r.anio) % 100:02d}{int(r.semana_anio):02d}"
+        personal_trend_dict[key]['semanas'][yyww_k] = pct
 
     tendencia_multisemana = []
     for key, data in personal_trend_dict.items():
@@ -1637,9 +1647,10 @@ def obtener_datos_dashboard(semana):
             'pct': round((c_sup / t_sup * 100), 1) if t_sup > 0 else 0.0
         })
 
-    # Tendencia General de Finca (semana a semana)
+    # Tendencia General de Finca (secuencia cronológica YYWW: 2650, 2651, 2652, 2653, 2701...)
     finca_trend_rows = db.session.execute(text("""
         SELECT 
+            COALESCE(anio, 2026) as anio,
             semana_anio,
             COUNT(*) as total,
             COUNT(CASE WHEN cumplido = 1 THEN 1 END) as cumplidas,
@@ -1647,8 +1658,8 @@ def obtener_datos_dashboard(semana):
             COUNT(CASE WHEN cumplido IS NULL THEN 1 END) as pendientes
         FROM calificaciones
         WHERE tiene_evaluacion = TRUE
-        GROUP BY semana_anio
-        ORDER BY semana_anio ASC;
+        GROUP BY COALESCE(anio, 2026), semana_anio
+        ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC;
     """)).fetchall()
 
     tendencia_finca = []
@@ -1657,8 +1668,12 @@ def obtener_datos_dashboard(semana):
         c_f = int(ft.cumplidas or 0)
         i_f = int(ft.incumplidas or 0)
         p_f = int(ft.pendientes or 0)
+        anio_f = int(ft.anio or 2026)
+        sem_f = int(ft.semana_anio)
         tendencia_finca.append({
-            'semana': int(ft.semana_anio),
+            'anio': anio_f,
+            'semana': sem_f,
+            'semana_yyww': f"{anio_f % 100:02d}{sem_f:02d}",
             'total': t_f,
             'cumplidas': c_f,
             'incumplidas': i_f,
@@ -1708,37 +1723,41 @@ def obtener_datos_dashboard(semana):
         z_entry['pct'] = round((z_entry['cumplidas'] / tot_zp * 100), 1) if tot_zp > 0 else 0.0
         zonas_por_cultivo.append(z_entry)
 
-    # Tendencia semanal individual por Cultivo
+    # Tendencia semanal individual por Cultivo en secuencia cronológica YYWW (2650..2653, 2701...)
     trend_prod_rows = db.session.execute(text("""
         SELECT 
+            COALESCE(anio, 2026) as anio,
             semana_anio,
             COALESCE(NULLIF(producto_maestro, ''), 'SIN PRODUCTO') as producto_maestro,
             COUNT(*) as total,
             COUNT(CASE WHEN cumplido = 1 THEN 1 END) as cumplidas
         FROM calificaciones
         WHERE tiene_evaluacion = TRUE
-        GROUP BY semana_anio, COALESCE(NULLIF(producto_maestro, ''), 'SIN PRODUCTO')
-        ORDER BY semana_anio ASC, producto_maestro ASC;
+        GROUP BY COALESCE(anio, 2026), semana_anio, COALESCE(NULLIF(producto_maestro, ''), 'SIN PRODUCTO')
+        ORDER BY COALESCE(anio, 2026) ASC, semana_anio ASC, producto_maestro ASC;
     """)).fetchall()
 
     trend_map = {}
     for tp in trend_prod_rows:
         norm_pm = normalizar_producto_maestro(tp.producto_maestro) or 'SIN PRODUCTO'
+        anio_tp = int(tp.anio or 2026)
         sem = int(tp.semana_anio)
-        key = (norm_pm, sem)
+        key = (norm_pm, anio_tp, sem)
         if key not in trend_map:
             trend_map[key] = {'total': 0, 'cumplidas': 0}
         trend_map[key]['total'] += int(tp.total or 0)
         trend_map[key]['cumplidas'] += int(tp.cumplidas or 0)
 
     tendencia_por_cultivo = {}
-    for (norm_pm, sem), vals in sorted(trend_map.items()):
+    for (norm_pm, anio_tp, sem), vals in sorted(trend_map.items()):
         if norm_pm not in tendencia_por_cultivo:
             tendencia_por_cultivo[norm_pm] = []
         tot_tp = vals['total']
         c_tp = vals['cumplidas']
         tendencia_por_cultivo[norm_pm].append({
+            'anio': anio_tp,
             'semana': sem,
+            'semana_yyww': f"{anio_tp % 100:02d}{sem:02d}",
             'total': tot_tp,
             'cumplidas': c_tp,
             'pct': round((c_tp / tot_tp * 100), 1) if tot_tp > 0 else 0.0

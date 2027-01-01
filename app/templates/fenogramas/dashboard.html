@@ -1076,7 +1076,7 @@ function actualizarGraficoTendencia(cultivoFiltrado) {
         }
     }
 
-    const labels = datos.map(d => `Sem ${d.semana}`);
+    const labels = datos.map(d => d.semana_yyww || `Sem ${d.semana}`);
     const pctSeries = datos.map(d => d.pct);
 
     chartTendenciaInstance.updateOptions({
@@ -1134,7 +1134,7 @@ function renderTendenciaFinca() {
     const el = document.getElementById('chart-tendencia-finca');
     if (!el) return;
 
-    const labels = TENDENCIA_FINCA.map(d => `Sem ${d.semana}`);
+    const labels = TENDENCIA_FINCA.map(d => d.semana_yyww || `Sem ${d.semana}`);
     const pctSeries = TENDENCIA_FINCA.map(d => d.pct);
 
     const options = {

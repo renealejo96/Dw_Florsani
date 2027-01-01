@@ -56,7 +56,7 @@
                             <div class="col-6 col-md-4">
                                 <label for="semana" class="form-label fw-semibold small text-secondary d-flex justify-content-between align-items-center">
                                     <span><i class="fa-solid fa-calendar-week me-1 text-success"></i> Semana Agrícola</span>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle py-0" style="font-size: 0.68rem;">1-53 (Año 2026)</span>
+                                    <span id="badgeAnioSemanaIso" class="badge bg-success-subtle text-success border border-success-subtle py-0" style="font-size: 0.68rem;">1-53 (ISO)</span>
                                 </label>
                                 <div class="input-group">
                                     <button type="button" class="btn btn-outline-secondary px-2" id="btnSemanaAnt" title="Semana anterior"><i class="fa-solid fa-chevron-left"></i></button>
@@ -434,19 +434,44 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function aplicarRangoPorSemana(semanaNum, mantenerFecha=true) {
-        const currentYear = new Date().getFullYear();
-        const maxWeeks = (getIsoWeekAndYear(new Date(currentYear, 11, 28))).week; // 53 en 2026
-        let sem = parseInt(semanaNum) || 1;
-        if (sem < 1) sem = 1;
-        if (sem > maxWeeks) sem = maxWeeks;
-        
+    const badgeAnioSemanaIso = document.getElementById('badgeAnioSemanaIso');
+    const hoyInfo = getIsoWeekAndYear(new Date());
+    let anioIsoActivo = hoyInfo.year;
+
+    function getMaxIsoWeeks(year) {
+        return getIsoWeekAndYear(new Date(year, 11, 28)).week; // 53 en 2026, 52 en 2027
+    }
+
+    function aplicarRangoPorSemana(semanaNum, mantenerFecha=true, anioExplicito=null) {
+        if (anioExplicito !== null && !isNaN(parseInt(anioExplicito))) {
+            anioIsoActivo = parseInt(anioExplicito);
+        }
+        let sem = parseInt(semanaNum);
+        if (isNaN(sem)) sem = 1;
+        let maxWeeks = getMaxIsoWeeks(anioIsoActivo);
+
+        // Cruce automático de año ISO (ej. 2026 Sem 53 -> 2027 Sem 1 y viceversa)
+        if (sem > maxWeeks) {
+            anioIsoActivo += 1;
+            sem = 1;
+            maxWeeks = getMaxIsoWeeks(anioIsoActivo);
+        } else if (sem < 1) {
+            anioIsoActivo -= 1;
+            maxWeeks = getMaxIsoWeeks(anioIsoActivo);
+            sem = maxWeeks;
+        }
+
+        semanaInput.max = maxWeeks;
         semanaInput.value = sem;
-        const range = getIsoWeekRange(currentYear, sem);
-        
+        if (badgeAnioSemanaIso) {
+            badgeAnioSemanaIso.textContent = `1-${maxWeeks} (Año ${anioIsoActivo})`;
+        }
+
+        const range = getIsoWeekRange(anioIsoActivo, sem);
+
         fechaInput.min = range.mon;
         fechaInput.max = range.sun;
-        
+
         if (rangoTexto) {
             rangoTexto.textContent = `${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}`;
         }
@@ -467,9 +492,8 @@ document.addEventListener('DOMContentLoaded', function() {
         actualizarBadgeDia();
     }
 
-    // Inicialización al cargar la página con la semana activa real
-    const hoyInfo = getIsoWeekAndYear(new Date());
-    aplicarRangoPorSemana(hoyInfo.week);
+    // Inicialización al cargar la página con la semana y año ISO reales (ej. 2027-01-02 -> Año ISO 2026, Sem 53)
+    aplicarRangoPorSemana(hoyInfo.week, true, hoyInfo.year);
 
     // Eventos de controles de semana
     semanaInput.addEventListener('change', () => aplicarRangoPorSemana(semanaInput.value, false));
@@ -477,18 +501,17 @@ document.addEventListener('DOMContentLoaded', function() {
     btnSemanaSig?.addEventListener('click', () => aplicarRangoPorSemana(parseInt(semanaInput.value || 1) + 1, false));
     btnSemanaHoy?.addEventListener('click', () => {
         const cur = getIsoWeekAndYear(new Date());
-        aplicarRangoPorSemana(cur.week, false);
+        aplicarRangoPorSemana(cur.week, false, cur.year);
     });
 
     // Validación estricta en cambio de fecha: NUNCA permitir fechas fuera de la semana seleccionada
     fechaInput.addEventListener('change', () => {
         if (!fechaInput.value) return;
         const sem = parseInt(semanaInput.value);
-        const currentYear = new Date().getFullYear();
-        const range = getIsoWeekRange(currentYear, sem);
-        
+        const range = getIsoWeekRange(anioIsoActivo, sem);
+
         if (fechaInput.value < range.mon || fechaInput.value > range.sun) {
-            alert(`⚠️ Fecha no permitida: La fecha seleccionada (${formatFechaES(fechaInput.value)}) no pertenece a la Semana ${sem} (${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}).
+            alert(`⚠️ Fecha no permitida: La fecha seleccionada (${formatFechaES(fechaInput.value)}) no pertenece a la Semana ${sem} del año ISO ${anioIsoActivo} (${formatFechaES(range.mon)} al ${formatFechaES(range.sun)}).
 
 Para ingresar cosechas de otra semana, cambie el número de semana arriba.`);
             fechaInput.value = range.mon;
@@ -826,10 +849,9 @@ Para ingresar cosechas de otra semana, cambie el número de semana arriba.`);
             return;
         }
 
-        // Blindaje estricto de fecha vs semana antes de enviar
-        const currentYear = new Date().getFullYear();
+        // Blindaje estricto de fecha vs semana antes de enviar (usando año ISO activo real)
         const semCheck = parseInt(semanaInput.value);
-        const rangeCheck = getIsoWeekRange(currentYear, semCheck);
+        const rangeCheck = getIsoWeekRange(anioIsoActivo, semCheck);
         if (fechaInput.value < rangeCheck.mon || fechaInput.value > rangeCheck.sun) {
             alert(`⚠️ Incongruencia detectada: La fecha seleccionada (${formatFechaES(fechaInput.value)}) está fuera del rango de la Semana ${semCheck} (${formatFechaES(rangeCheck.mon)} al ${formatFechaES(rangeCheck.sun)}).
 

@@ -1,15 +1,35 @@
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from app.extensions import db
 
+def semanas_iso_en_anio(anio: int) -> int:
+    """Retorna 52 o 53 según el calendario ISO 8601 (2026 tiene 53 semanas, 2027 tiene 52)."""
+    try:
+        return date(int(anio), 12, 28).isocalendar()[1]
+    except Exception:
+        return 52
+
+def diff_semanas_iso(target_year: int, target_week: int, ev_year: int, ev_week: int) -> int:
+    """Diferencia exacta en semanas ISO entre (target_year, target_week) y (ev_year, ev_week)."""
+    try:
+        max_t = semanas_iso_en_anio(int(target_year))
+        max_e = semanas_iso_en_anio(int(ev_year))
+        d_t = date.fromisocalendar(int(target_year), max(1, min(int(target_week), max_t)), 1)
+        d_e = date.fromisocalendar(int(ev_year), max(1, min(int(ev_week), max_e)), 1)
+        return (d_t - d_e).days // 7
+    except Exception:
+        return (int(target_year) - int(ev_year)) * 52 + (int(target_week) - int(ev_week))
+
 def calcular_semana_formato(fecha=None):
+    """Retorna la semana ISO real en formato YYWW (ej. 2027-01-01 -> '2653', 2027-01-04 -> '2701')."""
     if not fecha:
         fecha = date.today()
     elif isinstance(fecha, str):
         try:
-            fecha = datetime.strptime(fecha, "%Y-%m-%d").date()
+            fecha = datetime.strptime(fecha[:10], "%Y-%m-%d").date()
         except Exception:
             fecha = date.today()
-    return f"{str(fecha.year)[2:]}{fecha.isocalendar()[1]:02d}"
+    iso_year, iso_week, _ = fecha.isocalendar()
+    return f"{iso_year % 100:02d}{iso_week:02d}"
 
 class Tecnico(db.Model):
     __tablename__ = 'tecnicos'

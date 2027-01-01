@@ -1131,8 +1131,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const participacionProductosLista = {{ (participacion_productos_lista or []) | tojson | safe }};
     const tallosPorProducto = {{ (tallos_por_producto or {}) | tojson | safe }};
 
-    // Histórico Cosechas
+    // Histórico Cosechas (dinámico por año: 2025, 2026, 2027...)
     const histLabels = {{ (historico_semanas_labels or []) | tojson | safe }};
+    const historicoAniosCosecha = {{ (historico_anios_cosecha or ['2026', '2025']) | tojson | safe }};
     const historicoPorCultivo = {{ (historico_por_cultivo or {}) | tojson | safe }};
 
     // Histórico Fenogramas
@@ -1214,44 +1215,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 : `Evolución y volumen de corte semana a semana en formato de líneas`;
 
             const cropKey = activeSegmentedCrop || 'ALL';
-            const cropData = historicoPorCultivo[cropKey] || {'2025': [], '2026': []};
+            const cropData = historicoPorCultivo[cropKey] || {};
+            const aniosOrden = (historicoAniosCosecha && historicoAniosCosecha.length > 0)
+                ? historicoAniosCosecha
+                : Object.keys(cropData).sort().reverse();
+
+            const paletaAnios = [
+                { border: '#10b981', bg: 'rgba(16, 185, 129, 0.08)', width: 2.6, dash: [] },      // Año más reciente (actual)
+                { border: '#f97316', bg: 'rgba(249, 115, 22, 0.06)', width: 2.2, dash: [] },      // Año anterior (tomate)
+                { border: '#6366f1', bg: 'rgba(99, 102, 241, 0.05)', width: 2.0, dash: [5, 5] },  // 2 años atrás (índigo punteado)
+                { border: '#0284c7', bg: 'rgba(2, 132, 199, 0.05)', width: 1.8, dash: [3, 4] }    // Más antiguos
+            ];
 
             lineChartInstance.data.labels = histLabels;
-            lineChartInstance.data.datasets = [
-                {
-                    label: 'Cosecha 2026 (Año Actual)',
-                    data: cropData['2026'] || [],
-                    borderColor: '#10b981',
-                    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-                    borderWidth: 2.5,
+            lineChartInstance.data.datasets = aniosOrden.map((yr, idx) => {
+                const st = paletaAnios[Math.min(idx, paletaAnios.length - 1)];
+                const etiq = idx === 0 ? `Cosecha ${yr} (Actual)` : `Cosecha ${yr}`;
+                return {
+                    label: etiq,
+                    data: cropData[yr] || [],
+                    borderColor: st.border,
+                    backgroundColor: st.bg,
+                    borderWidth: st.width,
+                    borderDash: st.dash,
                     fill: false,
                     tension: 0.28,
                     pointBackgroundColor: '#ffffff',
-                    pointBorderColor: '#10b981',
+                    pointBorderColor: st.border,
                     pointBorderWidth: 2,
                     pointRadius: 0,
                     pointHoverRadius: 5,
                     pointHitRadius: 10,
                     spanGaps: true
-                },
-                {
-                    label: 'Cosecha 2025 (Año Anterior)',
-                    data: cropData['2025'] || [],
-                    borderColor: '#6366f1',
-                    backgroundColor: 'rgba(99, 102, 241, 0.05)',
-                    borderWidth: 2,
-                    borderDash: [5, 5],
-                    fill: false,
-                    tension: 0.28,
-                    pointBackgroundColor: '#ffffff',
-                    pointBorderColor: '#6366f1',
-                    pointBorderWidth: 2,
-                    pointRadius: 0,
-                    pointHoverRadius: 5,
-                    pointHitRadius: 10,
-                    spanGaps: true
-                }
-            ];
+                };
+            });
 
             lineChartInstance.options.scales.y = {
                 grid: { color: '#f1f5f9' },

@@ -2447,14 +2447,43 @@ async function asignarSeleccionadas() {
   }
 }
 
+function siguienteSemanaIsoYYWW(semStr, deltaSemanas = 1) {
+  const clean = String(semStr || '').replace(/[^0-9]/g, '');
+  let yy, ww;
+  if (clean.length === 4) {
+    yy = 2000 + parseInt(clean.slice(0, 2), 10);
+    ww = parseInt(clean.slice(2), 10);
+  } else if (clean.length === 6) {
+    yy = parseInt(clean.slice(0, 4), 10);
+    ww = parseInt(clean.slice(4), 10);
+  } else {
+    const now = new Date();
+    const d0 = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    d0.setUTCDate(d0.getUTCDate() + 4 - (d0.getUTCDay() || 7));
+    yy = d0.getUTCFullYear();
+    const yStart = new Date(Date.UTC(yy, 0, 1));
+    ww = Math.ceil((((d0 - yStart) / 86400000) + 1) / 7);
+  }
+  // Lunes de la semana ISO (yy, ww)
+  const jan4 = new Date(Date.UTC(yy, 0, 4));
+  const dow = (jan4.getUTCDay() + 6) % 7;
+  const monW1 = new Date(jan4.valueOf() - dow * 86400000);
+  const monTarget = new Date(monW1.valueOf() + (ww - 1 + deltaSemanas) * 7 * 86400000);
+  // Convertir lunes destino a YYWW ISO exacto (2653 + 1 -> 2701, 2752 + 1 -> 2801)
+  const thu = new Date(monTarget.valueOf() + 3 * 86400000);
+  const isoY = thu.getUTCFullYear();
+  const yStartT = new Date(Date.UTC(isoY, 0, 1));
+  const isoW = Math.ceil((((thu - yStartT) / 86400000) + 1) / 7);
+  return String(isoY).slice(-2) + String(isoW).padStart(2, '0');
+}
+
 function abrirModalProyectarFerti() {
   const curSem = "{{ semana_activa }}";
-  let curNum = parseInt(curSem.replace('-', '')) || 2640;
-  let nextNum = curNum + 1;
-  
+  const nextSem = siguienteSemanaIsoYYWW(curSem, 1);
+
   const inp = document.getElementById('inputSemanaDestinoFerti');
-  if (inp) inp.value = nextNum;
-  
+  if (inp) inp.value = nextSem;
+
   const modalEl = document.getElementById('modalProyectarSemanaFerti');
   if (modalEl) {
     const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);

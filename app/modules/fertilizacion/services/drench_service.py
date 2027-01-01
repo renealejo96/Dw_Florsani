@@ -9,7 +9,7 @@ from app.modules.fertilizacion.models import DrenchItem, TecnicoBloque, calcular
 def _semana_filter(semana):
     raw = str(semana or '').strip().replace('-', '').replace('_', '')
     candidates = {str(semana).strip(), raw}
-    cur_yy = str(date.today().year)[-2:]
+    cur_yy = f"{date.today().isocalendar()[0] % 100:02d}"
     if len(raw) == 2 and raw.isdigit():
         candidates.add(f"{cur_yy}{raw}")
         candidates.add(f"20{cur_yy}-{raw}")

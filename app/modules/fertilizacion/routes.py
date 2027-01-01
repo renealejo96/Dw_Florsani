@@ -14,7 +14,7 @@ from app.modules.auth.routes import login_required, permission_required
 from app.modules.fertilizacion.models import (
     Tecnico, TipoAplicacion, VariedadFerti, TecnicoBloque,
     DrenchItem, RiegoDuchaRegistro, ValvulaRegistro,
-    UsuarioAplicador, calcular_semana_formato
+    UsuarioAplicador, calcular_semana_formato, semanas_iso_en_anio, diff_semanas_iso
 )
 from app.modules.fertilizacion.services.drench_service import (
     obtener_items_drench, toggle_completado_drench,
@@ -492,22 +492,28 @@ def get_bomba_rules_fertilizacion(apartado='TODOS', modo_moshe='INVIERNO', seman
 def _parse_semana_destino(semana_str):
     raw = str(semana_str or '').strip().replace('-', '').replace('_', '')
     now = datetime.now()
-    cur_year = now.year
+    iso_cur_y, iso_cur_w, _ = now.isocalendar()
 
     if len(raw) == 2 and raw.isdigit():
-        return cur_year, int(raw), f"{str(cur_year)[-2:]}{int(raw):02d}"
+        y, w = iso_cur_y, int(raw)
     elif len(raw) == 4 and raw.isdigit():
-        y = 2000 + int(raw[:2])
-        w = int(raw[2:])
-        return y, w, raw
+        y, w = 2000 + int(raw[:2]), int(raw[2:])
     elif len(raw) == 6 and raw.isdigit():
-        y = int(raw[:4])
-        w = int(raw[4:])
-        return y, w, f"{raw[2:]}"
+        y, w = int(raw[:4]), int(raw[4:])
     else:
         m = re.search(r'(\d{1,2})', raw)
-        w = int(m.group(1)) if m else now.isocalendar()[1]
-        return cur_year, w, f"{str(cur_year)[-2:]}{w:02d}"
+        y = iso_cur_y
+        w = int(m.group(1)) if m else iso_cur_w
+
+    # Rollover seguro ISO: si alguien pasa 2654 (53+1), avanzar automáticamente a 2701
+    max_w = semanas_iso_en_anio(y)
+    while w > max_w:
+        w -= max_w
+        y += 1
+        max_w = semanas_iso_en_anio(y)
+    if w < 1:
+        w = 1
+    return y, w, f"{y % 100:02d}{w:02d}"
 
 
 def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado='TODOS', modo_moshe='INVIERNO'):
@@ -700,7 +706,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
                 'zona': str(r.zona or 'ZONA GENERAL').strip()
             })
 
-        edad = (target_year - ev_year) * 52 + (target_week - ev_week)
+        edad = diff_semanas_iso(target_year, target_week, ev_year, ev_week)
         # Proyectar siembras y podas desde edad 0 (presiembras) y edad 1 (Alcaplant, Moshe, Trichos, Sulfatos) hasta semana 15
         if edad < 0 or edad > 15:
             continue
@@ -2676,15 +2682,8 @@ def api_sincronizar_plano_actual():
         if not semana_raw:
             return jsonify({"success": False, "message": "Semana requerida para sincronizar"}), 400
 
-        # Normalizar formato de semana a 4 dígitos (ej: 48 -> 2648 o 2448)
-        cur_year = datetime.now().year
-        y_s = str(cur_year)[-2:]
-        if len(semana_raw) == 4 and semana_raw.isdigit():
-            semana_destino = semana_raw
-        elif semana_raw.isdigit():
-            semana_destino = f"{y_s}{int(semana_raw):02d}"
-        else:
-            semana_destino = semana_raw
+        # Normalizar formato de semana a 4 dígitos usando año ISO real (ej: 53 en 2027-01-01 -> 2653)
+        _, _, semana_destino = _parse_semana_destino(semana_raw)
 
         # Determinar modo Moshe (Invierno por defecto)
         modo_actual = 'INVIERNO'
