@@ -6170,6 +6170,10 @@
                 recepcionIdActual = data.recepcion_id;
                 recepcionIdsPorPM = data.recepcion_ids_por_pm || {};
                 idsGuardadosFacturaActual = data.ids_guardados || [data.recepcion_id];
+                if (Array.isArray(data.ids_eliminados) && data.ids_eliminados.length > 0) {
+                    const elimSet = new Set(data.ids_eliminados.map(Number));
+                    historialRecepciones = (historialRecepciones || []).filter(r => !elimSet.has(Number(r.id)));
+                }
                 (data.recepciones || [data.recepcion]).forEach(r => actualizarOInsertarEnHistorialLocal(r));
 
                 actualizarBadgesNavegacion();
@@ -9691,6 +9695,7 @@ ${clon.outerHTML}
                             </div>
                             ${g.tieneNovedades ? `<div style="font-size: 11px; color: ${esActiva ? '#B45309' : '#FCD34D'}; font-weight: 800; margin-top: 2px;">⚠️ Novedad en descargue</div>` : ''}
                         </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
                         ${puedeCerrarProd ? `
                             <button type="button" class="btn-action"
                                 style="background: #FACC15; color: #0F172A; border: 1.5px solid #FEF08A; font-size: 11px; font-weight: 900; height: 32px; padding: 0 10px; border-radius: 8px; white-space: nowrap; flex-shrink: 0; box-shadow: 0 2px 6px rgba(250,204,21,0.35);"
@@ -9720,9 +9725,51 @@ ${clon.outerHTML}
                                 ↩️ Calificar
                             </button>
                         ` : '')))}
+                        ${ES_ADMIN ? `
+                            <button type="button" class="btn-action"
+                                style="background: #7F1D1D; color: #FECACA; border: 1px solid #EF4444; font-size: 11px; font-weight: 800; height: 30px; padding: 0 8px; border-radius: 7px; white-space: nowrap; flex-shrink: 0;"
+                                onclick="event.stopPropagation(); eliminarGrupoCalidadAdmin([${idsGrupoStr}], '${pmEsc}', '${fechaLblEsc}', '${String(facsTxt || '').replace(/'/g, "\\'")}')"
+                                title="Admin: Eliminar esta tarjeta/guía errónea de ${g.pm} sin afectar otros productos">
+                                🗑️
+                            </button>
+                        ` : ''}
+                        </div>
                     </div>
                 `;
             }).join("");
+        }
+
+        async function eliminarGrupoCalidadAdmin(idsArr, pmNombre, fechaLbl, facsTxt = "") {
+            if (!ES_ADMIN || !Array.isArray(idsArr) || !idsArr.length) return;
+            const desc = `${pmNombre}${fechaLbl ? ' · ' + fechaLbl : ''}${facsTxt ? ' · ' + facsTxt : ''}`;
+            if (!confirm(`🗑️ ¿Eliminar definitivamente la tarjeta/guía de ${desc}?\n\n• Se borrará únicamente este registro (${idsArr.length} guía/s) de ${pmNombre}.\n• Los demás Productos Maestros de la misma factura NO se verán afectados.`)) {
+                return;
+            }
+            try {
+                const resp = await fetch('/recepcion-planta/api/facturas/eliminar/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                    body: JSON.stringify({ ids: idsArr, numero_factura: `${pmNombre} ${facsTxt}`.trim() }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    mostrarToast(data.error || 'No se pudo eliminar el registro.', true);
+                    return;
+                }
+                const elimSet = new Set(idsArr.map(Number));
+                historialRecepciones = (historialRecepciones || []).filter(r => !elimSet.has(Number(r.id)));
+                if (recepcionIdActual && elimSet.has(Number(recepcionIdActual))) {
+                    deseleccionarGuiaParaAuditar();
+                }
+                renderizarListaFacturasCargadas();
+                renderizarSelectorFacturasDescargue(false);
+                renderizarBannerGuiasPendientesCalidad();
+                renderizarGraficaYTablaReportes();
+                actualizarBadgesNavegacion();
+                mostrarToast(`🗑️ Eliminada tarjeta ${desc}.`);
+            } catch (e) {
+                mostrarToast('⚠️ Error de conexión al eliminar la tarjeta.', true);
+            }
         }
 
         async function marcarProductoNoCalifico(idsArr, pmNombre, fechaLbl, accion = 'MARCAR') {
@@ -11379,6 +11426,10 @@ ${clon.outerHTML}
                     return;
                 }
 
+                if (Array.isArray(data.ids_eliminados) && data.ids_eliminados.length > 0) {
+                    const elimSet = new Set(data.ids_eliminados.map(Number));
+                    historialRecepciones = (historialRecepciones || []).filter(r => !elimSet.has(Number(r.id)));
+                }
                 (data.recepciones || [data.recepcion]).forEach(r => actualizarOInsertarEnHistorialLocal(r));
                 if (data.siguiente_guia) {
                     const inpCod = document.getElementById("input-codigo-guia");
@@ -14473,6 +14524,16 @@ ${clon.outerHTML}
                 contP.innerHTML = headerSyncHtml + provs.map(p => {
                     const topSug = (p.sugerencias_oficiales || [])[0];
                     const pmEsc = String(p.producto_maestro || "").replace(/'/g, "\\'");
+                    const todosPmsEdit = Array.from(new Set([
+                        "PROD.NUEVOS",
+                        "HYPERICUM",
+                        ...Object.keys(MAESTRO_VARIEDADES || {}),
+                        ...Object.keys(_OFICIALES_POR_PM_ADMIN || {}),
+                        p.producto_maestro || "",
+                    ].map(x => String(x || "").trim().toUpperCase()).filter(Boolean)));
+                    const optsPmEdit = todosPmsEdit.map(pmOp =>
+                        `<option value="${pmOp}" ${pmOp === String(p.producto_maestro || '').toUpperCase() ? 'selected' : ''}>🌿 ${pmOp}</option>`
+                    ).join("");
                     const optsOf = _construirOpcionesOficialesMultiPM(p.producto_maestro, topSug ? topSug.id : null, "");
                     const sugChips = (p.sugerencias_oficiales || []).length > 0
                         ? `<div style="font-size:11px; color:#0369A1; margin-top:4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
@@ -14500,6 +14561,21 @@ ${clon.outerHTML}
                                     onclick="oficializarProvisionalAdmin(${p.id}, 'promover')">
                                     ✅ Oficializar con este nombre
                                 </button>
+                            </div>
+                            <!-- Edición directa de nombre manual y/o reasignación de Producto Maestro (ej. HYPERICUM -> PROD.NUEVOS) -->
+                            <div style="background:#FFFFFF; border:1px solid #FDE68A; border-radius:7px; padding:7px 9px; margin-bottom:8px;">
+                                <div style="font-size:11px; font-weight:800; color:#92400E; margin-bottom:5px;">✏️ Corregir nombre manual o reasignar Producto Maestro (mueve sus guías automáticamente):</div>
+                                <div style="display:grid; grid-template-columns: 1.2fr 1fr auto; gap:6px; align-items:center;">
+                                    <input type="text" id="edit-prov-nom-${p.id}" class="field-input" value="${String(p.nombre || '').replace(/"/g, '&quot;')}"
+                                        style="height:33px; font-size:12px; font-weight:700; text-transform:uppercase;" placeholder="Nombre de la variedad">
+                                    <select id="edit-prov-pm-${p.id}" class="field-select" style="height:33px; font-size:12px; font-weight:700;">
+                                        ${optsPmEdit}
+                                    </select>
+                                    <button type="button" class="btn-action" style="background:#D97706; color:#FFFFFF; height:33px; padding:0 11px; font-size:11.5px; white-space:nowrap;"
+                                        onclick="editarProvisionalAdmin(${p.id}, '${pmEsc}', '${String(p.nombre || '').replace(/'/g, "\\'")}')">
+                                        💾 Guardar / Mover PM
+                                    </button>
+                                </div>
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px;">
                                 <input type="text" id="filtro-fusion-of-${p.id}" class="field-input"
@@ -14538,6 +14614,69 @@ ${clon.outerHTML}
             }
         }
 
+        function _aplicarCambiosRecepcionesDesdeAdmin(data) {
+            if (!data) return;
+            if (Array.isArray(data.ids_eliminados) && data.ids_eliminados.length > 0) {
+                const elimSet = new Set(data.ids_eliminados.map(Number));
+                historialRecepciones = (historialRecepciones || []).filter(r => !elimSet.has(Number(r.id)));
+                if (recepcionIdActual && elimSet.has(Number(recepcionIdActual))) {
+                    deseleccionarGuiaParaAuditar();
+                }
+            }
+            if (Array.isArray(data.recepciones_actualizadas) && data.recepciones_actualizadas.length > 0) {
+                data.recepciones_actualizadas.forEach(r => actualizarOInsertarEnHistorialLocal(r));
+            }
+            if (typeof renderizarListaFacturasCargadas === "function") renderizarListaFacturasCargadas();
+            if (typeof renderizarSelectorFacturasDescargue === "function") renderizarSelectorFacturasDescargue(false);
+            if (typeof renderizarBannerGuiasPendientesCalidad === "function") renderizarBannerGuiasPendientesCalidad();
+            if (typeof renderizarGraficaYTablaReportes === "function") renderizarGraficaYTablaReportes();
+            if (typeof actualizarBadgesNavegacion === "function") actualizarBadgesNavegacion();
+        }
+
+        async function editarProvisionalAdmin(provId, pmOrig, nomOrig) {
+            const inpNom = document.getElementById(`edit-prov-nom-${provId}`);
+            const selPm = document.getElementById(`edit-prov-pm-${provId}`);
+            const nuevoNombre = (inpNom ? inpNom.value : nomOrig || "").trim().toUpperCase();
+            const nuevoPm = (selPm ? selPm.value : pmOrig || "").trim().toUpperCase();
+            if (!nuevoNombre || nuevoNombre.length < 2) {
+                mostrarToast("⚠️ Escribe un nombre válido para la variedad.", true);
+                return;
+            }
+            if (!nuevoPm) {
+                mostrarToast("⚠️ Selecciona el Producto Maestro destino.", true);
+                return;
+            }
+            if (nuevoNombre === String(nomOrig || "").toUpperCase() && nuevoPm === String(pmOrig || "").toUpperCase()) {
+                mostrarToast("ℹ️ No hay cambios para guardar en esta variedad.", false);
+                return;
+            }
+            const avisoPm = nuevoPm !== String(pmOrig || "").toUpperCase()
+                ? `\n\n🌿 Se moverán automáticamente las recepciones de ${pmOrig} → ${nuevoPm} (y si la tarjeta vieja de ${pmOrig} queda vacía, se eliminará sola).`
+                : "";
+            if (!confirm(`✏️ ¿Guardar cambio "${nomOrig}" (${pmOrig}) → "${nuevoNombre}" (${nuevoPm})?${avisoPm}`)) {
+                return;
+            }
+            const resp = await fetch("/recepcion-planta/api/admin/provisionales/editar/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+                body: JSON.stringify({
+                    provisional_id: provId,
+                    nuevo_nombre: nuevoNombre,
+                    nuevo_producto_maestro: nuevoPm,
+                }),
+            });
+            const data = await resp.json();
+            if (!data.ok) { mostrarToast(`⚠️ ${data.error}`, true); return; }
+            if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
+            if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+            if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
+            if (data.semana_estado_cultivo) _SEMANA_ESTADO_CULTIVO_ADMIN = data.semana_estado_cultivo;
+            if (typeof poblarSelectoresProductoMaestro === "function") poblarSelectoresProductoMaestro();
+            _aplicarCambiosRecepcionesDesdeAdmin(data);
+            renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
+            mostrarToast(data.mensaje, false, 9500);
+        }
+
         async function oficializarProvisionalAdmin(provId, accion) {
             const payload = { provisional_id: provId, accion };
             if (accion === "fusionar") {
@@ -14570,6 +14709,7 @@ ${clon.outerHTML}
             if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
             if (data.semana_estado_cultivo) _SEMANA_ESTADO_CULTIVO_ADMIN = data.semana_estado_cultivo;
             if (typeof poblarSelectoresProductoMaestro === "function") poblarSelectoresProductoMaestro();
+            _aplicarCambiosRecepcionesDesdeAdmin(data);
             renderizarProvisionalesYAliasAdmin(data.provisionales || [], data.alias || []);
             mostrarToast(data.mensaje);
         }

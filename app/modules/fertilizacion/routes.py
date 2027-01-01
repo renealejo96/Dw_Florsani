@@ -583,11 +583,83 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
         'G5': 'GYPSOPHILA',
         'SMALL BLOOM': 'GYPSOPHILA',
         'GYPSOPHILA': 'GYPSOPHILA',
+        'GYPSO': 'GYPSOPHILA',
         'HYPERICUM': 'HYPERICUM',
+        'HYPERYCUM': 'HYPERICUM',
         'VERONICA': 'VERONICA',
+        'VERONICA SPRAY': 'VERONICA',
+        'VERONICA SPLASH': 'VERONICA',
         'SOLIDAGO': 'SOLIDAGO',
-        'LIMONIUM': 'LIMONIUM'
+        'LIMONIUM': 'LIMONIUM',
     }
+
+    def _normalizar_cultivo_base(texto):
+        u = str(texto or '').strip().upper()
+        if not u:
+            return ''
+        if u in crop_alias:
+            return crop_alias[u]
+        if 'HYPERICUM' in u or 'HYPERYCUM' in u or 'MAGICAL' in u:
+            return 'HYPERICUM'
+        if 'GYPSOPHILA' in u or 'GYPSO' in u or 'XLENCE' in u or 'BILLION' in u:
+            return 'GYPSOPHILA'
+        if 'VERONICA' in u or 'SKYLER' in u:
+            return 'VERONICA'
+        if 'SOLIDAGO' in u or 'GOLDEN GLORY' in u:
+            return 'SOLIDAGO'
+        if 'LIMONIUM' in u:
+            return 'LIMONIUM'
+        return u
+
+    def _norm_blq_key(blq_val):
+        s = str(blq_val or '').strip().upper().replace('BL', '').strip()
+        m_num = re.match(r'^0*(\d+)', s)
+        return m_num.group(1) if m_num else s
+
+    # Cargar mapeo real de PROD.NUEVOS desde el último Estado de Cultivo (crop_state_records.product_name),
+    # igual que en Fumigación, para que los PROD.NUEVOS que son HYPERICUM (o GYPSOPHILA, VERONICA, etc.)
+    # se incluyan automáticamente en Trichos, Biológicos, Enraizantes, Moshe, Alcaplant y Presiembras.
+    mapa_cama_prod_real = {}
+    mapa_var_prod_real = {}
+    try:
+        rows_pn = db.session.execute(text("""
+            SELECT block_num, block_full, bed_num,
+                   UPPER(TRIM(product_name)) AS p_real,
+                   UPPER(TRIM(variety)) AS var_nom
+            FROM crop_state_records
+            WHERE week = (SELECT MAX(week) FROM crop_state_records WHERE week IS NOT NULL AND TRIM(week) <> '')
+              AND UPPER(TRIM(crop_master)) IN ('PROD.NUEVOS', 'PROD NUEVOS', 'PROD_NUEVOS', 'NUEVOS PROD')
+              AND product_name IS NOT NULL AND TRIM(product_name) <> ''
+        """)).fetchall()
+        for rp in rows_pn:
+            p_norm = _normalizar_cultivo_base(rp.p_real)
+            if not p_norm or p_norm in ('VACIO', 'ERRADICADO', 'PROD.NUEVOS', 'PROD NUEVOS'):
+                continue
+            b_key = _norm_blq_key(rp.block_num or rp.block_full)
+            if b_key and rp.bed_num is not None:
+                mapa_cama_prod_real[(b_key, int(rp.bed_num))] = p_norm
+            v_key = str(rp.var_nom or '').strip().upper()
+            if v_key and v_key not in mapa_var_prod_real:
+                mapa_var_prod_real[v_key] = p_norm
+    except Exception as e_pn:
+        print(f"[WARN] Error cargando homologación PROD.NUEVOS desde crop_state_records: {e_pn}")
+
+    def _resolver_cultivo_efectivo(c_prod, c_var, blq_val, num_cama_val):
+        prod_clean = str(c_prod or '').strip().upper()
+        var_clean = str(c_var or '').strip().upper()
+        if prod_clean in ('PROD.NUEVOS', 'PROD NUEVOS', 'PROD_NUEVOS', 'NUEVOS PROD'):
+            b_key = _norm_blq_key(blq_val)
+            res_cama = mapa_cama_prod_real.get((b_key, int(num_cama_val))) if (b_key and num_cama_val is not None) else None
+            if res_cama:
+                return res_cama
+            res_var = mapa_var_prod_real.get(var_clean)
+            if res_var:
+                return res_var
+            res_alias_v = _normalizar_cultivo_base(var_clean)
+            if res_alias_v in ('HYPERICUM', 'GYPSOPHILA', 'VERONICA', 'SOLIDAGO', 'LIMONIUM'):
+                return res_alias_v
+            return prod_clean
+        return _normalizar_cultivo_base(prod_clean) or _normalizar_cultivo_base(var_clean)
 
     max_ev_week = 0
     parsed_rows = []
@@ -614,7 +686,7 @@ def proyectar_semana_fertilizacion(semana_destino, semana_origen=None, apartado=
     for r, ev_year, ev_week in parsed_rows:
         c_prod = str(r.producto_actual or '').strip().upper()
         c_var = str(r.variedad_actual or '').strip().upper()
-        crop_norm = crop_alias.get(c_prod, crop_alias.get(c_var, c_prod))
+        crop_norm = _resolver_cultivo_efectivo(c_prod, c_var, r.blq, r.num_cama)
         act_norm = 'PODA' if 'PODA' in str(r.ultimo_evento or '').upper() else 'SIEMBRA'
 
         if max_ev_week > 0 and ev_week >= max(1, max_ev_week - 1):

@@ -418,6 +418,117 @@ class TestRecepcionPlantaGuardado(unittest.TestCase):
             self.assertEqual(alias.variedad_oficial_nombre, 'GREEN REVIVAL')
             self.assertEqual(alias.producto_maestro_nombre, 'PROD.NUEVOS')
 
+    def test_editar_reasignar_provisional_y_limpiar_guia_huerfana(self):
+        from app.modules.recepcion_planta.models import (
+            RecepcionProductoMaestro,
+            RecepcionVariedadCatalogo,
+        )
+        hoy_obj = fecha_actual_local()
+        hoy_iso = hoy_obj.isoformat()
+        sem_hoy = calcular_semana_comercial(hoy_obj)
+
+        with self.app.app_context():
+            pm_hyp = RecepcionProductoMaestro.query.filter_by(nombre='HYPERICUM').first()
+            if not pm_hyp:
+                pm_hyp = RecepcionProductoMaestro(nombre='HYPERICUM', activo=True)
+                db.session.add(pm_hyp)
+            pm_pn = RecepcionProductoMaestro.query.filter_by(nombre='PROD.NUEVOS').first()
+            if not pm_pn:
+                pm_pn = RecepcionProductoMaestro(nombre='PROD.NUEVOS', activo=True)
+                db.session.add(pm_pn)
+            db.session.flush()
+
+            v_inf1 = RecepcionVariedadCatalogo(producto_maestro_id=pm_hyp.id, nombre='INF-01', activo=True, es_provisional=True)
+            v_inf2 = RecepcionVariedadCatalogo(producto_maestro_id=pm_hyp.id, nombre='INF-02', activo=True, es_provisional=True)
+            v_inf3 = RecepcionVariedadCatalogo(producto_maestro_id=pm_pn.id, nombre='INF-03', activo=True, es_provisional=True)
+            db.session.add_all([v_inf1, v_inf2, v_inf3])
+            db.session.commit()
+            id_inf1, id_inf2 = v_inf1.id, v_inf2.id
+
+        # 1. Factura #2653 entra con INF-01, INF-02 por error en HYPERICUM e INF-03 en PROD.NUEVOS
+        self._login(self.admin_id, 'admin_test', 'ADMIN')
+        r1 = self.client.post('/recepcion-planta/api/recepciones/guardar/', json={
+            'origen_guardado': 'DESCARGUE',
+            'estado_flujo': 'VALIDADO_DESCARGUE',
+            'fecha_recepcion': hoy_iso,
+            'semana': sem_hoy,
+            'responsable': 'Admin Test',
+            'producto_maestro': 'PROD.NUEVOS',
+            'codigo_guia': 'GUIA-2653',
+            'numero_factura': '2653',
+            'variedades': [
+                {'variedad': 'INF-01', 'producto_maestro': 'HYPERICUM', 'plantas_recibidas': 500, 'contenedores_recibidos': 5},
+                {'variedad': 'INF-02', 'producto_maestro': 'HYPERICUM', 'plantas_recibidas': 500, 'contenedores_recibidos': 5},
+                {'variedad': 'INF-03', 'producto_maestro': 'PROD.NUEVOS', 'plantas_recibidas': 1000, 'contenedores_recibidos': 10},
+            ],
+        })
+        self.assertEqual(r1.status_code, 200, r1.get_data(as_text=True))
+        ids_pm = r1.get_json()['recepcion_ids_por_pm']
+        self.assertIn('HYPERICUM', ids_pm)
+        self.assertIn('PROD.NUEVOS', ids_pm)
+        id_guia_hyp = ids_pm['HYPERICUM']
+
+        # 2. Admin edita/reasigna INF-01 (corrigiendo nombre a INF-01-CORR) y INF-02 de HYPERICUM -> PROD.NUEVOS
+        r_e1 = self.client.post('/recepcion-planta/api/admin/provisionales/editar/', json={
+            'provisional_id': id_inf1,
+            'nuevo_nombre': 'INF-01-CORR',
+            'nuevo_producto_maestro': 'PROD.NUEVOS',
+        })
+        self.assertEqual(r_e1.status_code, 200, r_e1.get_data(as_text=True))
+        self.assertEqual(r_e1.get_json()['guias_movidas_pm'], 1)
+        self.assertEqual(r_e1.get_json()['ids_eliminados'], [])
+
+        r_e2 = self.client.post('/recepcion-planta/api/admin/provisionales/editar/', json={
+            'provisional_id': id_inf2,
+            'nuevo_nombre': 'INF-02',
+            'nuevo_producto_maestro': 'PROD.NUEVOS',
+        })
+        self.assertEqual(r_e2.status_code, 200, r_e2.get_data(as_text=True))
+        # Al mover la última variedad de HYPERICUM, la tarjeta vacía de HYPERICUM debe eliminarse automáticamente!
+        self.assertIn(id_guia_hyp, r_e2.get_json()['ids_eliminados'])
+
+        with self.app.app_context():
+            self.assertIsNone(db.session.get(RecepcionGuia, id_guia_hyp))
+            g_pn = RecepcionGuia.query.filter_by(numero_factura='2653', producto_maestro='PROD.NUEVOS').first()
+            self.assertIsNotNone(g_pn)
+            self.assertEqual(sorted(v.variedad for v in g_pn.variedades), ['INF-01-CORR', 'INF-02', 'INF-03'])
+            self.assertEqual(g_pn.total_plantas_recibidas, 2000)
+
+        # 3. También verificar que al editar en borrador y vaciar un PM, la guía huérfana se elimina sola
+        r_b1 = self.client.post('/recepcion-planta/api/recepciones/guardar/', json={
+            'origen_guardado': 'DESCARGUE',
+            'estado_flujo': 'VALIDADO_DESCARGUE',
+            'fecha_recepcion': hoy_iso,
+            'semana': sem_hoy,
+            'responsable': 'Admin Test',
+            'producto_maestro': 'PROD.NUEVOS',
+            'codigo_guia': 'GUIA-2654',
+            'numero_factura': '2654',
+            'variedades': [
+                {'variedad': 'VAR-H', 'producto_maestro': 'HYPERICUM', 'plantas_recibidas': 400, 'contenedores_recibidos': 4},
+                {'variedad': 'VAR-P', 'producto_maestro': 'PROD.NUEVOS', 'plantas_recibidas': 600, 'contenedores_recibidos': 6},
+            ],
+        })
+        ids_2654 = r_b1.get_json()['recepcion_ids_por_pm']
+        r_b2 = self.client.post('/recepcion-planta/api/recepciones/guardar/', json={
+            'recepcion_ids_por_pm': ids_2654,
+            'preservar_variedades_previas': False,
+            'origen_guardado': 'EDICION_BORRADOR',
+            'estado_flujo': 'EN_CONTEO',
+            'fecha_recepcion': hoy_iso,
+            'semana': sem_hoy,
+            'responsable': 'Admin Test',
+            'producto_maestro': 'PROD.NUEVOS',
+            'codigo_guia': 'GUIA-2654',
+            'numero_factura': '2654',
+            'variedades': [
+                {'variedad': 'VAR-H', 'producto_maestro': 'PROD.NUEVOS', 'plantas_recibidas': 400, 'contenedores_recibidos': 4},
+                {'variedad': 'VAR-P', 'producto_maestro': 'PROD.NUEVOS', 'plantas_recibidas': 600, 'contenedores_recibidos': 6},
+            ],
+        })
+        self.assertEqual(r_b2.status_code, 200, r_b2.get_data(as_text=True))
+        self.assertIn(ids_2654['HYPERICUM'], r_b2.get_json()['ids_eliminados'])
+
 
 if __name__ == '__main__':
     unittest.main()
