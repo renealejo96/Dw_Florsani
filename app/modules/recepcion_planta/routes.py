@@ -715,18 +715,33 @@ def _migrar_evaluaciones_variedad_a_pm(nombre_origen: str, nombre_destino: str, 
 @login_required
 @permission_required('recepcion_planta', 'calidad_planta')
 def api_admin_editar_provisional():
-    """Permite al Admin corregir el nombre y/o reasignar el Producto Maestro de una variedad provisional
-    (ej. pasar códigos nuevos de HYPERICUM a PROD.NUEVOS), moviendo automáticamente sus evaluaciones históricas
-    y eliminando tarjetas vacías resultantes."""
+    """Permite al Admin (o al personal de Recepción mientras la variedad siga siendo provisional/ensayo)
+    corregir el nombre y/o reasignar el Producto Maestro de una variedad provisional
+    (ej. H-20-14-7 -> H20-14-7 o pasar códigos nuevos de HYPERICUM a PROD.NUEVOS),
+    moviendo automáticamente sus evaluaciones históricas y eliminando tarjetas vacías resultantes."""
     user = _get_current_user()
-    if not verificar_es_admin(user):
-        return jsonify({'ok': False, 'error': 'Solo el Administrador puede editar o reasignar variedades provisionales.'}), 403
+    es_admin = verificar_es_admin(user)
+    if not es_admin and not user.has_permission('recepcion_planta'):
+        return jsonify({'ok': False, 'error': 'Solo Recepción o el Administrador puede editar variedades provisionales.'}), 403
 
     data = request.get_json(silent=True) or {}
     prov_id = data.get('provisional_id')
+    prov_nombre = (data.get('provisional_nombre') or '').strip().upper()
     prov = db.session.get(RecepcionVariedadCatalogo, int(prov_id)) if prov_id else None
+    if not prov and prov_nombre:
+        prov = (
+            RecepcionVariedadCatalogo.query
+            .filter(
+                func.upper(func.trim(RecepcionVariedadCatalogo.nombre)) == prov_nombre,
+                RecepcionVariedadCatalogo.activo == True,
+            )
+            .order_by(RecepcionVariedadCatalogo.es_provisional.desc(), RecepcionVariedadCatalogo.id.desc())
+            .first()
+        )
     if not prov:
         return jsonify({'ok': False, 'error': 'Variedad provisional no encontrada.'}), 404
+    if not es_admin and not prov.es_provisional:
+        return jsonify({'ok': False, 'error': 'Solo el Administrador puede editar una variedad ya oficializada.'}), 403
 
     pm_orig_nom = (prov.producto_maestro.nombre if prov.producto_maestro else '').strip().upper()
     nom_orig = (prov.nombre or '').strip().upper()

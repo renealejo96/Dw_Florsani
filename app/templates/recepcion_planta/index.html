@@ -2066,6 +2066,9 @@
                 <button type="button" class="nav-tab active" id="tab-facturas" onclick="cambiarVista('facturas')">
                     📄 Cargar Facturas
                 </button>
+                <button type="button" class="nav-tab" id="tab-nombres" onclick="cambiarVista('nombres')">
+                    🏷️ Revisión de Nombres (<span id="badge-total-nombres" class="tabular">0</span>)
+                </button>
                 <button type="button" class="nav-tab" id="tab-descargue" onclick="cambiarVista('descargue')">
                     📦 Descargue Físico (<span id="badge-total-descargue" class="tabular">0</span>)
                 </button>
@@ -2171,6 +2174,7 @@
                             <!-- =============================================================== -->
                             <!-- PANEL DE VALIDACIÓN DE NOMBRES -> DIRECTO A CONTEO FÍSICO       -->
                             <!-- =============================================================== -->
+                            <div id="slot-editor-nombres-facturas">
                             <div id="panel-revision-factura-2pasos" style="display: none; background: #F8FAFC; border: 2px solid #0284C7; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(2, 132, 199, 0.12);">
                                 <!-- Cabecera editable de la Factura en Borrador -->
                                 <div style="background: #0F172A; color: #FFFFFF; padding: 14px 16px;">
@@ -2223,6 +2227,7 @@
                                 <!-- Contenido Único: Revisión y Mapeo de Nombres (al confirmar pasa directo a Conteo Físico) -->
                                 <div id="contenedor-etapa-ocr-A" style="padding: 16px;"></div>
                             </div>
+                            </div>
 
                             <!-- Campos Ocultos de Registro -->
                             <input type="hidden" id="input-numero-factura" value="">
@@ -2254,6 +2259,38 @@
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- VISTA 1.5: REVISIÓN Y HOMOLOGACIÓN DE NOMBRES POR SEMANA / FACTURA   -->
+        <!-- ===================================================================== -->
+        <section id="vista-nombres" class="view-panel">
+            <div class="card" style="box-shadow: 0 4px 16px rgba(0,0,0,0.06); border-radius: 14px; overflow: hidden; margin-bottom: 16px;">
+                <div class="card-header" style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); color: #FFFFFF; padding: 16px 20px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <span class="step-tag" style="background: #0284C7; color: #FFFFFF;">Paso Intermedio · Control de Nombres y Ensayos</span>
+                            <h2 class="card-title" style="font-size: 19px; color: #FFFFFF; margin-top: 4px;">🏷️ Revisión de Nombres por Factura</h2>
+                            <p class="card-subtitle" style="font-size: 12.5px; color: #CBD5E1; margin-top: 2px;">
+                                Elige la semana y toca un número de factura para revisar sus nombres, corregir ensayos manuales (ej. H-20-14-7 → H20-14-7), eliminar o agregar variedades antes del Conteo Físico.
+                            </p>
+                        </div>
+                        <button type="button" onclick="cambiarVista('descargue')" class="btn-action" style="background: #16A34A; color: #FFFFFF; font-weight: 800; height: 38px; padding: 0 15px; font-size: 12.5px;">
+                            📦 Ir a Descargue Físico →
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
+                    <!-- Barra de Semanas -->
+                    <div id="barra-semanas-nombres" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+
+                    <!-- Tarjetas de Facturas agrupadas por Número -->
+                    <div id="contenedor-lista-facturas-nombres"></div>
+
+                    <!-- Slot donde se monta el Editor de Nombres al abrir una factura -->
+                    <div id="slot-editor-nombres-vista"></div>
                 </div>
             </div>
         </section>
@@ -5787,6 +5824,19 @@
             const contFis = Math.max(0, parseInt(nuevoValor, 10) || 0);
             v.contenedores_recibidos = contFis;
 
+            // Si la variedad vino de ingreso manual por FALLA DE OCR (sí viene normal en la factura),
+            // sincronizar la cantidad de factura con el conteo digitado para NO disparar falsa novedad/faltante.
+            if (v._motivo_manual === "OCR_FALLA") {
+                const prevCont = v.contenedores_factura || 1;
+                const prevPl = v.plantas_factura || v.plantas_recibidas || 0;
+                const promOcr = (prevPl > 0 && prevCont > 0) ? (prevPl / prevCont) : 0;
+                v.contenedores_factura = contFis;
+                if (promOcr > 0) {
+                    v.plantas_recibidas = Math.round(contFis * promOcr);
+                    v.plantas_factura = v.plantas_recibidas;
+                }
+            }
+
             const contFac = v.contenedores_factura || contFis || 1;
             const plFac = v.plantas_factura || v.plantas_recibidas || 0;
             const prom = contFac > 0 ? (plFac / contFac) : (contFis > 0 ? (v.plantas_recibidas / contFis) : 100);
@@ -5827,6 +5877,13 @@
             if (!v) return;
             const plFis = Math.max(0, parseInt(nuevoValor, 10) || 0);
             v.plantas_recibidas = plFis;
+
+            // Si la variedad vino de ingreso manual por FALLA DE OCR (viene normal en factura),
+            // al digitar sus plantas reales en Conteo Físico se iguala factura = físico (sin marcar faltante/sobrante).
+            if (v._motivo_manual === "OCR_FALLA") {
+                v.plantas_factura = plFis;
+                v.contenedores_factura = v.contenedores_recibidos || v.contenedores_factura || 1;
+            }
 
             sincronizarLotesConTotalFisicoPaso3(v, v.contenedores_recibidos || 0, plFis);
 
@@ -8868,6 +8925,11 @@ ${clon.outerHTML}
 
             const bDesc = document.getElementById("badge-total-descargue");
             if (bDesc) bDesc.textContent = conteoDescargue;
+            const bNom = document.getElementById("badge-total-nombres");
+            if (bNom) {
+                const facsSemAct = Object.keys(obtenerFacturasAgrupadas(SEMANA_ACTUAL_SISTEMA)).length;
+                bNom.textContent = facsSemAct;
+            }
             const bCal = document.getElementById("badge-total-calidad");
             if (bCal) bCal.textContent = conteoCalidad;
             const bGuias = document.getElementById("badge-total-guias");
@@ -9223,6 +9285,7 @@ ${clon.outerHTML}
                         .filter(n => n > 0);
                     const ordenFac = ordenesLotes.length > 0 ? Math.min(...ordenesLotes) : Number.MAX_SAFE_INTEGER;
 
+                    const motivoManualLote = (lotesArr.find(l => l && l.motivo_manual) || {}).motivo_manual || "";
                     todasVars.push({
                         variedad: v.variedad,
                         variedad_original: String(v.variedad || "").trim().toUpperCase(),
@@ -9234,6 +9297,7 @@ ${clon.outerHTML}
                         contenedores_factura: (v.contenedores_factura != null ? v.contenedores_factura : v.contenedores_recibidos),
                         contenedores_recibidos: (v.contenedores_recibidos != null ? v.contenedores_recibidos : 0),
                         parametros: paramsMap,
+                        _motivo_manual: motivoManualLote,
                         _orden_factura: ordenFac,
                         _idx_origen: todasVars.length,
                     });
@@ -10745,11 +10809,15 @@ ${clon.outerHTML}
             mostrarPanelRevisionFactura2Pasos();
         }
 
-        function reabrirFacturaEnBorrador(numFac, semanaFac) {
+        function reabrirFacturaEnBorrador(numFac, semanaFac, desdeVistaNombres = false) {
             const agrupadas = obtenerFacturasAgrupadas(semanaFac);
             const facObj = agrupadas[numFac];
             if (!facObj) {
                 mostrarToast("No se encontró la factura para editar.", true);
+                return;
+            }
+            if (!desdeVistaNombres) {
+                abrirFacturaEnRevisionNombres(numFac, semanaFac);
                 return;
             }
             const filasReconstruidas = [];
@@ -10786,6 +10854,7 @@ ${clon.outerHTML}
                             contenedores: parseInt(l.contenedores, 10) || 0,
                             tipo_contenedor: (l.tipo_contenedor || v.tipo_contenedor || "BANDEJA").toUpperCase() === "GAVETA" ? "GAVETA" : "BANDEJA",
                             nota_lote: l.nota_lote || l.guia_camion || "",
+                            motivo_manual: (l && l.motivo_manual) || "",
                         });
                     });
                 });
@@ -10812,8 +10881,8 @@ ${clon.outerHTML}
                 filas: filasReconstruidas,
             };
             guardarBorradorWizardLocal();
-            mostrarPanelRevisionFactura2Pasos();
-            mostrarToast(`✏️ Factura #${numFac} abierta en borrador. Puedes anexar faltantes o corregir cantidades.`);
+            mostrarPanelRevisionFactura2Pasos(Boolean(desdeVistaNombres));
+            mostrarToast(`✏️ Factura #${facObj.numero_factura} abierta en Revisión de Nombres.`);
         }
 
         function descartarBorradorFactura2Pasos() {
@@ -10863,7 +10932,135 @@ ${clon.outerHTML}
             actualizarMetaBorradorFactura();
         }
 
-        function mostrarPanelRevisionFactura2Pasos() {
+        let semanaFiltroNombres = SEMANA_ACTUAL_SISTEMA;
+        let facturaActivaRevisionNombres = "";
+
+        function _montarEditorNombresEnVista(destino = "facturas") {
+            const panel = document.getElementById("panel-revision-factura-2pasos");
+            const slot = document.getElementById(destino === "nombres" ? "slot-editor-nombres-vista" : "slot-editor-nombres-facturas");
+            if (panel && slot && panel.parentElement !== slot) {
+                slot.appendChild(panel);
+            }
+        }
+
+        function cambiarSemanaNombres(sem) {
+            semanaFiltroNombres = sem;
+            facturaActivaRevisionNombres = "";
+            const panel = document.getElementById("panel-revision-factura-2pasos");
+            if (panel && document.getElementById("vista-nombres")?.classList.contains("active")) {
+                panel.style.display = "none";
+            }
+            renderizarVistaRevisionNombres();
+        }
+
+        function abrirFacturaEnRevisionNombres(claveFac, semanaFac) {
+            facturaActivaRevisionNombres = claveFac;
+            if (semanaFac) semanaFiltroNombres = semanaFac;
+            const vistaNom = document.getElementById("vista-nombres");
+            if (!vistaNom || !vistaNom.classList.contains("active")) {
+                cambiarVista("nombres");
+            }
+            _montarEditorNombresEnVista("nombres");
+            reabrirFacturaEnBorrador(claveFac, semanaFac || semanaFiltroNombres, true);
+            renderizarVistaRevisionNombres(false);
+            const panel = document.getElementById("panel-revision-factura-2pasos");
+            if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        function renderizarVistaRevisionNombres(ocultarEditorSiSinSeleccion = false) {
+            const barraSem = document.getElementById("barra-semanas-nombres");
+            const cont = document.getElementById("contenedor-lista-facturas-nombres");
+            if (!cont) return;
+
+            const semanasDisp = obtenerSemanasDisponiblesFacturas();
+            if (semanaFiltroNombres !== "TODAS" && !semanasDisp.includes(semanaFiltroNombres)) {
+                semanaFiltroNombres = SEMANA_ACTUAL_SISTEMA;
+            }
+            const conteoPorSem = {};
+            semanasDisp.forEach(s => { conteoPorSem[s] = Object.keys(obtenerFacturasAgrupadas(s)).length; });
+            const totalTodas = Object.keys(obtenerFacturasAgrupadas("TODAS")).length;
+
+            if (barraSem) {
+                barraSem.innerHTML = semanasDisp.map(sem => {
+                    const activa = semanaFiltroNombres === sem;
+                    const esActual = sem === SEMANA_ACTUAL_SISTEMA;
+                    return `
+                        <button type="button" onclick="cambiarSemanaNombres('${sem}')"
+                            style="height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+                            border: 1.5px solid ${activa ? '#0284C7' : '#CBD5E1'};
+                            background: ${activa ? '#0284C7' : '#FFFFFF'};
+                            color: ${activa ? '#FFFFFF' : '#334155'};">
+                            <span>📅 Sem ${sem}${esActual ? ' (Actual)' : ''}</span>
+                            <span class="tabular" style="background: ${activa ? 'rgba(255,255,255,0.22)' : '#F1F5F9'}; color: ${activa ? '#FFFFFF' : '#0F172A'}; padding: 1px 7px; border-radius: 999px; font-size: 11px;">${conteoPorSem[sem] || 0}</span>
+                        </button>
+                    `;
+                }).join("") + `
+                    <button type="button" onclick="cambiarSemanaNombres('TODAS')"
+                        style="height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+                        border: 1.5px solid ${semanaFiltroNombres === 'TODAS' ? '#0F172A' : '#CBD5E1'};
+                        background: ${semanaFiltroNombres === 'TODAS' ? '#0F172A' : '#FFFFFF'};
+                        color: ${semanaFiltroNombres === 'TODAS' ? '#FFFFFF' : '#334155'};">
+                        <span>📋 Todas</span>
+                        <span class="tabular" style="background: ${semanaFiltroNombres === 'TODAS' ? 'rgba(255,255,255,0.22)' : '#F1F5F9'}; color: ${semanaFiltroNombres === 'TODAS' ? '#FFFFFF' : '#0F172A'}; padding: 1px 7px; border-radius: 999px; font-size: 11px;">${totalTodas}</span>
+                    </button>
+                `;
+            }
+
+            const agrupadas = obtenerFacturasAgrupadas(semanaFiltroNombres);
+            const facturas = Object.values(agrupadas);
+            if (facturas.length === 0) {
+                cont.innerHTML = `
+                    <div style="text-align: center; padding: 28px 18px; background: #F8FAFC; border: 2px dashed #CBD5E1; border-radius: 12px;">
+                        <div style="font-size: 32px; margin-bottom: 6px;">🏷️</div>
+                        <div style="font-size: 14px; font-weight: 800; color: #1E293B;">No hay facturas cargadas en ${semanaFiltroNombres === 'TODAS' ? 'el sistema' : 'Semana ' + semanaFiltroNombres}.</div>
+                        <div style="font-size: 12px; color: #64748B; margin-top: 4px;">Primero escanea o carga una factura en "📄 Cargar Facturas".</div>
+                    </div>
+                `;
+                return;
+            }
+
+            cont.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;">
+                    ${facturas.map(fac => {
+                        const esSel = facturaActivaRevisionNombres === fac.clave;
+                        const pms = Array.from(new Set((fac.recepciones || []).map(r => r.producto_maestro).filter(Boolean)));
+                        const varsAll = (fac.recepciones || []).flatMap(r => r.variedades || []);
+                        const ensayosCnt = varsAll.filter(v => VARIEDADES_PROVISIONALES.has(String(v.variedad || '').trim().toUpperCase())).length;
+                        const facClaveEsc = String(fac.clave || "").replace(/'/g, "\\'");
+                        const semEsc = String(fac.semana || "").replace(/'/g, "\\'");
+                        const estadoLbl = (fac.recepciones || []).every(r => r.estado_flujo === "CERRADA")
+                            ? "🔒 Cerrada"
+                            : ((fac.recepciones || []).every(r => esEstadoCalificado(r.estado_flujo))
+                                ? "✅ Calificada"
+                                : ((fac.recepciones || []).some(r => r.estado_flujo === "VALIDADO_DESCARGUE") ? "🌿 En Calidad" : "📦 En Conteo"));
+                        return `
+                            <div onclick="abrirFacturaEnRevisionNombres('${facClaveEsc}', '${semEsc}')"
+                                style="cursor: pointer; padding: 12px 14px; border-radius: 11px; border: 2px solid ${esSel ? '#0284C7' : '#CBD5E1'}; background: ${esSel ? '#F0F9FF' : '#FFFFFF'}; box-shadow: ${esSel ? '0 4px 12px rgba(2,132,199,0.18)' : '0 1px 4px rgba(0,0,0,0.04)'}; transition: all 0.15s ease;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px;">
+                                    <strong style="font-size: 14.5px; color: #0F172A;">📄 Factura #${fac.numero_factura}</strong>
+                                    <span style="font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #F1F5F9; color: #334155;">${estadoLbl}</span>
+                                </div>
+                                <div style="font-size: 11.5px; color: #475569; margin-bottom: 6px;">
+                                    📅 ${fac.fecha_recepcion || fac.fecha_iso || ''} · <strong>${varsAll.length} variedad(es)</strong> · ${(fac.total_plantas || 0).toLocaleString()} pl
+                                </div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                                    ${pms.map(pm => `<span style="background: #DCFCE7; color: #166534; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🌿 ${pm}</span>`).join("")}
+                                    ${ensayosCnt > 0 ? `<span style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🧪 ${ensayosCnt} ensayo(s)</span>` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            `;
+
+            if (ocultarEditorSiSinSeleccion && !facturaActivaRevisionNombres) {
+                const panel = document.getElementById("panel-revision-factura-2pasos");
+                if (panel) panel.style.display = "none";
+            }
+        }
+
+        function mostrarPanelRevisionFactura2Pasos(enVistaNombres = false) {
+            _montarEditorNombresEnVista(enVistaNombres ? "nombres" : "facturas");
             const panel = document.getElementById("panel-revision-factura-2pasos");
             if (!panel) return;
             panel.style.display = "block";
@@ -10887,15 +11084,28 @@ ${clon.outerHTML}
 
         function actualizarBadgesEtapasWizard() {}
 
-        function agregarFilaManualBorrador(variedadPrefill = "", pmPrefill = "") {
+        function agregarFilaManualBorrador(variedadPrefill = "", pmPrefill = "", motivoExplicito = null) {
             borradorFactura.activo = true;
             const vClean = (variedadPrefill || "").trim().toUpperCase();
             const pmClean = (pmPrefill || obtenerProductoMaestroDeVariedad(vClean) || "").trim().toUpperCase();
+            let motivo = motivoExplicito;
+            if (!motivo && !vClean) {
+                const esFallaOcr = confirm(
+                    "➕ Ingreso manual de variedad\n\n" +
+                    "¿Cuál es el motivo de agregar esta variedad?\n\n" +
+                    "• ACEPTAR: 📷 No la leyó el OCR (sí viene normal en la factura — NO marcar como faltante ni novedad).\n" +
+                    "• CANCELAR: ⚠️ Novedad en furgón (llegó sin constar en factura o con faltante/sobrante)."
+                );
+                motivo = esFallaOcr ? "OCR_FALLA" : "NOVEDAD_FURGON";
+            }
+            if (!motivo) motivo = "OCR_FALLA";
+
             borradorFactura.filas.push({
                 uid: generarUidFila(),
                 fila_num: borradorFactura.filas.length + 1,
                 origen_foto: "Manual",
-                texto_leido: vClean || "Ingreso manual",
+                motivo_manual: motivo,
+                texto_leido: vClean || (motivo === "OCR_FALLA" ? "Ingreso manual (Falla OCR)" : "Ingreso manual (Novedad furgón)"),
                 texto_cantidad_leido: "",
                 variedad: vClean,
                 producto_maestro: pmClean,
@@ -10913,6 +11123,88 @@ ${clon.outerHTML}
                 renderizarEtapaCantidadesFactura();
             }
             actualizarBadgesEtapasWizard();
+        }
+
+        function alternarMotivoManualFila(uid) {
+            const fila = (borradorFactura.filas || []).find(f => f.uid === uid);
+            if (!fila) return;
+            fila.motivo_manual = fila.motivo_manual === "NOVEDAD_FURGON" ? "OCR_FALLA" : "NOVEDAD_FURGON";
+            if (!fila.texto_leido || fila.texto_leido.startsWith("Ingreso manual")) {
+                fila.texto_leido = fila.motivo_manual === "OCR_FALLA" ? "Ingreso manual (Falla OCR)" : "Ingreso manual (Novedad furgón)";
+            }
+            guardarBorradorWizardLocal();
+            renderizarEtapaNombresFactura();
+        }
+
+        function toggleEditarEnsayoEnFila(uid) {
+            const box = document.getElementById(`box-edit-ensayo-${uid}`);
+            if (!box) return;
+            box.style.display = box.style.display === "none" ? "block" : "none";
+            if (box.style.display === "block") {
+                const inp = document.getElementById(`inp-edit-ensayo-nom-${uid}`);
+                if (inp) { inp.focus(); inp.select(); }
+            }
+        }
+
+        async function guardarEdicionEnsayoEnFila(uid) {
+            const fila = (borradorFactura.filas || []).find(f => f.uid === uid);
+            if (!fila) return;
+            const nomOrig = String(fila.variedad || "").trim().toUpperCase();
+            const pmOrig = String(fila.producto_maestro || obtenerProductoMaestroDeVariedad(nomOrig) || "").trim().toUpperCase();
+            const inpNom = document.getElementById(`inp-edit-ensayo-nom-${uid}`);
+            const selPm = document.getElementById(`sel-edit-ensayo-pm-${uid}`);
+            const nuevoNom = String(inpNom ? inpNom.value : nomOrig).trim().toUpperCase();
+            const nuevoPm = String(selPm ? selPm.value : pmOrig).trim().toUpperCase();
+
+            if (!nuevoNom || nuevoNom.length < 2) {
+                mostrarToast("⚠️ Escribe un nombre válido para el ensayo.", true);
+                return;
+            }
+            if (!nuevoPm) {
+                mostrarToast("⚠️ Selecciona el Producto Maestro.", true);
+                return;
+            }
+            if (nuevoNom === nomOrig && nuevoPm === pmOrig) {
+                toggleEditarEnsayoEnFila(uid);
+                return;
+            }
+
+            try {
+                const resp = await fetch("/recepcion-planta/api/admin/provisionales/editar/", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+                    body: JSON.stringify({
+                        provisional_nombre: nomOrig,
+                        nuevo_nombre: nuevoNom,
+                        nuevo_producto_maestro: nuevoPm,
+                    }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    mostrarToast(`⚠️ ${data.error || "No se pudo corregir la variedad."}`, true, 9000);
+                    return;
+                }
+                if (data.maestro_variedades) MAESTRO_VARIEDADES = data.maestro_variedades;
+                if (data.variedades_provisionales) VARIEDADES_PROVISIONALES = new Set(data.variedades_provisionales.map(x => String(x).toUpperCase()));
+                if (data.oficiales_por_pm) _OFICIALES_POR_PM_ADMIN = data.oficiales_por_pm;
+                if (typeof _aplicarCambiosRecepcionesDesdeAdmin === "function") _aplicarCambiosRecepcionesDesdeAdmin(data);
+
+                // Actualizar todas las filas del borrador que tenían el nombre anterior
+                (borradorFactura.filas || []).forEach(f => {
+                    if (String(f.variedad || "").trim().toUpperCase() === nomOrig) {
+                        f.variedad = nuevoNom;
+                        f.variedad_original = nuevoNom;
+                        f.producto_maestro = nuevoPm;
+                        f.confirmada = true;
+                    }
+                });
+                guardarBorradorWizardLocal();
+                renderizarEtapaNombresFactura();
+                renderizarVistaRevisionNombres(false);
+                mostrarToast(data.mensaje || `✅ Corregido: ${nomOrig} → ${nuevoNom} (${nuevoPm}).`, false, 9000);
+            } catch (e) {
+                mostrarToast("⚠️ Error de red al corregir la variedad.", true);
+            }
         }
 
         function eliminarFilaBorrador(uid) {
@@ -11055,7 +11347,21 @@ ${clon.outerHTML}
                                         <span style="background: ${pmMostrar ? '#DCFCE7' : '#F1F5F9'}; color: ${pmMostrar ? '#166534' : '#475569'}; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
                                             🌿 ${pmMostrar || 'SIN PRODUCTO'}
                                         </span>
-                                        ${vAct && VARIEDADES_PROVISIONALES.has(vAct) ? `<span style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🧪 ENSAYO</span>` : ''}
+                                        ${vAct && VARIEDADES_PROVISIONALES.has(vAct) ? `
+                                            <span style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🧪 ENSAYO</span>
+                                            <button type="button" onclick="toggleEditarEnsayoEnFila('${f.uid}')"
+                                                style="background: #FFFBEB; color: #B45309; border: 1px solid #D97706; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; cursor: pointer;"
+                                                title="Corregir el nombre o cambiar el Producto Maestro de este ensayo">
+                                                ✏️ Editar ensayo
+                                            </button>
+                                        ` : ''}
+                                        ${(f.motivo_manual || f.origen_foto === 'Manual' || String(f.texto_leido || '').startsWith('Ingreso manual')) ? `
+                                            <button type="button" onclick="alternarMotivoManualFila('${f.uid}')"
+                                                style="background: ${f.motivo_manual === 'NOVEDAD_FURGON' ? '#FEE2E2' : '#E0F2FE'}; color: ${f.motivo_manual === 'NOVEDAD_FURGON' ? '#991B1B' : '#0369A1'}; border: 1px solid ${f.motivo_manual === 'NOVEDAD_FURGON' ? '#FCA5A5' : '#7DD3FC'}; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; cursor: pointer;"
+                                                title="Toca para alternar entre falla del OCR (no es novedad) o novedad real de furgón">
+                                                ${f.motivo_manual === 'NOVEDAD_FURGON' ? '⚠️ Novedad furgón' : '📷 Falla OCR (normal)'}
+                                            </button>
+                                        ` : ''}
                                         ${veces > 1 ? `<span style="background: #DBEAFE; color: #1D4ED8; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;">🔗 ×${veces}</span>` : ''}
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -11097,6 +11403,22 @@ ${clon.outerHTML}
                                         ✓ OK
                                     </button>
                                 </div>
+                                ${vAct && VARIEDADES_PROVISIONALES.has(vAct) ? `
+                                <div id="box-edit-ensayo-${f.uid}" style="display: none; margin-top: 7px; background: #FFFBEB; border: 1.5px solid #D97706; border-radius: 8px; padding: 8px;">
+                                    <div style="font-size: 11px; font-weight: 800; color: #92400E; margin-bottom: 5px;">✏️ Corregir nombre y/o Producto Maestro del ensayo "${vAct}":</div>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                                        <input type="text" id="inp-edit-ensayo-nom-${f.uid}" class="field-input"
+                                            style="height: 34px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; flex: 1 1 140px; background: #FFFFFF;"
+                                            value="${vAct.replace(/"/g, '&quot;')}" placeholder="Ej. H20-14-7">
+                                        <select id="sel-edit-ensayo-pm-${f.uid}" class="field-select" style="height: 34px; font-size: 12px; font-weight: 700; flex: 1 1 130px; background: #FFFFFF;">
+                                            ${construirOpcionesPMProvisional(pmMostrar)}
+                                        </select>
+                                        <button type="button" onclick="guardarEdicionEnsayoEnFila('${f.uid}')"
+                                            style="height: 34px; padding: 0 12px; border-radius: 6px; background: #D97706; color: #FFFFFF; border: none; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;">
+                                            💾 Guardar corrección
+                                        </button>
+                                    </div>
+                                </div>` : ''}
                                 ${!esOk ? `
                                 <div style="margin-top: 7px; padding-top: 6px; border-top: 1px dashed #F59E0B;">
                                     <button type="button" onclick="toggleFormProvisionalBorrador('${f.uid}')"
@@ -11124,7 +11446,7 @@ ${clon.outerHTML}
 
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1.5px solid #CBD5E1;">
                     <button type="button" onclick="agregarFilaManualBorrador()" class="btn-action" style="background: #FFFFFF; color: #0F172A; border: 1.5px solid #94A3B8; height: 42px; font-size: 13px;">
-                        ➕ Agregar Variedad Faltante
+                        ➕ Agregar Variedad Manual
                     </button>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                         <button type="button" id="btn-guardar-factura-y-otra" onclick="guardarBorradorFacturaEnBD(false)" class="btn-action" style="background: #0284C7; color: #FFFFFF; height: 46px; padding: 0 18px; font-size: 13.5px; font-weight: 800; border-radius: 9px; box-shadow: 0 3px 10px rgba(2,132,199,0.28);">
@@ -11363,18 +11685,22 @@ ${clon.outerHTML}
                     plantas: pl,
                     contenedores: ct,
                     nota_lote: f.nota_lote || "",
+                    motivo_manual: f.motivo_manual || "",
                 });
-                grupos[v].plantas_factura += pl;
-                grupos[v].contenedores_factura += ct;
+                const esNovFurgon = (f.motivo_manual === "NOVEDAD_FURGON" && pl === 0 && ct === 0);
+                grupos[v].plantas_factura += esNovFurgon ? 0 : pl;
+                grupos[v].contenedores_factura += esNovFurgon ? 0 : ct;
                 grupos[v].plantas_recibidas += pl;
                 grupos[v].contenedores_recibidos += ct;
+                if (f.motivo_manual === "NOVEDAD_FURGON") grupos[v]._motivo_manual = "NOVEDAD_FURGON";
+                else if (f.motivo_manual === "OCR_FALLA" && !grupos[v]._motivo_manual) grupos[v]._motivo_manual = "OCR_FALLA";
             });
 
             // Permitir incluso variedades manuales recién agregadas (con 0 plantas OCR) asignándoles 1 contenedor base editable en Conteo Físico
             const variedadesPayload = Object.values(grupos).map(g => {
                 if (g.plantas_recibidas <= 0 && g.contenedores_recibidos <= 0) {
                     g.contenedores_recibidos = 1;
-                    g.contenedores_factura = 1;
+                    g.contenedores_factura = (g._motivo_manual === "NOVEDAD_FURGON") ? 0 : 1;
                     if (g.lotes.length > 0) g.lotes[0].contenedores = 1;
                 }
                 return g;
@@ -11458,6 +11784,7 @@ ${clon.outerHTML}
                 if (boxProg) boxProg.style.display = "none";
 
                 renderizarListaFacturasCargadas();
+                renderizarVistaRevisionNombres(false);
                 renderizarSelectorFacturasDescargue("NONE");
                 actualizarBadgesNavegacion();
 
@@ -14821,9 +15148,13 @@ ${clon.outerHTML}
             if (barraWizard) barraWizard.style.display = "none";
 
             if (vista === "facturas") {
+                _montarEditorNombresEnVista("facturas");
                 const p1 = document.getElementById("step-panel-1");
                 if (p1) p1.style.display = "block";
                 renderizarListaFacturasCargadas();
+            } else if (vista === "nombres") {
+                _montarEditorNombresEnVista("nombres");
+                renderizarVistaRevisionNombres(true);
             } else if (vista === "descargue") {
                 if (!preservarSeleccionCalidad) {
                     renderizarSelectorFacturasDescargue("NONE");

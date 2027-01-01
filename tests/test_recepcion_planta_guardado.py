@@ -529,6 +529,31 @@ class TestRecepcionPlantaGuardado(unittest.TestCase):
         self.assertEqual(r_b2.status_code, 200, r_b2.get_data(as_text=True))
         self.assertIn(ids_2654['HYPERICUM'], r_b2.get_json()['ids_eliminados'])
 
+        # 4. Usuario con permiso recepcion_planta (no Admin) puede corregir el nombre de un ensayo (H-20-14-7 -> H20-14-7)
+        with self.app.app_context():
+            rec_u = User(
+                username='recep_test',
+                password_hash='x',
+                full_name='Recepcion Test',
+                role='USUARIO',
+                permissions_json='["recepcion_planta"]',
+                is_active=True,
+            )
+            pm_pn = RecepcionProductoMaestro.query.filter_by(nombre='PROD.NUEVOS').first()
+            v_typo = RecepcionVariedadCatalogo(producto_maestro_id=pm_pn.id, nombre='H-20-14-7', activo=True, es_provisional=True)
+            db.session.add_all([rec_u, v_typo])
+            db.session.commit()
+            rec_u_id = rec_u.id
+
+        self._login(rec_u_id, 'recep_test', 'USUARIO')
+        r_typo = self.client.post('/recepcion-planta/api/admin/provisionales/editar/', json={
+            'provisional_nombre': 'H-20-14-7',
+            'nuevo_nombre': 'H20-14-7',
+            'nuevo_producto_maestro': 'PROD.NUEVOS',
+        })
+        self.assertEqual(r_typo.status_code, 200, r_typo.get_data(as_text=True))
+        self.assertIn('H20-14-7', r_typo.get_json()['maestro_variedades'].get('PROD.NUEVOS', []))
+
 
 if __name__ == '__main__':
     unittest.main()
